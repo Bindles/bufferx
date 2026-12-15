@@ -1521,13 +1521,15 @@
       "epic": "E6",
       "ms": "M7",
       "req": "FR-X1, FR-R12, FR-T13",
-      "status": "todo",
+      "status": "doing",
       "days": 1,
       "owner": "agent",
       "deps": [
         "T017"
       ],
-      "done_when": "Only the home copy is writable; lock names its holder"
+      "done_when": "Only the home copy is writable; lock names its holder",
+      "claimed_by": "local-2",
+      "claimed_at": "2026-12-15"
     },
     {
       "id": "T095",

@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 2/22 | 29 | 2 d | 5% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (23 tasks, 21.4 required days)
+## Ready - pull next (22 tasks, 20.4 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -128,11 +128,6 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Size:** S - 0.3 focused days - **Owner:** human - **Milestone:** M2 Drive view (default) - **Epic:** E1 Ownership and registry
 - **Needs:** D2..D8, D11, D15 - **After:** none
 - **Done when:** Section 9 has no Open row except gated ones; D15 confirmed
-
-### [ ] T094 - Live copy record and lock file: home PC, writer lock, last synced
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
-- **Needs:** FR-X1, FR-R12, FR-T13 - **After:** T017
-- **Done when:** Only the home copy is writable; lock names its holder
 
 ### [ ] T095 - Git transfer mode: bundle plus working tree sync with excludes
 - **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
@@ -209,7 +204,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (1 tasks, 1 required days)
+## Doing - one per agent (2 tasks, 2 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
@@ -218,6 +213,12 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-T9 - **After:** T092
 - **Claimed by:** local-1 since 2026-12-15
 - **Done when:** Both numbers shown and real speed learned
+
+### [ ] T094 - Live copy record and lock file: home PC, writer lock, last synced
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
+- **Needs:** FR-X1, FR-R12, FR-T13 - **After:** T017
+- **Claimed by:** local-2 since 2026-12-15
+- **Done when:** Only the home copy is writable; lock names its holder
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 
