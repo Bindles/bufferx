@@ -510,13 +510,15 @@
       "epic": "E1",
       "ms": "M1",
       "req": "FR-R5, FR-S3",
-      "status": "todo",
+      "status": "doing",
       "days": 1.5,
       "owner": "agent",
       "deps": [
         "T025"
       ],
-      "done_when": "Toggle account in one screen; audit line written"
+      "done_when": "Toggle account in one screen; audit line written",
+      "claimed_by": "local-1",
+      "claimed_at": "2026-12-15"
     },
     {
       "id": "T027",
