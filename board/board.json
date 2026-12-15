@@ -1141,7 +1141,7 @@
       "epic": "E7",
       "ms": "M5",
       "req": "FR-C4",
-      "status": "doing",
+      "status": "done",
       "days": 2,
       "owner": "agent",
       "deps": [
@@ -1150,7 +1150,8 @@
       ],
       "done_when": "GPU job picks the GPU PC; reasons shown",
       "claimed_by": "local-2",
-      "claimed_at": "2026-12-15"
+      "claimed_at": "2026-12-15",
+      "done_at": "2026-12-15"
     },
     {
       "id": "T070",

@@ -384,6 +384,11 @@ fn save_file(project: &str, file: &NeedsFile) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// Built-in action needs without a needs file (render needs a GPU).
+pub fn default_actions(base_tools: &[String]) -> BTreeMap<String, ActionNeed> {
+    action_needs_for(None, base_tools)
+}
+
 impl NeedsInfo {
     /// Effective needs for one action (start, edit, build, test, run, render).
     pub fn for_action(&self, action: &str) -> Option<ActionNeed> {

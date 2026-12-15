@@ -947,6 +947,18 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       if (r.notes) extra.push(r.notes);
       return '<span class="chip">' + esc(k) + ' → ' + esc(extra.join(' · ') || 'tools') + '</span>';
     }).join('');
+    const suggestions = p.suggestions || {};
+    const suggestion = suggestions[whereAction];
+    let suggest = '';
+    if (suggestion) {
+      if (suggestion.choice) {
+        const rs = (suggestion.reasons || []).map(function (r) { return esc(r); }).join(' · ');
+        suggest = '<span class="where-needs">Suggested: <b>' + esc(suggestion.pc_name || suggestion.choice) + '</b>' + (rs ? ' — ' + rs : '') + '</span>';
+      } else {
+        const ms = (suggestion.missing || []).map(function (m) { return esc(m); }).join(', ') || 'no PCs';
+        suggest = '<span class="where-needs">Suggested: <b>none</b> — missing: ' + ms + '</span>';
+      }
+    }
     root.innerHTML = '<label for="where-project">Where bar</label>' +
       '<select id="where-project" aria-label="Where project">' + projects.map(function (x) {
         return '<option value="' + esc(x.path) + '"' + (x.path === p.path ? ' selected' : '') + '>' + esc(x.name || x.path) + '</option>';
@@ -954,6 +966,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       '<select id="where-action" aria-label="Where action">' + WHERE_ACTIONS.map(function (x) {
         return '<option value="' + x + '"' + (x === whereAction ? ' selected' : '') + '>' + (x === 'build' ? 'build/test' : x) + '</option>';
       }).join('') + '</select>' +
+      suggest +
       '<span class="where-needs">Needs: ' + chips.join('') + '</span>' +
       '<span class="where-needs">' + (rules || '<span class="chip">all actions use project needs</span>') + '</span>' +
       '<button class="btn small" data-action="policy-open" data-path="' + esc(p.path || '') + '">Change policy</button>';

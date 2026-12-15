@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, audit, discover, files, jobs, launch, limits, lock, metrics, migrate, needs, network, policy, proc, recap, server, store, tools};
+use fbx::{agent, audit, discover, files, jobs, launch, limits, lock, metrics, migrate, needs, network, policy, proc, recap, server, store, tools, where_engine};
 use std::process::exit;
 use std::time::Instant;
 
@@ -33,6 +33,7 @@ fn run(args: &[String]) -> i32 {
         Some("policy") => cmd_policy(&args[1..]),
         Some("tools") => cmd_tools(&args[1..]),
         Some("needs") => cmd_needs(&args[1..]),
+        Some("where") => cmd_where(&args[1..]),
         Some("panel") | Some("serve") => cmd_panel(&args[1..]),
         Some("agent") => cmd_agent(&args[1..]),
         Some("files") => cmd_files(&args[1..]),
@@ -92,6 +93,8 @@ Usage:
   fbx needs <project> action <action> gpu on|off
   fbx needs <project> action <action> add <tool> | remove <tool>
   fbx needs <project> action <action> notes <text> | clear
+  fbx where <project> [--action <action>] [--json]
+                                     suggest the best PC for a project and action, with reasons
   fbx panel [--port 8787] [--lan] [--bind 127.0.0.1 --token T] [--tags rust,node]
                                      start the rich web panel + coordinator (local worker)
                                      --lan binds 0.0.0.0 and reuses/creates a saved token
@@ -1372,6 +1375,105 @@ fn show_needs(p: &discover::ProjectInfo, json_out: bool) -> i32 {
             "  other fields: {}",
             serde_json::to_string(&n.extra).unwrap_or_default()
         );
+    }
+    0
+}
+
+fn cmd_where(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut action = "start".to_string();
+    let mut positional: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--json" => json_out = true,
+            "--action" => {
+                i += 1;
+                if i >= args.len() {
+                    eprintln!("usage: fbx where <project> [--action <action>] [--json]");
+                    return 2;
+                }
+                action = args[i].clone();
+            }
+            other if other.starts_with("--action=") => {
+                action = other["--action=".len()..].to_string();
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => positional.push(other.to_string()),
+        }
+        i += 1;
+    }
+    if positional.is_empty() {
+        eprintln!("usage: fbx where <project> [--action start|edit|build|test|run|render] [--json]");
+        return 2;
+    }
+    if needs::normalize_action(&action).is_none() {
+        eprintln!(
+            "unknown action: {} (use start, edit, build, test, run or render)",
+            action
+        );
+        return 2;
+    }
+    let d = discover::run();
+    for w in &d.warnings {
+        eprintln!("warning: {}", w);
+    }
+    let p = match find_project(&d.projects, &positional[0]) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    let st = jobs::load_state(&d.pc.name);
+    let now = store::now();
+    let mut cands = where_engine::candidates(&d, Some(&st), now);
+    where_engine::apply_project(&mut cands, p);
+    let decision = where_engine::suggest(p, &action, &cands);
+    if json_out {
+        match serde_json::to_string_pretty(&decision) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format where decision: {}", e);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    match &decision.choice {
+        Some(_) => {
+            println!(
+                "Where for {} (action {}): {}",
+                p.name,
+                decision.action,
+                decision.pc_name.as_deref().unwrap_or("-")
+            );
+            for r in &decision.reasons {
+                println!("  reason: {}", r);
+            }
+        }
+        None => {
+            println!(
+                "Where for {} (action {}): no PC matches",
+                p.name, decision.action
+            );
+            println!("  missing: {}", join_or_dash(&decision.missing));
+        }
+    }
+    for c in &decision.candidates {
+        if c.ok {
+            println!(
+                "  {}: score {} ({})",
+                c.name,
+                c.score,
+                join_or_dash(&c.reasons)
+            );
+        } else {
+            println!("  {}: missing {}", c.name, join_or_dash(&c.missing));
+        }
     }
     0
 }
