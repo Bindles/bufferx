@@ -7,6 +7,7 @@ pub mod clipboard;
 pub mod copies;
 pub mod discover;
 pub mod files;
+pub mod git_transfer;
 pub mod jobs;
 pub mod launch;
 pub mod limits;

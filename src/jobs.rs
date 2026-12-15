@@ -1157,7 +1157,7 @@ pub fn safe_join(base: &Path, rel: &str) -> Option<PathBuf> {
     }
 }
 
-fn is_secret_file(name: &str) -> bool {
+pub fn is_secret_file(name: &str) -> bool {
     let n = name.to_lowercase();
     n == ".env"
         || n.starts_with(".env.")

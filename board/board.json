@@ -1539,7 +1539,7 @@
       "epic": "E6",
       "ms": "M7",
       "req": "FR-T4",
-      "status": "doing",
+      "status": "done",
       "days": 2,
       "owner": "agent",
       "deps": [
@@ -1547,7 +1547,8 @@
       ],
       "done_when": "Same commit and same dirty files on target",
       "claimed_by": "local-3",
-      "claimed_at": "2026-12-15"
+      "claimed_at": "2026-12-15",
+      "done_at": "2026-12-15"
     },
     {
       "id": "T096",

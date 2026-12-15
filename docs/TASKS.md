@@ -6,10 +6,10 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **65/189 tasks** (34.4%), **65.5 of 209.6 focused days** done.
-- Work left (required): **144.1 focused days** (864.6 hours at 6 h/day).
-- With a 25% buffer: **180.1 focused days**. At 5 focused days/week: **36 weeks**, finish about **2027-08-24**.
-- At 3 focused days/week: **60 weeks**, finish about **2028-02-08**.
+- Required progress: **66/189 tasks** (34.9%), **67.5 of 209.6 focused days** done.
+- Work left (required): **142.1 focused days** (852.6 hours at 6 h/day).
+- With a 25% buffer: **177.6 focused days**. At 5 focused days/week: **35.5 weeks**, finish about **2027-08-21**.
+- At 3 focused days/week: **59.2 weeks**, finish about **2028-02-02**.
 - Optional work: 10.6 days (8 open tasks), not counted above.
 
 ## How to use this board
@@ -62,7 +62,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | M4 | Co-driver | 0/8 | 0 | 9.5 | - | 0% | Panel says what needs you; previews; 2 clicks |
 | M5 | Where engine | 7/12 | 9.5 | 5 | - | 66% | GPU job routes to 3060 PC; missing tool shows fix; edit names home PC |
 | M6 | Phone and remote | 0/15 | 0 | 18.5 | - | 0% | Pair, start, stop, continue chat in official app; no token leaves PC |
-| M7 | Transfers and live copy | 4/17 | 5 | 18 | 2 d | 22% | Move Typex with plan, verify, rollback; remote edit on home PC |
+| M7 | Transfers and live copy | 5/17 | 7 | 16 | 2 d | 30% | Move Typex with plan, verify, rollback; remote edit on home PC |
 | M8 | Fleet and shares | 0/13 | 0 | 17.3 | - | 0% | Human-started task on free PC; share only with grant and written answer |
 | M9 | Freebuff upstream | 2/8 | 1.5 | 4.2 | - | 26% | Source register, upstream ask recorded, guard tests pass |
 | M10 | Linux agent (optional) | 0/0 | 0 | 0 | 6.6 d | 0% | Omarchy PC joins and takes a human-started task |
@@ -80,7 +80,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E3 | Tiles view | 0/10 | 11.5 | 2.5 d | 0% |
 | E4 | Co-driver and needs-you | 0/8 | 9.5 | - | 0% |
 | E5 | Phone and remote | 0/15 | 18.5 | - | 0% |
-| E6 | Transfers and live copy | 4/17 | 18 | 2 d | 22% |
+| E6 | Transfers and live copy | 5/17 | 16 | 2 d | 30% |
 | E7 | Where engine | 7/12 | 5 | - | 66% |
 | E8 | Fleet and shares | 0/13 | 17.3 | - | 0% |
 | E9 | Freebuff upstream | 2/8 | 4.2 | - | 26% |
@@ -199,15 +199,11 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (1 tasks, 2 required days)
+## Doing - one per agent (0 tasks, 0 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-### [ ] T095 - Git transfer mode: bundle plus working tree sync with excludes
-- **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
-- **Needs:** FR-T4 - **After:** T092
-- **Claimed by:** local-3 since 2026-12-15
-- **Done when:** Same commit and same dirty files on target
+_No cards here._
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 
@@ -769,7 +765,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (65 tasks, 65.5 required days)
+## Done - proven (66 tasks, 67.5 required days)
 
 > Done when its acceptance line was true.
 
@@ -968,6 +964,12 @@ _No cards here._
 - **Needs:** FR-X1, FR-R12, FR-T13 - **After:** T017
 - **Claimed by:** local-2 since 2026-12-15 - done 2026-12-15
 - **Done when:** Only the home copy is writable; lock names its holder
+
+### [x] T095 - Git transfer mode: bundle plus working tree sync with excludes
+- **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
+- **Needs:** FR-T4 - **After:** T092
+- **Claimed by:** local-3 since 2026-12-15 - done 2026-12-15
+- **Done when:** Same commit and same dirty files on target
 
 ### [x] T121 - Source and license register: open repo, licenses, Desktop not included; monthly check
 - **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream

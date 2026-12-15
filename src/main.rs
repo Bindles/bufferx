@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, audit, copies, discover, files, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
+use fbx::{agent, audit, copies, discover, files, git_transfer, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
 use std::process::exit;
 use std::time::Instant;
 
@@ -32,6 +32,7 @@ fn run(args: &[String]) -> i32 {
         Some("projects") => cmd_projects(&args[1..]),
         Some("copies") => cmd_copies(&args[1..]),
         Some("plan") | Some("transfer-plan") => cmd_plan(&args[1..]),
+        Some("transfer-git") | Some("transfergit") => cmd_transfer_git(&args[1..]),
         Some("speed") | Some("transfer-speed") => cmd_speed(&args[1..]),
         Some("live-copy") | Some("copy-record") => cmd_live_copy(&args[1..]),
         Some("policy") => cmd_policy(&args[1..]),
@@ -84,6 +85,8 @@ Usage:
   fbx copies [project] [--json]      list project copies: PC, path, size, git state, home or archived
   fbx plan <project> [--from PC] [--to PC] [--mode move|copy] [--json]
                                      show the transfer plan before any byte moves
+  fbx transfer-git <project> [--from <path>] --to <path> [--apply] [--json]
+                                     dry run or apply a Git bundle + working tree sync with excludes
   fbx speed [--probe] [--size MB] [--json]
                                      show the learned transfer speed or run a 20 MB local probe
   fbx speed record --bytes N --seconds S [--project P] [--estimate MB/s]
@@ -1837,6 +1840,195 @@ fn cmd_live_copy(args: &[String]) -> i32 {
         }
     }
 }
+
+fn cmd_transfer_git(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut apply = false;
+    let mut from: Option<String> = None;
+    let mut to: Option<String> = None;
+    let mut key: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--json" => json_out = true,
+            "--apply" => apply = true,
+            "--from" | "--to" => {
+                i += 1;
+                if i >= args.len() {
+                    eprintln!("usage: fbx transfer-git <project> [--from <path>] --to <path> [--apply] [--json]");
+                    return 2;
+                }
+                if a == "--from" {
+                    from = Some(args[i].clone());
+                } else {
+                    to = Some(args[i].clone());
+                }
+            }
+            other if other.starts_with("--from=") => {
+                from = Some(other["--from=".len()..].to_string())
+            }
+            other if other.starts_with("--to=") => {
+                to = Some(other["--to=".len()..].to_string())
+            }
+            other if other.starts_with('-') => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => {
+                if key.is_some() {
+                    eprintln!("unexpected argument: {}", other);
+                    return 2;
+                }
+                key = Some(other.to_string());
+            }
+        }
+        i += 1;
+    }
+    let Some(project) = key else {
+        eprintln!("usage: fbx transfer-git <project> [--from <path>] --to <path> [--apply] [--json]");
+        return 2;
+    };
+    let Some(to_arg) = to else {
+        eprintln!("--to <path> is required for transfer-git");
+        return 2;
+    };
+    let from_path = if let Some(f) = from {
+        std::path::PathBuf::from(f)
+    } else {
+        let d = discover::run();
+        for w in &d.warnings {
+            eprintln!("warning: {}", w);
+        }
+        match find_project(&d.projects, &project) {
+            Ok(p) => std::path::PathBuf::from(&p.path),
+            Err(e) => {
+                eprintln!("{}", e);
+                return 1;
+            }
+        }
+    };
+    let source = from_path.as_path();
+    let target = std::path::Path::new(&to_arg);
+    if apply {
+        let report = match git_transfer::apply(source, target, &project) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("{}", e);
+                return 1;
+            }
+        };
+        let verified = report.verified;
+        if json_out {
+            let out = serde_json::json!({"ok": verified, "report": report});
+            match serde_json::to_string_pretty(&out) {
+                Ok(s) => println!("{}", s),
+                Err(e) => {
+                    eprintln!("cannot format git transfer report: {}", e);
+                    return 1;
+                }
+            }
+        } else {
+            let p = &report.plan;
+            println!(
+                "Git transfer applied for {} ({} -> {})",
+                p.project, p.source, p.target
+            );
+            println!(
+                "  commit: {} (branch {})",
+                p.commit,
+                if p.branch == "HEAD" { "detached" } else { &p.branch }
+            );
+            println!(
+                "  target: {} file(s) copied, {} deleted",
+                report.copied_files, report.deleted_files
+            );
+            println!(
+                "  checks: HEAD {}, dirty files {}, git fsck {}, bundle {}",
+                yes_no(report.head_match),
+                yes_no(report.dirty_match),
+                yes_no(report.fsck_ok),
+                yes_no(report.bundle_ok)
+            );
+            println!("  {}", report.message);
+        }
+        return if verified { 0 } else { 1 };
+    }
+    let plan = match git_transfer::plan(source, target, &project) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    let ready = plan.ready;
+    if json_out {
+        let out = serde_json::json!({"ok": ready, "plan": plan});
+        match serde_json::to_string_pretty(&out) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format git transfer plan: {}", e);
+                return 1;
+            }
+        }
+    } else {
+        println!(
+            "Git transfer plan for {} ({} -> {})",
+            plan.project, plan.source, plan.target
+        );
+        println!(
+            "  method: {} (git bundle for history + working tree sync)",
+            plan.method
+        );
+        println!(
+            "  source: branch {} at {}",
+            if plan.branch == "HEAD" { "detached" } else { &plan.branch },
+            plan.commit
+        );
+        println!(
+            "  target: {} ({})",
+            plan.target_state,
+            if plan.target_commit.is_empty() {
+                "no commit yet".to_string()
+            } else {
+                format!("commit {}", plan.target_commit)
+            }
+        );
+        println!("  dirty files: {}", plan.dirty_files.len());
+        for f in &plan.dirty_files {
+            println!("    {:<9} {} ({} bytes)", f.kind, f.path, f.bytes);
+        }
+        if plan.excluded_count > 0 {
+            println!(
+                "  excluded: {} path(s) skipped (caches, profiles, logs, secrets)",
+                plan.excluded_count
+            );
+            for f in &plan.excluded_skipped {
+                println!("    skipped {}", f);
+            }
+        }
+        for w in &plan.warnings {
+            println!("  warning: {}", w);
+        }
+        for b in &plan.blockers {
+            println!("  blocked: {}", b);
+        }
+        println!(
+            "  {}",
+            if plan.ready {
+                "Dry run: no bytes moved. Add --apply to transfer and verify."
+            } else {
+                "Not ready; fix the blockers first."
+            }
+        );
+    }
+    if ready { 0 } else { 1 }
+}
+
+fn yes_no(v: bool) -> &'static str {
+    if v { "ok" } else { "FAILED" }
+}
+
 
 fn find_project<'a>(
     projects: &'a [discover::ProjectInfo],
