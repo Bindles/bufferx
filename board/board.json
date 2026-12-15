@@ -1096,13 +1096,15 @@
       "epic": "E7",
       "ms": "M5",
       "req": "FR-C2, FR-R11",
-      "status": "todo",
+      "status": "doing",
       "days": 2,
       "owner": "agent",
       "deps": [
         "T017"
       ],
-      "done_when": "Needs shown; edit sticks; nothing hidden"
+      "done_when": "Needs shown; edit sticks; nothing hidden",
+      "claimed_by": "local-3",
+      "claimed_at": "2026-12-15"
     },
     {
       "id": "T068",
