@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, audit, copies, discover, files, jobs, launch, limits, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, where_engine};
+use fbx::{agent, audit, copies, discover, files, jobs, launch, limits, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, transfer_plan, where_engine};
 use std::process::exit;
 use std::time::Instant;
 
@@ -31,6 +31,7 @@ fn run(args: &[String]) -> i32 {
         Some("discover") => cmd_discover(&args[1..]),
         Some("projects") => cmd_projects(&args[1..]),
         Some("copies") => cmd_copies(&args[1..]),
+        Some("plan") | Some("transfer-plan") => cmd_plan(&args[1..]),
         Some("policy") => cmd_policy(&args[1..]),
         Some("tools") => cmd_tools(&args[1..]),
         Some("needs") => cmd_needs(&args[1..]),
@@ -79,6 +80,8 @@ Usage:
   fbx discover [--json] [--dry-run]  read the PC, accounts, projects and locks
   fbx projects [--json]              list projects with policy, account, copies and home PC
   fbx copies [project] [--json]      list project copies: PC, path, size, git state, home or archived
+  fbx plan <project> [--from PC] [--to PC] [--mode move|copy] [--json]
+                                     show the transfer plan before any byte moves
   fbx policy <project> [--json]      show one project's policy (name, id or path)
   fbx policy <project> exclusive [account]
                                      lock the project to one account (default: its locked account)
@@ -1145,6 +1148,127 @@ fn cmd_copies(args: &[String]) -> i32 {
     for w in &d.warnings {
         eprintln!("warning: {}", w);
     }
+    0
+}
+
+fn cmd_plan(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut from: Option<String> = None;
+    let mut to: Option<String> = None;
+    let mut mode = "copy".to_string();
+    let mut key: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--json" => json_out = true,
+            "--from" | "--to" | "--mode" => {
+                i += 1;
+                if i >= args.len() {
+                    eprintln!("usage: fbx plan <project> [--from PC] [--to PC] [--mode move|copy] [--json]");
+                    return 2;
+                }
+                match a {
+                    "--from" => from = Some(args[i].clone()),
+                    "--to" => to = Some(args[i].clone()),
+                    _ => mode = args[i].clone(),
+                }
+            }
+            other if other.starts_with("--from=") => from = Some(other["--from=".len()..].to_string()),
+            other if other.starts_with("--to=") => to = Some(other["--to=".len()..].to_string()),
+            other if other.starts_with("--mode=") => mode = other["--mode=".len()..].to_string(),
+            other if other.starts_with('-') => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => {
+                if key.is_some() {
+                    eprintln!("unexpected argument: {}", other);
+                    return 2;
+                }
+                key = Some(other.to_string());
+            }
+        }
+        i += 1;
+    }
+    let Some(key) = key else {
+        eprintln!("usage: fbx plan <project> [--from PC] [--to PC] [--mode move|copy] [--json]");
+        return 2;
+    };
+    let d = discover::run();
+    for w in &d.warnings {
+        eprintln!("warning: {}", w);
+    }
+    let st = jobs::load_state(&d.pc.name);
+    let local_id = files::local_pc_id();
+    let local_name = if d.pc.name.trim().is_empty() {
+        local_id.clone()
+    } else {
+        d.pc.name.clone()
+    };
+    let plan = match transfer_plan::plan_from_discovery(
+        &d,
+        &st,
+        &local_name,
+        &local_id,
+        &key,
+        from.as_deref(),
+        to.as_deref(),
+        &mode,
+    ) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    if json_out {
+        match serde_json::to_string_pretty(&plan) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format transfer plan: {}", e);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    println!(
+        "Transfer plan for {} ({} -> {})",
+        plan.project, plan.from_pc, plan.to_pc
+    );
+    println!("  mode: {} - {}", plan.mode, plan.mode_note);
+    println!("  method: {} ({})", plan.method, plan.method_detail);
+    println!(
+        "  bytes: {} in {} files ({} GB)",
+        human_bytes(plan.bytes),
+        plan.files,
+        plan.gb
+    );
+    println!("  time: {}", plan.time_text);
+    println!("  disk: {}", plan.disk_note);
+    println!("  power: {}", plan.power_note);
+    for s in &plan.sessions_to_stop {
+        println!("  stop session: {}", s);
+    }
+    for e in &plan.editors_to_stop {
+        println!("  editor: {}", e);
+    }
+    println!("  attention: {}", plan.attention);
+    for w in &plan.warnings {
+        println!("  warning: {}", w);
+    }
+    for b in &plan.blockers {
+        println!("  blocked: {}", b);
+    }
+    println!("  cost: {}", plan.cost_line);
+    println!(
+        "  {}",
+        if plan.ready {
+            "Ready for one confirm; no byte moves until then."
+        } else {
+            "Not ready; fix the blockers first."
+        }
+    );
     0
 }
 
