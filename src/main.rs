@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, audit, discover, files, jobs, launch, lock, metrics, migrate, network, proc, recap, server, store};
+use fbx::{agent, audit, discover, files, jobs, launch, lock, metrics, migrate, network, policy, proc, recap, server, store};
 use std::process::exit;
 use std::time::Instant;
 
@@ -30,6 +30,7 @@ fn run(args: &[String]) -> i32 {
         Some("doctor") => cmd_doctor(),
         Some("discover") => cmd_discover(&args[1..]),
         Some("projects") => cmd_projects(&args[1..]),
+        Some("policy") => cmd_policy(&args[1..]),
         Some("panel") | Some("serve") => cmd_panel(&args[1..]),
         Some("agent") => cmd_agent(&args[1..]),
         Some("files") => cmd_files(&args[1..]),
@@ -72,6 +73,11 @@ Usage:
   fbx doctor                         show paths, exe, limits
   fbx discover [--json] [--dry-run]  read the PC, accounts, projects and locks
   fbx projects [--json]              list projects with policy, account, copies and home PC
+  fbx policy <project> [--json]      show one project's policy (name, id or path)
+  fbx policy <project> exclusive [account]
+                                     lock the project to one account (default: its locked account)
+  fbx policy <project> shared [account,...]
+                                     share with an allow-list (no accounts = all accounts)
   fbx panel [--port 8787] [--lan] [--bind 127.0.0.1 --token T] [--tags rust,node]
                                      start the rich web panel + coordinator (local worker)
                                      --lan binds 0.0.0.0 and reuses/creates a saved token
@@ -899,15 +905,198 @@ fn cmd_projects(args: &[String]) -> i32 {
         };
         let home = if p.home_pc.is_empty() { "-" } else { &p.home_pc };
         let missing = if p.exists { "" } else { "  [missing]" };
+        let allow = if p.allowed_accounts.is_empty() {
+            String::new()
+        } else {
+            format!("  allow {}", p.allowed_accounts.join(","))
+        };
         println!(
-            "  {:<24} {:<9} acct {:<9} copies {:<10} home {:<12} {}{}",
-            p.name, p.policy, account, copies, home, p.path, missing
+            "  {:<24} {:<9} acct {:<9} copies {:<10} home {:<12} {}{}{}",
+            p.name, p.policy, account, copies, home, p.path, missing, allow
         );
     }
     for w in &d.warnings {
         eprintln!("warning: {}", w);
     }
     0
+}
+
+fn find_project<'a>(
+    projects: &'a [discover::ProjectInfo],
+    key: &str,
+) -> Result<&'a discover::ProjectInfo, String> {
+    let k = key.trim();
+    if k.is_empty() {
+        return Err("project name, id or path is empty".to_string());
+    }
+    let norm = |s: &str| {
+        s.replace('\\', "/")
+            .trim_end_matches('/')
+            .to_ascii_lowercase()
+    };
+    let nk = norm(k);
+    if let Some(p) = projects.iter().find(|p| norm(&p.path) == nk) {
+        return Ok(p);
+    }
+    if let Some(p) = projects
+        .iter()
+        .find(|p| p.id.as_deref().map(|id| id.eq_ignore_ascii_case(k)).unwrap_or(false))
+    {
+        return Ok(p);
+    }
+    let by_name: Vec<&discover::ProjectInfo> = projects
+        .iter()
+        .filter(|p| p.name.eq_ignore_ascii_case(k))
+        .collect();
+    match by_name.len() {
+        1 => Ok(by_name[0]),
+        0 => Err(format!(
+            "project not found: {} (run `fbx projects` to list projects)",
+            k
+        )),
+        _ => Err(format!(
+            "project name {} matches {} projects; use the full path or project id: {}",
+            k,
+            by_name.len(),
+            by_name
+                .iter()
+                .map(|p| p.path.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
+}
+
+fn actor_name() -> String {
+    std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "local".to_string())
+}
+
+fn show_policy(p: &discover::ProjectInfo, file: &Option<policy::Policy>, pol: &policy::Policy, json_out: bool) -> i32 {
+    if json_out {
+        let out = serde_json::json!({
+            "project": p,
+            "policy": pol,
+            "policy_file": file.is_some(),
+            "policy_path": policy::file_path(&p.path),
+        });
+        match serde_json::to_string_pretty(&out) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format policy: {}", e);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    let source = if file.is_some() { "file" } else { "default D1" };
+    let allowed = if pol.allowed_accounts.is_empty() {
+        if pol.policy == policy::Kind::Shared {
+            "all accounts".to_string()
+        } else {
+            "-".to_string()
+        }
+    } else {
+        pol.allowed_accounts.join(", ")
+    };
+    let locked = p
+        .account_id
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("-");
+    println!("Project: {}", p.name);
+    println!("  path: {}", p.path);
+    println!("  id: {}", p.id.as_deref().unwrap_or("-"));
+    println!("  policy: {} ({})", pol.policy.as_str(), source);
+    println!("  allowed accounts: {}", allowed);
+    println!("  locked account: {}", locked);
+    if file.is_some() {
+        println!("  policy file: {}", policy::file_path(&p.path).display());
+    } else {
+        println!("  policy file: none (using default D1)");
+    }
+    0
+}
+
+fn cmd_policy(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut positional: Vec<String> = Vec::new();
+    for a in args {
+        match a.as_str() {
+            "--json" => json_out = true,
+            other if other.starts_with("--") => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => positional.push(other.to_string()),
+        }
+    }
+    if positional.is_empty() {
+        eprintln!(
+            "usage: fbx policy <project> [--json]\n       fbx policy <project> exclusive [account]\n       fbx policy <project> shared [account,...]"
+        );
+        return 2;
+    }
+    let d = discover::run();
+    for w in &d.warnings {
+        eprintln!("warning: {}", w);
+    }
+    let p = match find_project(&d.projects, &positional[0]) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    if positional.len() == 1 {
+        let file = match policy::load(&p.path) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("{}", e);
+                return 1;
+            }
+        };
+        let pol = policy::effective(file.as_ref(), p.account_id.as_deref(), p.api_host.as_deref());
+        return show_policy(p, &file, &pol, json_out);
+    }
+    let kind = match policy::parse_kind(&positional[1]) {
+        Ok(k) => k,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 2;
+        }
+    };
+    let mut accounts = positional[2..].to_vec();
+    if kind == policy::Kind::Exclusive && accounts.is_empty() {
+        match p.account_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(a) => accounts.push(a.to_string()),
+            None => {
+                eprintln!("exclusive policy needs an account id (this project has no locked account)");
+                return 2;
+            }
+        }
+    }
+    if !p.exists {
+        eprintln!("project folder is missing: {}", p.path);
+        return 1;
+    }
+    let pol = match policy::set_policy(&p.path, kind, &accounts, &actor_name()) {
+        Ok(pol) => pol,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    let file = policy::load(&p.path).unwrap_or(None);
+    if json_out {
+        return show_policy(p, &file, &pol, true);
+    }
+    println!("Saved {} policy for {} ({})", pol.policy.as_str(), p.name, policy::file_path(&p.path).display());
+    show_policy(p, &file, &pol, false)
 }
 
 fn cmd_discover(args: &[String]) -> i32 {

@@ -9,6 +9,7 @@ use crate::store::{self, Profile};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const DIR_NAME: &str = ".freebuff";
 pub const FILE_NAME: &str = "fbx-policy.json";
@@ -135,6 +136,101 @@ pub fn effective(
 
 pub fn file_path(project: &str) -> PathBuf {
     Path::new(project).join(DIR_NAME).join(FILE_NAME)
+}
+
+/// Parse a policy kind name from the CLI.
+pub fn parse_kind(raw: &str) -> Result<Kind, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "exclusive" | "lock" | "locked" => Ok(Kind::Exclusive),
+        "shared" | "share" => Ok(Kind::Shared),
+        other => Err(format!(
+            "unknown policy kind: {} (use exclusive or shared)",
+            other
+        )),
+    }
+}
+
+/// Split comma-separated account ids, trim blanks and drop duplicates.
+pub fn parse_accounts(items: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for item in items {
+        for part in item.split(',') {
+            let a = part.trim();
+            if !a.is_empty() && !out.iter().any(|x| x == a) {
+                out.push(a.to_string());
+            }
+        }
+    }
+    out
+}
+
+pub fn now_unix() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Project id from `<project>/.freebuff/project-id`, when present.
+pub fn marker_project_id(project: &str) -> Option<String> {
+    let path = Path::new(project).join(DIR_NAME).join("project-id");
+    fs::read_to_string(path)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+/// Build the next policy record. Pure so the validation can be tested without
+/// touching disk. An exclusive policy must name exactly one account; a shared
+/// policy may have an empty allow-list (all accounts) or a list of accounts.
+pub fn build_updated(
+    existing: Option<&Policy>,
+    marker_id: Option<String>,
+    kind: Kind,
+    allowed_accounts: &[String],
+    actor: &str,
+    now: u64,
+) -> Result<Policy, String> {
+    let accounts = parse_accounts(allowed_accounts);
+    if kind == Kind::Exclusive && accounts.len() != 1 {
+        return Err("exclusive policy needs exactly one account id".to_string());
+    }
+    let project_id = existing
+        .and_then(|p| p.project_id.clone())
+        .filter(|s| !s.trim().is_empty())
+        .or(marker_id);
+    let who = if actor.trim().is_empty() {
+        "local"
+    } else {
+        actor.trim()
+    };
+    Ok(Policy {
+        project_id,
+        policy: kind,
+        allowed_accounts: accounts,
+        updated_at: now,
+        updated_by: who.to_string(),
+    })
+}
+
+/// Validate, save and audit a policy change for one project folder.
+pub fn set_policy(
+    project: &str,
+    kind: Kind,
+    allowed_accounts: &[String],
+    actor: &str,
+) -> Result<Policy, String> {
+    let existing = load(project)?;
+    let policy = build_updated(
+        existing.as_ref(),
+        marker_project_id(project),
+        kind,
+        allowed_accounts,
+        actor,
+        now_unix(),
+    )?;
+    save_audited(project, &policy, actor)?;
+    Ok(policy)
 }
 
 /// Read the policy file for a project. `Ok(None)` means no policy file yet.
@@ -619,6 +715,90 @@ mod tests {
         // A policy file that opens the project as shared lets start pass.
         save(&project_text, &Policy::shared(Vec::new())).unwrap();
         assert!(check_profile_state(&host_state).is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parse_kind_and_accounts_for_cli() {
+        assert_eq!(parse_kind("exclusive").unwrap(), Kind::Exclusive);
+        assert_eq!(parse_kind(" SHARED ").unwrap(), Kind::Shared);
+        assert!(parse_kind("sometimes").is_err());
+
+        let got = parse_accounts(&[
+            "acct-a, acct-b".to_string(),
+            " acct-a ".to_string(),
+            ",,".to_string(),
+            "acct-c".to_string(),
+        ]);
+        assert_eq!(got, vec!["acct-a", "acct-b", "acct-c"]);
+    }
+
+    #[test]
+    fn build_updated_validates_and_sets_fields() {
+        let earlier = Policy::exclusive("acct-old");
+        let marker = Some("proj-1".to_string());
+
+        let err = build_updated(
+            None,
+            marker.clone(),
+            Kind::Exclusive,
+            &["acct-a".to_string(), "acct-b".to_string()],
+            "tester",
+            100,
+        )
+        .unwrap_err();
+        assert!(err.contains("exactly one account"));
+        let err = build_updated(None, None, Kind::Exclusive, &[], "tester", 100).unwrap_err();
+        assert!(err.contains("exactly one account"));
+
+        let locked = build_updated(
+            Some(&earlier),
+            marker.clone(),
+            Kind::Exclusive,
+            &[" acct-a ".to_string()],
+            "tester",
+            100,
+        )
+        .unwrap();
+        assert_eq!(locked.policy, Kind::Exclusive);
+        assert_eq!(locked.allowed_accounts, vec!["acct-a".to_string()]);
+        assert_eq!(locked.project_id.as_deref(), Some("proj-1"));
+        assert_eq!(locked.updated_at, 100);
+        assert_eq!(locked.updated_by, "tester");
+        assert!(locked.allows("acct-a"));
+        assert!(!locked.allows("acct-b"));
+
+        let shared = build_updated(
+            None,
+            marker,
+            Kind::Shared,
+            &["acct-a,acct-b".to_string(), "acct-a".to_string()],
+            "tester",
+            200,
+        )
+        .unwrap();
+        assert_eq!(shared.policy, Kind::Shared);
+        assert_eq!(
+            shared.allowed_accounts,
+            vec!["acct-a".to_string(), "acct-b".to_string()]
+        );
+        assert_eq!(shared.project_id.as_deref(), Some("proj-1"));
+        assert!(shared.allows("acct-b"));
+        assert!(!shared.allows("acct-c"));
+
+        let all = build_updated(None, None, Kind::Shared, &[], "", 300).unwrap();
+        assert!(all.allowed_accounts.is_empty());
+        assert_eq!(all.updated_by, "local");
+        assert!(all.allows("acct-a"));
+    }
+
+    #[test]
+    fn set_policy_rejects_bad_exclusive_without_writing() {
+        let dir = temp_dir("set-bad");
+        let project = dir.to_string_lossy().to_string();
+        let err = set_policy(&project, Kind::Exclusive, &[], "tester").unwrap_err();
+        assert!(err.contains("exactly one account"));
+        assert!(!file_path(&project).exists());
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -472,7 +472,7 @@
       "epic": "E1",
       "ms": "M1",
       "req": "FR-R2, FR-R6",
-      "status": "doing",
+      "status": "done",
       "days": 1,
       "owner": "agent",
       "deps": [
@@ -480,7 +480,8 @@
       ],
       "done_when": "Commands list and change policy",
       "claimed_by": "local-2",
-      "claimed_at": "2026-12-15"
+      "claimed_at": "2026-12-15",
+      "done_at": "2026-12-15"
     },
     {
       "id": "T025",

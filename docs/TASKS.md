@@ -6,10 +6,10 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **49/189 tasks** (25.9%), **45 of 209.6 focused days** done.
-- Work left (required): **164.6 focused days** (987.6 hours at 6 h/day).
-- With a 25% buffer: **205.8 focused days**. At 5 focused days/week: **41.2 weeks**, finish about **2027-09-29**.
-- At 3 focused days/week: **68.6 weeks**, finish about **2028-04-08**.
+- Required progress: **50/189 tasks** (26.5%), **46 of 209.6 focused days** done.
+- Work left (required): **163.6 focused days** (981.6 hours at 6 h/day).
+- With a 25% buffer: **204.5 focused days**. At 5 focused days/week: **40.9 weeks**, finish about **2027-09-27**.
+- At 3 focused days/week: **68.2 weeks**, finish about **2028-04-05**.
 - Optional work: 10.6 days (8 open tasks), not counted above.
 
 ## How to use this board
@@ -56,7 +56,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | ID | Milestone | Tasks | Done days | Left (days) | Optional | Progress | Goal |
 |---|---|---|---|---|---|---|---|
 | M0 | Core, CLI, docs, board | 14/14 | 15.5 | 0 | - | 100% | CLI, discovery, spec, board and site exist |
-| M1 | Ownership and registry | 6/16 | 5.5 | 9.6 | - | 36% | Locked project refuses wrong profile; allow-list works |
+| M1 | Ownership and registry | 7/16 | 6.5 | 8.6 | - | 43% | Locked project refuses wrong profile; allow-list works |
 | M2 | Drive view (default) | 0/16 | 0 | 16.8 | - | 0% | Run 2 accounts from Drive view with no terminal; 4 lanes fit |
 | M3 | Tiles view (opt-in) | 0/10 | 0 | 11.5 | - | 0% | 4 real windows tile, take input, switch tabs; Drive restores |
 | M4 | Co-driver | 0/8 | 0 | 9.5 | - | 0% | Panel says what needs you; previews; 2 clicks |
@@ -75,7 +75,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | ID | Epic | Tasks | Left (days) | Optional | Progress |
 |---|---|---|---|---|---|
 | E0 | Core and CLI | 11/12 | 0.1 | - | 99% |
-| E1 | Ownership and registry | 6/16 | 9.8 | - | 36% |
+| E1 | Ownership and registry | 7/16 | 8.8 | - | 42% |
 | E2 | Drive view | 1/15 | 16 | - | 11% |
 | E3 | Tiles view | 0/10 | 11.5 | 2.5 d | 0% |
 | E4 | Co-driver and needs-you | 0/8 | 9.5 | - | 0% |
@@ -214,15 +214,9 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (2 tasks, 2 required days)
+## Doing - one per agent (1 tasks, 1 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
-
-### [ ] T024 - CLI: fbx projects and fbx policy commands
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
-- **Needs:** FR-R2, FR-R6 - **After:** T021
-- **Claimed by:** local-2 since 2026-12-15
-- **Done when:** Commands list and change policy
 
 ### [ ] T030 - Limits: disk floor and memory warning before start
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
@@ -850,7 +844,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (49 tasks, 45 required days)
+## Done - proven (50 tasks, 46 required days)
 
 > Done when its acceptance line was true.
 
@@ -941,6 +935,12 @@ _No cards here._
 - **Needs:** FR-R3, FR-R8 - **After:** T021
 - **Claimed by:** local-1 since 2026-12-15 - done 2026-12-15
 - **Done when:** Blocked start names add account, change policy or move PC
+
+### [x] T024 - CLI: fbx projects and fbx policy commands
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
+- **Needs:** FR-R2, FR-R6 - **After:** T021
+- **Claimed by:** local-2 since 2026-12-15 - done 2026-12-15
+- **Done when:** Commands list and change policy
 
 ### [x] T028 - Scan common roots for project folders not in state
 - **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
