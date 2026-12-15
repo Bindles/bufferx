@@ -24,5 +24,6 @@ pub mod server;
 pub mod store;
 pub mod tools;
 pub mod transfer_plan;
+pub mod transfer_speed;
 pub mod transfers;
 pub mod where_engine;

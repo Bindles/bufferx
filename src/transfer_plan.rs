@@ -3,6 +3,7 @@
 //! bytes and file count, estimated time, disk space on the target, sessions or
 //! editors to stop, and one cost line with GB, minutes, disk, power and an
 //! attention note. A human confirms once before a real transfer starts.
+//! Time uses the learned transfer speed when one exists (T093).
 
 use crate::copies::{self, CopyInfo};
 use crate::discover::Discovery;
@@ -16,9 +17,8 @@ use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
-/// Conservative starting speed for a home LAN, in MB/s. The estimator in T093
-/// can replace it with a learned or measured speed.
-pub const DEFAULT_SPEED_MB_S: f64 = 20.0;
+pub use crate::transfer_speed::DEFAULT_SPEED_MB_S;
+use crate::transfer_speed::{SpeedComparison, SpeedStatus};
 /// Rough power draw of a PC and network link during a transfer, in watts.
 pub const POWER_WATTS: f64 = 20.0;
 const BYTES_PER_GB: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -52,6 +52,14 @@ pub struct TransferPlan {
     pub disk_note: String,
     pub power_watts: f64,
     pub power_note: String,
+    /// How `speed_mb_s` was chosen: `learned`, `probe` or `default`.
+    #[serde(default)]
+    pub speed_source: String,
+    #[serde(default)]
+    pub speed_note: String,
+    /// Last real transfer's estimate vs actual, when one has been recorded.
+    #[serde(default)]
+    pub last_actual: Option<SpeedComparison>,
     pub sessions_to_stop: Vec<String>,
     pub editors_to_stop: Vec<String>,
     pub attention: String,
@@ -282,6 +290,9 @@ pub fn build(
         disk_note,
         power_watts: POWER_WATTS,
         power_note,
+        speed_source: "default".to_string(),
+        speed_note: crate::transfer_speed::default_note(),
+        last_actual: None,
         sessions_to_stop: sessions,
         editors_to_stop: editors,
         attention,
@@ -362,6 +373,14 @@ fn remote_sessions(state: &CoordState, pc: &str) -> Vec<String> {
 
 fn is_local(name: &str, local_name: &str, local_pc_id: &str) -> bool {
     same_pc(name, local_name) || same_pc(name, local_pc_id)
+}
+
+/// Copy the estimator's source, note and last estimate-vs-actual line onto a
+/// plan. The speed number itself is passed to `build` so time math matches.
+pub fn apply_speed_status(plan: &mut TransferPlan, status: &SpeedStatus) {
+    plan.speed_source = status.source.clone();
+    plan.speed_note = status.note.clone();
+    plan.last_actual = status.last.clone();
 }
 
 fn target_free_gb(
@@ -482,6 +501,7 @@ pub fn plan_from_discovery(
         )]
     };
     let free = target_free_gb(state, &target_pc, local_name, local_pc_id);
+    let speed = crate::transfer_speed::load_status();
     let mut plan = build(
         project.id.as_deref().unwrap_or(""),
         &project.name,
@@ -492,9 +512,10 @@ pub fn plan_from_discovery(
         free,
         sessions,
         editors,
-        DEFAULT_SPEED_MB_S,
+        speed.active_mb_s,
         store::now(),
     );
+    apply_speed_status(&mut plan, &speed);
     plan.warnings.extend(warnings);
     Ok(plan)
 }
@@ -605,6 +626,67 @@ mod tests {
         let same = build("p4", "demo", "pc1", "PC1", "copy", Some(&src), Some(5.0), vec![], vec![], 20.0, 1);
         assert!(!same.ready);
         assert!(same.blockers.iter().any(|b| b.contains("same PC")));
+    }
+
+    #[test]
+    fn learned_speed_changes_estimate_and_plan_shows_both_numbers() {
+        let src = copy("homepc", "D:/work/demo", 80 * 1024 * 1024, 12, true);
+        let slow = build(
+            "p1",
+            "demo",
+            "homepc",
+            "laptop",
+            "copy",
+            Some(&src),
+            Some(10.0),
+            vec![],
+            vec![],
+            DEFAULT_SPEED_MB_S,
+            100,
+        );
+        assert_eq!(slow.est_seconds, 4);
+        let fast = build(
+            "p1",
+            "demo",
+            "homepc",
+            "laptop",
+            "copy",
+            Some(&src),
+            Some(10.0),
+            vec![],
+            vec![],
+            40.0,
+            100,
+        );
+        assert_eq!(fast.est_seconds, 2);
+        assert!(fast.time_text.contains("40 MB/s"));
+
+        let status = SpeedStatus {
+            default_mb_s: DEFAULT_SPEED_MB_S,
+            active_mb_s: 40.0,
+            source: "learned".to_string(),
+            note: "40 MB/s learned from the last real transfer".to_string(),
+            learned_mb_s: Some(40.0),
+            samples: 1,
+            last: Some(SpeedComparison {
+                project: "demo".to_string(),
+                bytes: src.bytes,
+                estimate_mb_s: 20.0,
+                estimate_seconds: 4,
+                actual_mb_s: 40.0,
+                actual_seconds: 2.0,
+                text: "Last transfer demo: estimate 4.0 s at 20 MB/s · actual 2.0 s at 40 MB/s".to_string(),
+                recorded_at: 99,
+            }),
+            updated_at: 99,
+        };
+        let mut plan = fast;
+        apply_speed_status(&mut plan, &status);
+        assert_eq!(plan.speed_source, "learned");
+        assert!(plan.speed_note.contains("learned"));
+        let last = plan.last_actual.expect("last actual");
+        assert!(last.text.contains("estimate 4.0 s at 20 MB/s"));
+        assert!(last.text.contains("actual 2.0 s at 40 MB/s"));
     }
 
     #[test]

@@ -20,6 +20,7 @@ use crate::proc;
 use crate::recap;
 use crate::store;
 use crate::transfer_plan;
+use crate::transfer_speed;
 use crate::transfers;
 use crate::where_engine;
 use serde::{Deserialize, Serialize};
@@ -1325,6 +1326,7 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         ("GET", "/api/where") => handle_where(ctx),
         ("GET", "/api/copies") => handle_copies(req),
         ("GET", "/api/transfer-plan") => handle_transfer_plan(ctx, req),
+        ("GET", "/api/transfer-speed") => handle_transfer_speed(),
         ("GET", "/api/policy") => handle_policy_get(req),
         ("POST", "/api/policy") => handle_policy_set(req),
         ("GET", "/api/recap") => handle_recap(),
@@ -1737,6 +1739,11 @@ fn handle_transfer_plan(ctx: &Ctx, req: &Request) -> Response {
         Ok(plan) => Response::json(json!({"ok": true, "plan": plan})),
         Err(e) => Response::err(404, &e),
     }
+}
+
+fn handle_transfer_speed() -> Response {
+    let status = transfer_speed::load_status();
+    Response::json(json!({"ok": true, "speed": status}))
 }
 
 fn handle_where(ctx: &Ctx) -> Response {
