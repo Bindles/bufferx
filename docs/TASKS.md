@@ -6,10 +6,10 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **46/189 tasks** (24.3%), **42 of 209.6 focused days** done.
-- Work left (required): **167.6 focused days** (1005.6 hours at 6 h/day).
-- With a 25% buffer: **209.5 focused days**. At 5 focused days/week: **41.9 weeks**, finish about **2027-10-04**.
-- At 3 focused days/week: **69.8 weeks**, finish about **2028-04-17**.
+- Required progress: **47/189 tasks** (24.9%), **42.5 of 209.6 focused days** done.
+- Work left (required): **167.1 focused days** (1002.6 hours at 6 h/day).
+- With a 25% buffer: **208.9 focused days**. At 5 focused days/week: **41.8 weeks**, finish about **2027-10-03**.
+- At 3 focused days/week: **69.6 weeks**, finish about **2028-04-15**.
 - Optional work: 10.6 days (8 open tasks), not counted above.
 
 ## How to use this board
@@ -56,7 +56,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | ID | Milestone | Tasks | Done days | Left (days) | Optional | Progress | Goal |
 |---|---|---|---|---|---|---|---|
 | M0 | Core, CLI, docs, board | 14/14 | 15.5 | 0 | - | 100% | CLI, discovery, spec, board and site exist |
-| M1 | Ownership and registry | 3/16 | 2.5 | 12.6 | - | 17% | Locked project refuses wrong profile; allow-list works |
+| M1 | Ownership and registry | 4/16 | 3 | 12.1 | - | 20% | Locked project refuses wrong profile; allow-list works |
 | M2 | Drive view (default) | 0/16 | 0 | 16.8 | - | 0% | Run 2 accounts from Drive view with no terminal; 4 lanes fit |
 | M3 | Tiles view (opt-in) | 0/10 | 0 | 11.5 | - | 0% | 4 real windows tile, take input, switch tabs; Drive restores |
 | M4 | Co-driver | 0/8 | 0 | 9.5 | - | 0% | Panel says what needs you; previews; 2 clicks |
@@ -75,7 +75,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | ID | Epic | Tasks | Left (days) | Optional | Progress |
 |---|---|---|---|---|---|
 | E0 | Core and CLI | 11/12 | 0.1 | - | 99% |
-| E1 | Ownership and registry | 3/16 | 12.8 | - | 16% |
+| E1 | Ownership and registry | 4/16 | 12.3 | - | 20% |
 | E2 | Drive view | 1/15 | 16 | - | 11% |
 | E3 | Tiles view | 0/10 | 11.5 | 2.5 d | 0% |
 | E4 | Co-driver and needs-you | 0/8 | 9.5 | - | 0% |
@@ -214,15 +214,9 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (2 tasks, 2 required days)
+## Doing - one per agent (1 tasks, 1.5 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
-
-### [ ] T028 - Scan common roots for project folders not in state
-- **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
-- **Needs:** FR-R10 - **After:** T007
-- **Claimed by:** local-2 since 2026-12-15
-- **Done when:** New folders with .freebuff/project-id are listed
 
 ### [ ] T029 - Audit log core: append, rotate, export
 - **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
@@ -865,7 +859,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (46 tasks, 42 required days)
+## Done - proven (47 tasks, 42.5 required days)
 
 > Done when its acceptance line was true.
 
@@ -950,6 +944,12 @@ _No cards here._
 - **Needs:** FR-R2 - **After:** T018
 - **Claimed by:** local-1 since 2026-12-15 - done 2026-12-15
 - **Done when:** Locked means exclusive; cleared means shared
+
+### [x] T028 - Scan common roots for project folders not in state
+- **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
+- **Needs:** FR-R10 - **After:** T007
+- **Claimed by:** local-2 since 2026-12-15 - done 2026-12-15
+- **Done when:** New folders with .freebuff/project-id are listed
 
 ### [x] T121 - Source and license register: open repo, licenses, Desktop not included; monthly check
 - **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream
