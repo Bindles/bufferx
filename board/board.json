@@ -1505,7 +1505,7 @@
       "epic": "E6",
       "ms": "M7",
       "req": "FR-T9",
-      "status": "doing",
+      "status": "done",
       "days": 1,
       "owner": "agent",
       "deps": [
@@ -1513,7 +1513,8 @@
       ],
       "done_when": "Both numbers shown and real speed learned",
       "claimed_by": "local-1",
-      "claimed_at": "2026-12-15"
+      "claimed_at": "2026-12-15",
+      "done_at": "2026-12-15"
     },
     {
       "id": "T094",

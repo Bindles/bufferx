@@ -1,10 +1,10 @@
 {
   "updated": "2026-12-15",
-  "tasks_done": 63,
+  "tasks_done": 64,
   "tasks_total": 189,
-  "percent_tasks_done": 33.3,
-  "days_done": 63.5,
-  "days_remaining": 146.1,
+  "percent_tasks_done": 33.9,
+  "days_done": 64.5,
+  "days_remaining": 145.1,
   "milestones_done": 1,
   "milestones_total": 13,
   "milestones": [
@@ -67,10 +67,10 @@
     {
       "id": "M7",
       "name": "Transfers and live copy",
-      "tasks_done": 2,
+      "tasks_done": 3,
       "tasks": 17,
-      "days_remaining": 20.0,
-      "percent": 13.0
+      "days_remaining": 19.0,
+      "percent": 17.4
     },
     {
       "id": "M8",

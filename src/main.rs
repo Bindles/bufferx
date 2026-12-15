@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, audit, copies, discover, files, jobs, launch, limits, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, transfer_plan, where_engine};
+use fbx::{agent, audit, copies, discover, files, jobs, launch, limits, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
 use std::process::exit;
 use std::time::Instant;
 
@@ -32,6 +32,7 @@ fn run(args: &[String]) -> i32 {
         Some("projects") => cmd_projects(&args[1..]),
         Some("copies") => cmd_copies(&args[1..]),
         Some("plan") | Some("transfer-plan") => cmd_plan(&args[1..]),
+        Some("speed") | Some("transfer-speed") => cmd_speed(&args[1..]),
         Some("policy") => cmd_policy(&args[1..]),
         Some("tools") => cmd_tools(&args[1..]),
         Some("needs") => cmd_needs(&args[1..]),
@@ -82,6 +83,10 @@ Usage:
   fbx copies [project] [--json]      list project copies: PC, path, size, git state, home or archived
   fbx plan <project> [--from PC] [--to PC] [--mode move|copy] [--json]
                                      show the transfer plan before any byte moves
+  fbx speed [--probe] [--size MB] [--json]
+                                     show the learned transfer speed or run a 20 MB local probe
+  fbx speed record --bytes N --seconds S [--project P] [--estimate MB/s]
+                                     record a real transfer and show estimate vs actual
   fbx policy <project> [--json]      show one project's policy (name, id or path)
   fbx policy <project> exclusive [account]
                                      lock the project to one account (default: its locked account)
@@ -1245,6 +1250,10 @@ fn cmd_plan(args: &[String]) -> i32 {
         plan.gb
     );
     println!("  time: {}", plan.time_text);
+    println!("  speed: {}", plan.speed_note);
+    if let Some(last) = &plan.last_actual {
+        println!("  last:  {}", last.text);
+    }
     println!("  disk: {}", plan.disk_note);
     println!("  power: {}", plan.power_note);
     for s in &plan.sessions_to_stop {
@@ -1269,6 +1278,135 @@ fn cmd_plan(args: &[String]) -> i32 {
             "Not ready; fix the blockers first."
         }
     );
+    0
+}
+
+fn cmd_speed(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut probe = false;
+    let mut record = false;
+    let mut size_mb = 20.0f64;
+    let mut bytes: Option<u64> = None;
+    let mut seconds: Option<f64> = None;
+    let mut project = String::new();
+    let mut estimate: Option<f64> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--json" => json_out = true,
+            "--probe" => probe = true,
+            "record" => record = true,
+            "--bytes" => {
+                i += 1;
+                match args.get(i).and_then(|v| v.parse::<u64>().ok()) {
+                    Some(v) => bytes = Some(v),
+                    None => {
+                        eprintln!("--bytes needs a number");
+                        return 2;
+                    }
+                }
+            }
+            "--seconds" => {
+                i += 1;
+                match args.get(i).and_then(|v| v.parse::<f64>().ok()) {
+                    Some(v) => seconds = Some(v),
+                    None => {
+                        eprintln!("--seconds needs a number");
+                        return 2;
+                    }
+                }
+            }
+            "--size" => {
+                i += 1;
+                match args.get(i).and_then(|v| v.parse::<f64>().ok()) {
+                    Some(v) if v > 0.0 => size_mb = v,
+                    _ => {
+                        eprintln!("--size needs a positive number in MB");
+                        return 2;
+                    }
+                }
+            }
+            "--project" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => project = v.clone(),
+                    None => {
+                        eprintln!("--project needs a name");
+                        return 2;
+                    }
+                }
+            }
+            "--estimate" => {
+                i += 1;
+                match args.get(i).and_then(|v| v.parse::<f64>().ok()) {
+                    Some(v) => estimate = Some(v),
+                    None => {
+                        eprintln!("--estimate needs a number in MB/s");
+                        return 2;
+                    }
+                }
+            }
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    if probe && record {
+        eprintln!("choose one: --probe or record");
+        return 2;
+    }
+    let now = store::now();
+    let result = if record {
+        let Some(b) = bytes else {
+            eprintln!("usage: fbx speed record --bytes N --seconds S [--project P] [--estimate MB/s]");
+            return 2;
+        };
+        let Some(s) = seconds else {
+            eprintln!("usage: fbx speed record --bytes N --seconds S [--project P] [--estimate MB/s]");
+            return 2;
+        };
+        transfer_speed::record_transfer(
+            &project,
+            b,
+            s,
+            estimate.unwrap_or(transfer_speed::DEFAULT_SPEED_MB_S),
+            now,
+        )
+    } else if probe {
+        transfer_speed::probe_speed((size_mb * 1024.0 * 1024.0) as u64, now)
+    } else {
+        Ok(transfer_speed::load_status())
+    };
+    let status = match result {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    if json_out {
+        match serde_json::to_string_pretty(&status) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format transfer speed: {}", e);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    println!("Transfer speed: {}", status.note);
+    println!(
+        "  active: {} MB/s ({})",
+        transfer_speed::speed_label(status.active_mb_s),
+        status.source
+    );
+    match &status.last {
+        Some(last) => println!("  last:   {}", last.text),
+        None => println!("  last:   no real transfer recorded yet"),
+    }
+    println!("  file:   {}", transfer_speed::speed_path().display());
     0
 }
 

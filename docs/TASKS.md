@@ -6,10 +6,10 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **63/189 tasks** (33.3%), **63.5 of 209.6 focused days** done.
-- Work left (required): **146.1 focused days** (876.6 hours at 6 h/day).
-- With a 25% buffer: **182.6 focused days**. At 5 focused days/week: **36.5 weeks**, finish about **2027-08-28**.
-- At 3 focused days/week: **60.9 weeks**, finish about **2028-02-14**.
+- Required progress: **64/189 tasks** (33.9%), **64.5 of 209.6 focused days** done.
+- Work left (required): **145.1 focused days** (870.6 hours at 6 h/day).
+- With a 25% buffer: **181.4 focused days**. At 5 focused days/week: **36.3 weeks**, finish about **2027-08-26**.
+- At 3 focused days/week: **60.5 weeks**, finish about **2028-02-11**.
 - Optional work: 10.6 days (8 open tasks), not counted above.
 
 ## How to use this board
@@ -62,7 +62,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | M4 | Co-driver | 0/8 | 0 | 9.5 | - | 0% | Panel says what needs you; previews; 2 clicks |
 | M5 | Where engine | 7/12 | 9.5 | 5 | - | 66% | GPU job routes to 3060 PC; missing tool shows fix; edit names home PC |
 | M6 | Phone and remote | 0/15 | 0 | 18.5 | - | 0% | Pair, start, stop, continue chat in official app; no token leaves PC |
-| M7 | Transfers and live copy | 2/17 | 3 | 20 | 2 d | 13% | Move Typex with plan, verify, rollback; remote edit on home PC |
+| M7 | Transfers and live copy | 3/17 | 4 | 19 | 2 d | 17% | Move Typex with plan, verify, rollback; remote edit on home PC |
 | M8 | Fleet and shares | 0/13 | 0 | 17.3 | - | 0% | Human-started task on free PC; share only with grant and written answer |
 | M9 | Freebuff upstream | 2/8 | 1.5 | 4.2 | - | 26% | Source register, upstream ask recorded, guard tests pass |
 | M10 | Linux agent (optional) | 0/0 | 0 | 0 | 6.6 d | 0% | Omarchy PC joins and takes a human-started task |
@@ -80,7 +80,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E3 | Tiles view | 0/10 | 11.5 | 2.5 d | 0% |
 | E4 | Co-driver and needs-you | 0/8 | 9.5 | - | 0% |
 | E5 | Phone and remote | 0/15 | 18.5 | - | 0% |
-| E6 | Transfers and live copy | 2/17 | 20 | 2 d | 13% |
+| E6 | Transfers and live copy | 3/17 | 19 | 2 d | 17% |
 | E7 | Where engine | 7/12 | 5 | - | 66% |
 | E8 | Fleet and shares | 0/13 | 17.3 | - | 0% |
 | E9 | Freebuff upstream | 2/8 | 4.2 | - | 26% |
@@ -199,15 +199,9 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (3 tasks, 4 required days)
+## Doing - one per agent (2 tasks, 3 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
-
-### [ ] T093 - Estimator: last speed or 20 MB probe; estimate vs actual
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
-- **Needs:** FR-T9 - **After:** T092
-- **Claimed by:** local-1 since 2026-12-15
-- **Done when:** Both numbers shown and real speed learned
 
 ### [ ] T094 - Live copy record and lock file: home PC, writer lock, last synced
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
@@ -781,7 +775,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (63 tasks, 63.5 required days)
+## Done - proven (64 tasks, 64.5 required days)
 
 > Done when its acceptance line was true.
 
@@ -968,6 +962,12 @@ _No cards here._
 - **Needs:** FR-T2, FR-T3 - **After:** T091
 - **Claimed by:** local-3 since 2026-12-15 - done 2026-12-15
 - **Done when:** Plan shown before any byte moves
+
+### [x] T093 - Estimator: last speed or 20 MB probe; estimate vs actual
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
+- **Needs:** FR-T9 - **After:** T092
+- **Claimed by:** local-1 since 2026-12-15 - done 2026-12-15
+- **Done when:** Both numbers shown and real speed learned
 
 ### [x] T121 - Source and license register: open repo, licenses, Desktop not included; monthly check
 - **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream

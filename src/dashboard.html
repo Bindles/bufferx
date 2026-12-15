@@ -2260,6 +2260,12 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       html += '<div class="transfer-item"><div class="transfer-main"><b>' + esc(p.project) + '</b><span class="hint">' + esc(p.from_pc) + ' → ' + esc(p.to_pc) + ' · ' + esc(p.method_detail) + '</span></div><span class="chip">' + esc(p.mode) + '</span></div>';
       html += '<div class="transfer-item"><div class="transfer-main"><b>Cost line</b><span class="hint">' + esc(p.cost_line) + '</span></div></div>';
       html += '<div class="transfer-item"><div class="transfer-main"><span class="hint">' + esc(p.disk_note) + ' · ' + esc(p.time_text) + ' · ' + esc(p.power_note) + '</span></div></div>';
+      if (p.speed_note) {
+        html += '<div class="transfer-item"><div class="transfer-main"><b>Speed</b><span class="hint">' + esc(p.speed_note) + '</span></div></div>';
+      }
+      if (p.last_actual && p.last_actual.text) {
+        html += '<div class="transfer-item"><div class="transfer-main"><b>Last estimate vs actual</b><span class="hint">' + esc(p.last_actual.text) + '</span></div></div>';
+      }
       if ((p.sessions_to_stop || []).length) {
         html += '<div class="transfer-item"><div class="transfer-main"><b>Stop sessions</b><span class="hint">' + esc(p.sessions_to_stop.join(', ')) + '</span></div></div>';
       }
