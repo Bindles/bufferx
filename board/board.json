@@ -566,7 +566,7 @@
       "epic": "E1",
       "ms": "M1",
       "req": "FR-S4, NFR-3",
-      "status": "doing",
+      "status": "done",
       "days": 1,
       "owner": "agent",
       "deps": [
@@ -574,7 +574,8 @@
       ],
       "done_when": "Soft-block shows numbers, not a vague error",
       "claimed_by": "local-3",
-      "claimed_at": "2026-12-15"
+      "claimed_at": "2026-12-15",
+      "done_at": "2026-12-15"
     },
     {
       "id": "T031",

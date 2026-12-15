@@ -78,11 +78,21 @@ pub fn running() -> Vec<(String, RunState)> {
 }
 
 pub fn start(p: &Profile, timeout_secs: u64) -> Result<RunState, String> {
-    start_with(p, timeout_secs, true)
+    start_with_options(p, timeout_secs, true, false)
 }
 
 /// Same as start, but quiet when verbose is false (used by `fbx up`).
 pub fn start_with(p: &Profile, timeout_secs: u64, verbose: bool) -> Result<RunState, String> {
+    start_with_options(p, timeout_secs, verbose, false)
+}
+
+/// Start with an explicit force flag for the disk floor soft block.
+pub fn start_with_options(
+    p: &Profile,
+    timeout_secs: u64,
+    verbose: bool,
+    force: bool,
+) -> Result<RunState, String> {
     let actor = if p.person.trim().is_empty() {
         "local".to_string()
     } else {
@@ -106,6 +116,26 @@ pub fn start_with(p: &Profile, timeout_secs: u64, verbose: bool) -> Result<RunSt
             &format!("profile {}: {}", p.id, e),
         );
         return Err(e);
+    }
+    // Limits before start: a full disk is a soft block that shows the real
+    // numbers, and low memory or the cap boundary shows free RAM.
+    match crate::limits::preflight(force) {
+        Ok(warnings) => {
+            if verbose {
+                for w in &warnings {
+                    eprintln!("{}: {}", p.id, w);
+                }
+            }
+        }
+        Err(e) => {
+            audit::log(
+                AuditKind::Start,
+                &actor,
+                AuditResult::Error,
+                &format!("profile {}: {}", p.id, e),
+            );
+            return Err(e);
+        }
     }
     // The run record is only a cache. A Chromium lock file means a copy may
     // still be alive, so only then pay for the slow scan. This keeps the

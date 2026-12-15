@@ -1460,12 +1460,19 @@ fn start_profile(id: &str) -> Result<String, String> {
             max_copies()
         ));
     }
+    let warnings = crate::limits::preflight(false)?;
     let rs = launch::start_with(&p, 180, false)?;
+    let warn = if warnings.is_empty() {
+        String::new()
+    } else {
+        format!(" {}", warnings.join(" "))
+    };
     Ok(format!(
-        "{} is open (pid {}, port {}). Sign in inside the real Freebuff window; Bufferx never types your password.",
+        "{} is open (pid {}, port {}). Sign in inside the real Freebuff window; Bufferx never types your password.{}",
         id,
         rs.pid,
-        rs.port.map(|v| v.to_string()).unwrap_or_else(|| "?".into())
+        rs.port.map(|v| v.to_string()).unwrap_or_else(|| "?".into()),
+        warn
     ))
 }
 

@@ -8,6 +8,7 @@ pub mod discover;
 pub mod files;
 pub mod jobs;
 pub mod launch;
+pub mod limits;
 pub mod lock;
 pub mod metrics;
 pub mod migrate;
