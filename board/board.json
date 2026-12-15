@@ -525,13 +525,15 @@
       "epic": "E1",
       "ms": "M1",
       "req": "FR-R10",
-      "status": "todo",
+      "status": "doing",
       "days": 0.5,
       "owner": "agent",
       "deps": [
         "T007"
       ],
-      "done_when": "New folders with .freebuff/project-id are listed"
+      "done_when": "New folders with .freebuff/project-id are listed",
+      "claimed_by": "local-2",
+      "claimed_at": "2026-12-15"
     },
     {
       "id": "T029",
