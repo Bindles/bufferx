@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, audit, copies, discover, files, jobs, launch, limits, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
+use fbx::{agent, audit, copies, discover, files, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
 use std::process::exit;
 use std::time::Instant;
 
@@ -33,6 +33,7 @@ fn run(args: &[String]) -> i32 {
         Some("copies") => cmd_copies(&args[1..]),
         Some("plan") | Some("transfer-plan") => cmd_plan(&args[1..]),
         Some("speed") | Some("transfer-speed") => cmd_speed(&args[1..]),
+        Some("live-copy") | Some("copy-record") => cmd_live_copy(&args[1..]),
         Some("policy") => cmd_policy(&args[1..]),
         Some("tools") => cmd_tools(&args[1..]),
         Some("needs") => cmd_needs(&args[1..]),
@@ -87,6 +88,22 @@ Usage:
                                      show the learned transfer speed or run a 20 MB local probe
   fbx speed record --bytes N --seconds S [--project P] [--estimate MB/s]
                                      record a real transfer and show estimate vs actual
+  fbx live-copy [list] [--json]
+                                     list live copy records: home PC, copies, writer lock, last synced
+  fbx live-copy <project> [--json]
+                                     show one live copy record and its writer lock
+  fbx live-copy <project> home <PC> [--path PATH]
+                                     set the home copy; other copies become archived
+  fbx live-copy <project> add-copy <PC> <PATH>
+                                     record another copy (archived unless it is home)
+  fbx live-copy <project> lock <holder> [--kind session|editor|transfer|writer|sync|desk] [--pc PC] [--ttl SECS]
+                                     take the writer lock on the home copy; names the holder
+  fbx live-copy <project> release <holder>
+                                     release the writer lock (only the holder can)
+  fbx live-copy <project> writable --pc PC [--path PATH] [--holder NAME]
+                                     check if this copy may be written now
+  fbx live-copy <project> synced [--at UNIX_TIME]
+                                     record the last synced time
   fbx policy <project> [--json]      show one project's policy (name, id or path)
   fbx policy <project> exclusive [account]
                                      lock the project to one account (default: its locked account)
@@ -1250,10 +1267,6 @@ fn cmd_plan(args: &[String]) -> i32 {
         plan.gb
     );
     println!("  time: {}", plan.time_text);
-    println!("  speed: {}", plan.speed_note);
-    if let Some(last) = &plan.last_actual {
-        println!("  last:  {}", last.text);
-    }
     println!("  disk: {}", plan.disk_note);
     println!("  power: {}", plan.power_note);
     for s in &plan.sessions_to_stop {
@@ -1408,6 +1421,421 @@ fn cmd_speed(args: &[String]) -> i32 {
     }
     println!("  file:   {}", transfer_speed::speed_path().display());
     0
+}
+
+fn live_project_info(key: &str) -> Result<(String, String, String, String, String), String> {
+    let d = discover::run();
+    let p = find_project(&d.projects, key)?;
+    let local_name = if d.pc.name.trim().is_empty() {
+        files::local_pc_id()
+    } else {
+        d.pc.name.clone()
+    };
+    let home_pc = if p.home_pc.trim().is_empty() {
+        local_name.clone()
+    } else {
+        p.home_pc.clone()
+    };
+    Ok((
+        p.id.clone().unwrap_or_default(),
+        p.name.clone(),
+        p.path.clone(),
+        home_pc,
+        local_name,
+    ))
+}
+
+fn live_same_pc(a: &str, b: &str) -> bool {
+    let a = a.trim();
+    let b = b.trim();
+    !a.is_empty() && !b.is_empty() && a.eq_ignore_ascii_case(b)
+}
+
+fn print_live_record(rec: &live_copy::LiveCopyRecord, now: u64) {
+    let id = if rec.project_id.trim().is_empty() {
+        "-"
+    } else {
+        rec.project_id.as_str()
+    };
+    println!("Live copy for {} (id {})", rec.project, id);
+    println!("  home PC    : {}", rec.home_pc);
+    println!("  home path  : {}", rec.home_path);
+    println!("  copies     : {}", rec.copies.len());
+    for c in &rec.copies {
+        let sync = c
+            .last_synced
+            .map(|t| format!("  last synced {}", audit::format_time(t)))
+            .unwrap_or_default();
+        println!("    {:<10} {:<12} {}{}", c.role, c.pc, c.path, sync);
+    }
+    println!("  writer lock: {}", live_copy::holder_text(rec, now));
+    println!(
+        "  last synced: {}",
+        rec.last_synced
+            .map(|t| format!("{} ({})", t, audit::format_time(t)))
+            .unwrap_or_else(|| "never".to_string())
+    );
+    println!(
+        "  record     : {}",
+        live_copy::record_path_in(&live_copy::records_dir(), rec).display()
+    );
+    if !rec.home_path.trim().is_empty() {
+        println!(
+            "  lock file  : {}",
+            live_copy::lock_file_path(&rec.home_path).display()
+        );
+    }
+}
+
+fn cmd_live_copy(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut pos: Vec<String> = Vec::new();
+    let mut path_opt: Option<String> = None;
+    let mut pc_opt: Option<String> = None;
+    let mut kind_opt: Option<String> = None;
+    let mut ttl_opt: Option<u64> = None;
+    let mut at_opt: Option<u64> = None;
+    let mut holder_opt: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--json" => json_out = true,
+            "--path" | "--pc" | "--kind" | "--ttl" | "--at" | "--holder" => {
+                i += 1;
+                let Some(v) = args.get(i) else {
+                    eprintln!("{} needs a value", a);
+                    return 2;
+                };
+                match a {
+                    "--path" => path_opt = Some(v.clone()),
+                    "--pc" => pc_opt = Some(v.clone()),
+                    "--kind" => kind_opt = Some(v.clone()),
+                    "--holder" => holder_opt = Some(v.clone()),
+                    "--ttl" => match v.parse::<u64>() {
+                        Ok(n) => ttl_opt = Some(n),
+                        Err(_) => {
+                            eprintln!("--ttl needs a number of seconds");
+                            return 2;
+                        }
+                    },
+                    "--at" => match v.parse::<u64>() {
+                        Ok(n) => at_opt = Some(n),
+                        Err(_) => {
+                            eprintln!("--at needs a unix time in seconds");
+                            return 2;
+                        }
+                    },
+                    _ => {}
+                }
+            }
+            other if other.starts_with("--path=") => path_opt = Some(other["--path=".len()..].to_string()),
+            other if other.starts_with("--pc=") => pc_opt = Some(other["--pc=".len()..].to_string()),
+            other if other.starts_with("--kind=") => kind_opt = Some(other["--kind=".len()..].to_string()),
+            other if other.starts_with("--holder=") => holder_opt = Some(other["--holder=".len()..].to_string()),
+            other if other.starts_with("--ttl=") => {
+                match other["--ttl=".len()..].parse::<u64>() {
+                    Ok(n) => ttl_opt = Some(n),
+                    Err(_) => {
+                        eprintln!("--ttl needs a number of seconds");
+                        return 2;
+                    }
+                }
+            }
+            other if other.starts_with("--at=") => {
+                match other["--at=".len()..].parse::<u64>() {
+                    Ok(n) => at_opt = Some(n),
+                    Err(_) => {
+                        eprintln!("--at needs a unix time in seconds");
+                        return 2;
+                    }
+                }
+            }
+            other if other.starts_with('-') => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => pos.push(other.to_string()),
+        }
+        i += 1;
+    }
+
+    let now = store::now();
+    if pos.is_empty() || pos[0] == "list" {
+        let records = live_copy::load_all();
+        if json_out {
+            let rows: Vec<serde_json::Value> = records
+                .iter()
+                .map(|r| live_copy::record_json(r, now))
+                .collect();
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "ok": true,
+                    "now": now,
+                    "records": rows,
+                }))
+                .unwrap_or_else(|_| "{}".to_string())
+            );
+            return 0;
+        }
+        if records.is_empty() {
+            println!("no live copy records yet");
+            println!("create one: fbx live-copy <project> home <PC> --path <folder>");
+            return 0;
+        }
+        for r in &records {
+            let id = if r.project_id.trim().is_empty() {
+                "-"
+            } else {
+                r.project_id.as_str()
+            };
+            println!(
+                "{:<24} id {:<12} home {:<12} copies {:<3} lock: {}",
+                r.project,
+                id,
+                r.home_pc,
+                r.copies.len(),
+                live_copy::holder_text(r, now)
+            );
+        }
+        return 0;
+    }
+
+    let key = pos[0].clone();
+    let action = pos
+        .get(1)
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_else(|| "show".to_string());
+    let records = live_copy::load_all();
+    let existing = live_copy::find_record(&records, &key).cloned();
+
+    if action == "show" {
+        let Some(rec) = existing else {
+            eprintln!(
+                "no live copy record for {}; create one with `fbx live-copy {} home <PC> --path <folder>`",
+                key, key
+            );
+            return 1;
+        };
+        if json_out {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&live_copy::record_json(&rec, now))
+                    .unwrap_or_else(|_| "{}".to_string())
+            );
+        } else {
+            print_live_record(&rec, now);
+        }
+        return 0;
+    }
+
+    if !matches!(
+        action.as_str(),
+        "home" | "add-copy" | "lock" | "release" | "writable" | "synced"
+    ) {
+        eprintln!(
+            "unknown live-copy action: {} (use show, home, add-copy, lock, release, writable or synced)",
+            action
+        );
+        return 2;
+    }
+
+    let dir = live_copy::records_dir();
+    let mut rec;
+    if action == "home" {
+        if let Some(mut r) = existing.clone() {
+            let target_pc = pc_opt
+                .clone()
+                .or_else(|| pos.get(2).cloned())
+                .unwrap_or_else(|| r.home_pc.clone());
+            let target_path = path_opt.clone().or_else(|| {
+                if live_same_pc(&target_pc, &r.home_pc) && !r.home_path.is_empty() {
+                    Some(r.home_path.clone())
+                } else {
+                    r.copies
+                        .iter()
+                        .find(|c| live_same_pc(&c.pc, &target_pc) && !c.path.is_empty())
+                        .map(|c| c.path.clone())
+                }
+            });
+            let Some(target_path) = target_path else {
+                eprintln!(
+                    "no known path for {} on {}; pass --path <folder>",
+                    r.project, target_pc
+                );
+                return 2;
+            };
+            if let Err(e) = live_copy::set_home_at(&dir, &mut r, &target_pc, &target_path, now) {
+                eprintln!("{}", e);
+                return 1;
+            }
+            rec = r;
+        } else {
+            let (id, name, path, home_pc, _local) = match live_project_info(&key) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("{}", e);
+                    return 1;
+                }
+            };
+            let target_pc = pc_opt
+                .clone()
+                .or_else(|| pos.get(2).cloned())
+                .unwrap_or_else(|| home_pc.clone());
+            let target_path = path_opt.clone().or_else(|| {
+                if live_same_pc(&target_pc, &home_pc) {
+                    Some(path.clone())
+                } else {
+                    None
+                }
+            });
+            let Some(target_path) = target_path else {
+                eprintln!("path required for copy on {}: pass --path <folder>", target_pc);
+                return 2;
+            };
+            let mut fresh = live_copy::new_record(&id, &name, &target_pc, &target_path, now);
+            if target_path != path {
+                fresh.copies.push(live_copy::CopyEntry {
+                    pc: home_pc,
+                    path,
+                    role: "archived".to_string(),
+                    last_synced: None,
+                });
+            }
+            if let Err(e) = live_copy::save_record_at(&dir, &fresh) {
+                eprintln!("{}", e);
+                return 1;
+            }
+            rec = fresh;
+        }
+    } else {
+        rec = match existing {
+            Some(r) => r,
+            None => {
+                let (id, name, path, home_pc, _local) = match live_project_info(&key) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        eprintln!("{}", e);
+                        return 1;
+                    }
+                };
+                match live_copy::create_or_load_at(&dir, &id, &name, &home_pc, &path, now) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        eprintln!("{}", e);
+                        return 1;
+                    }
+                }
+            }
+        };
+    }
+
+    let result: Result<Option<String>, String> = match action.as_str() {
+        "home" => Ok(Some(format!(
+            "home copy of {} set to {} ({})",
+            rec.project, rec.home_pc, rec.home_path
+        ))),
+        "add-copy" => {
+            let Some(pc) = pos.get(2).cloned().or_else(|| pc_opt.clone()) else {
+                eprintln!("usage: fbx live-copy <project> add-copy <PC> <PATH>");
+                return 2;
+            };
+            let Some(path) = pos.get(3).cloned().or_else(|| path_opt.clone()) else {
+                eprintln!("usage: fbx live-copy <project> add-copy <PC> <PATH>");
+                return 2;
+            };
+            live_copy::add_copy_at(&dir, &mut rec, &pc, &path, now).map(|_| {
+                Some(format!("recorded {} copy of {} at {}", pc, rec.project, path))
+            })
+        }
+        "lock" => {
+            let Some(holder) = holder_opt
+                .clone()
+                .or_else(|| pos.get(2).cloned())
+                .filter(|s| !s.trim().is_empty())
+            else {
+                eprintln!("usage: fbx live-copy <project> lock <holder> [--kind K] [--pc PC] [--ttl SECS]");
+                return 2;
+            };
+            let pc = pc_opt.clone().unwrap_or_else(|| rec.home_pc.clone());
+            let kind = kind_opt.clone().unwrap_or_else(|| "writer".to_string());
+            live_copy::acquire_lock_at(&dir, &mut rec, &holder, &kind, &pc, now, ttl_opt.unwrap_or(0))
+                .map(|lock| {
+                    Some(format!(
+                        "{} now holds the writer lock on {} until {} ({})",
+                        lock.holder, rec.project, lock.expires_at, lock.kind
+                    ))
+                })
+        }
+        "release" => {
+            let Some(holder) = holder_opt
+                .clone()
+                .or_else(|| pos.get(2).cloned())
+                .filter(|s| !s.trim().is_empty())
+            else {
+                eprintln!("usage: fbx live-copy <project> release <holder>");
+                return 2;
+            };
+            live_copy::release_lock_at(&dir, &mut rec, &holder, now).map(|released| {
+                Some(if released {
+                    format!("{} released the writer lock on {}", holder, rec.project)
+                } else {
+                    format!("no active writer lock on {}", rec.project)
+                })
+            })
+        }
+        "writable" => {
+            let pc = pc_opt.clone().unwrap_or_else(|| rec.home_pc.clone());
+            let path = path_opt.clone().unwrap_or_else(|| rec.home_path.clone());
+            let actor = holder_opt.clone().unwrap_or_default();
+            live_copy::check_writable(&rec, &pc, &path, &actor, now).map(|_| {
+                Some(format!("{} ({}) is writable", rec.project, path))
+            })
+        }
+        "synced" => {
+            let at = at_opt.unwrap_or(now);
+            live_copy::mark_synced_at(&dir, &mut rec, at, now).map(|_| {
+                Some(format!("{} last synced at {}", rec.project, at))
+            })
+        }
+        _ => Ok(None),
+    };
+
+    match result {
+        Ok(msg) => {
+            if json_out {
+                let mut out = live_copy::record_json(&rec, now);
+                if let Some(obj) = out.as_object_mut() {
+                    obj.insert("ok".into(), serde_json::json!(true));
+                    if let Some(m) = msg {
+                        obj.insert("message".into(), serde_json::json!(m));
+                    }
+                }
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&out).unwrap_or_else(|_| "{}".to_string())
+                );
+            } else {
+                if let Some(m) = msg {
+                    println!("{}", m);
+                }
+                print_live_record(&rec, now);
+            }
+            0
+        }
+        Err(e) => {
+            if json_out {
+                println!(
+                    "{}",
+                    serde_json::json!({"ok": false, "error": e}).to_string()
+                );
+            } else {
+                eprintln!("{}", e);
+            }
+            1
+        }
+    }
 }
 
 fn find_project<'a>(

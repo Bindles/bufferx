@@ -517,6 +517,23 @@ pub fn plan_from_discovery(
     );
     apply_speed_status(&mut plan, &speed);
     plan.warnings.extend(warnings);
+    let records = crate::live_copy::load_all();
+    if let Some(rec) = crate::live_copy::find_record_for(
+        &records,
+        project.id.as_deref().unwrap_or(""),
+        &project.name,
+        &project.path,
+    ) {
+        if let Some(w) = crate::live_copy::active_writer(rec, store::now()) {
+            plan.blockers.push(format!(
+                "Live copy of {} is locked by {} ({}); wait for release or expiry before a transfer starts.",
+                rec.project,
+                w.holder,
+                if w.kind.is_empty() { "writer" } else { w.kind.as_str() }
+            ));
+            plan.ready = false;
+        }
+    }
     Ok(plan)
 }
 
