@@ -190,8 +190,15 @@ pub fn save_audited(project: &str, policy: &Policy, actor: &str) -> Result<PathB
     Ok(path)
 }
 
-/// Check every policy file referenced by the profile's Freebuff state.
-/// Missing policy files are fine. An unreadable or invalid one blocks start.
+/// The fix options every blocked start must name (FR-R8).
+pub const FIX_OPTIONS: &str =
+    "Fix: add account, change policy (.freebuff/fbx-policy.json), or move PC.";
+
+/// Check every project in the profile's Freebuff state before start.
+/// Missing policy files are fine (D1 applies). An unreadable or invalid file
+/// blocks start. A policy that does not allow the profile's account blocks
+/// start with a message that names the fix options (add account, change
+/// policy, or move PC).
 pub fn check_profile_start(profile: &Profile) -> Result<(), String> {
     check_profile_state(&store::state_file(&profile.id))
 }
@@ -202,9 +209,10 @@ pub fn check_profile_state(state_path: &Path) -> Result<(), String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(e) => {
             return Err(format!(
-                "blocked: cannot read profile state {}: {}",
+                "blocked: cannot read profile state {}: {}. {}",
                 state_path.display(),
-                e
+                e,
+                FIX_OPTIONS
             ))
         }
     };
@@ -217,8 +225,34 @@ pub fn check_profile_state(state_path: &Path) -> Result<(), String> {
     let Some(projects) = v.get("projects").and_then(|x| x.as_object()) else {
         return Ok(());
     };
+    let mut accounts: Vec<String> = Vec::new();
+    for rec in projects.values() {
+        if let Some(a) = rec.get("accountId").and_then(|x| x.as_str()) {
+            let a = a.trim();
+            if !a.is_empty() && !accounts.iter().any(|x| x == a) {
+                accounts.push(a.to_string());
+            }
+        }
+    }
     let mut errors: Vec<String> = Vec::new();
+    let mut denied: Vec<String> = Vec::new();
     for (key, rec) in projects {
+        let name = rec
+            .get("name")
+            .and_then(|x| x.as_str())
+            .map(str::trim)
+            .unwrap_or("");
+        let label = if name.is_empty() { key.as_str() } else { name };
+        let account = rec
+            .get("accountId")
+            .and_then(|x| x.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let api_host = rec
+            .get("apiHost")
+            .and_then(|x| x.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
         let mut paths = vec![key.clone()];
         if let Some(sources) = rec.get("sources").and_then(|x| x.as_array()) {
             for source in sources {
@@ -230,21 +264,51 @@ pub fn check_profile_state(state_path: &Path) -> Result<(), String> {
             }
         }
         for path in paths {
-            if let Err(e) = load(&path) {
-                if !errors.contains(&e) {
-                    errors.push(e);
+            match load(&path) {
+                Err(e) => {
+                    if !errors.contains(&e) {
+                        errors.push(e);
+                    }
+                }
+                Ok(file) => {
+                    let pol = effective(file.as_ref(), account, api_host);
+                    let candidate = account.or_else(|| accounts.first().map(|s| s.as_str()));
+                    let allowed = match candidate {
+                        Some(a) if !a.is_empty() => pol.allows(a),
+                        // No account in state yet: a cleared record stays open
+                        // so a first sign-in can create the account; a host-only
+                        // lock has no owner and fails closed unless the policy
+                        // file opens it as shared with an empty allow-list.
+                        _ => api_host.is_none()
+                            || (pol.policy == Kind::Shared && pol.allowed_accounts.is_empty()),
+                    };
+                    if !allowed {
+                        let who = candidate.unwrap_or("(no account yet)");
+                        let line = format!(
+                            "project \"{}\" policy {} does not allow account {}",
+                            label,
+                            pol.policy.as_str(),
+                            who
+                        );
+                        if !denied.contains(&line) {
+                            denied.push(line);
+                        }
+                    }
                 }
             }
         }
     }
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(format!(
-            "blocked: unreadable policy file: {}. Repair or remove .freebuff/fbx-policy.json before start.",
-            errors.join("; ")
-        ))
+    if !errors.is_empty() {
+        return Err(format!(
+            "blocked: unreadable policy file: {}. Repair or remove .freebuff/fbx-policy.json before start. {}",
+            errors.join("; "),
+            FIX_OPTIONS
+        ));
     }
+    if !denied.is_empty() {
+        return Err(format!("blocked: {}. {}", denied.join("; "), FIX_OPTIONS));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -447,6 +511,9 @@ mod tests {
         let err = check_profile_state(&state).unwrap_err();
         assert!(err.contains("blocked: unreadable policy file"));
         assert!(err.contains(FILE_NAME));
+        assert!(err.contains("add account"));
+        assert!(err.contains("change policy"));
+        assert!(err.contains("move PC"));
 
         // A valid policy file lets the same state pass.
         save(
@@ -459,6 +526,99 @@ mod tests {
         // No policy file is allowed.
         fs::remove_file(project.join(DIR_NAME).join(FILE_NAME)).unwrap();
         assert!(check_profile_state(&state).is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn blocked_policy_names_add_account_change_policy_or_move_pc() {
+        let dir = temp_dir("blocked-fix");
+        let project = dir.join("project");
+        fs::create_dir_all(&project).unwrap();
+        let project_text = project.to_string_lossy().to_string();
+        save(&project_text, &Policy::exclusive("acct-a")).unwrap();
+        let state = dir.join("state");
+        fs::write(
+            &state,
+            json!({
+                "projects": {
+                    &project_text: {
+                        "name": "Project",
+                        "accountId": "acct-b",
+                        "sources": [{"localPath": project_text}]
+                    }
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let err = check_profile_state(&state).unwrap_err();
+        assert!(err.starts_with("blocked:"));
+        assert!(err.contains("Project"));
+        assert!(err.contains("acct-b"));
+        assert!(err.contains("add account"));
+        assert!(err.contains("change policy"));
+        assert!(err.contains("move PC"));
+
+        // Changing the policy to allow the profile's account lets start pass.
+        save(&project_text, &Policy::shared(vec!["acct-b".to_string()])).unwrap();
+        assert!(check_profile_state(&state).is_ok());
+
+        // A shared policy with an allow-list still blocks another account.
+        save(&project_text, &Policy::shared(vec!["acct-a".to_string()])).unwrap();
+        let err = check_profile_state(&state).unwrap_err();
+        assert!(err.contains("change policy"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cleared_project_allows_start_and_host_only_lock_blocks_with_fix() {
+        let dir = temp_dir("cleared-host");
+        let project = dir.join("project");
+        fs::create_dir_all(&project).unwrap();
+        let project_text = project.to_string_lossy().to_string();
+        let state = dir.join("cleared");
+        fs::write(
+            &state,
+            json!({
+                "projects": {
+                    &project_text: {
+                        "name": "Cleared",
+                        "sources": [{"localPath": project_text}]
+                    }
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        assert!(check_profile_state(&state).is_ok());
+
+        // A lock with only an API host has no account owner, so nobody passes
+        // until a policy file names one (default D1).
+        let host_state = dir.join("host-only");
+        fs::write(
+            &host_state,
+            json!({
+                "projects": {
+                    &project_text: {
+                        "name": "Host only",
+                        "apiHost": "https://api.freebuff.com",
+                        "sources": [{"localPath": project_text}]
+                    }
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let err = check_profile_state(&host_state).unwrap_err();
+        assert!(err.contains("no account yet"));
+        assert!(err.contains("add account"));
+        assert!(err.contains("change policy"));
+        assert!(err.contains("move PC"));
+
+        // A policy file that opens the project as shared lets start pass.
+        save(&project_text, &Policy::shared(Vec::new())).unwrap();
+        assert!(check_profile_state(&host_state).is_ok());
         let _ = fs::remove_dir_all(&dir);
     }
 }
