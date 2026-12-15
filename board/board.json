@@ -1119,13 +1119,15 @@
       "epic": "E7",
       "ms": "M5",
       "req": "FR-C3",
-      "status": "todo",
+      "status": "doing",
       "days": 1,
       "owner": "agent",
       "deps": [
         "T067"
       ],
-      "done_when": "Render adds GPU need; visible in Where bar"
+      "done_when": "Render adds GPU need; visible in Where bar",
+      "claimed_by": "local-3",
+      "claimed_at": "2026-12-15"
     },
     {
       "id": "T069",

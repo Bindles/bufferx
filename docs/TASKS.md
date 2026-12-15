@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 2/22 | 29 | 2 d | 5% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (22 tasks, 18.4 required days)
+## Ready - pull next (21 tasks, 17.4 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -128,11 +128,6 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Size:** S - 0.3 focused days - **Owner:** human - **Milestone:** M2 Drive view (default) - **Epic:** E1 Ownership and registry
 - **Needs:** D2..D8, D11, D15 - **After:** none
 - **Done when:** Section 9 has no Open row except gated ones; D15 confirmed
-
-### [ ] T068 - Action needs: start, edit, build/test, run; visible editable rules
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine
-- **Needs:** FR-C3 - **After:** T067
-- **Done when:** Render adds GPU need; visible in Where bar
 
 ### [ ] T091 - Copy inventory per project: PC, path, size, git state, home or archived
 - **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
@@ -204,7 +199,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (2 tasks, 1.5 required days)
+## Doing - one per agent (3 tasks, 2.5 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
@@ -219,6 +214,12 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-C1, FR-F2 - **After:** T065
 - **Claimed by:** local-2 since 2026-12-15
 - **Done when:** Stale scan is visible and refreshable
+
+### [ ] T068 - Action needs: start, edit, build/test, run; visible editable rules
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine
+- **Needs:** FR-C3 - **After:** T067
+- **Claimed by:** local-3 since 2026-12-15
+- **Done when:** Render adds GPU need; visible in Where bar
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 
