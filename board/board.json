@@ -564,13 +564,15 @@
       "epic": "E1",
       "ms": "M1",
       "req": "FR-S4, NFR-3",
-      "status": "todo",
+      "status": "doing",
       "days": 1,
       "owner": "agent",
       "deps": [
         "T001"
       ],
-      "done_when": "Soft-block shows numbers, not a vague error"
+      "done_when": "Soft-block shows numbers, not a vague error",
+      "claimed_by": "local-3",
+      "claimed_at": "2026-12-15"
     },
     {
       "id": "T031",
