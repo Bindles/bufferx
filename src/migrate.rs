@@ -504,6 +504,7 @@ mod tests {
             git_remote: None,
             copies: Vec::new(),
             home_pc: "TEST".into(),
+            needs: Default::default(),
         }
     }
 

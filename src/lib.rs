@@ -12,6 +12,7 @@ pub mod limits;
 pub mod lock;
 pub mod metrics;
 pub mod migrate;
+pub mod needs;
 pub mod network;
 pub mod pcstats;
 pub mod policy;

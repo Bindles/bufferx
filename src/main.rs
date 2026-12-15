@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, audit, discover, files, jobs, launch, limits, lock, metrics, migrate, network, policy, proc, recap, server, store, tools};
+use fbx::{agent, audit, discover, files, jobs, launch, limits, lock, metrics, migrate, needs, network, policy, proc, recap, server, store, tools};
 use std::process::exit;
 use std::time::Instant;
 
@@ -32,6 +32,7 @@ fn run(args: &[String]) -> i32 {
         Some("projects") => cmd_projects(&args[1..]),
         Some("policy") => cmd_policy(&args[1..]),
         Some("tools") => cmd_tools(&args[1..]),
+        Some("needs") => cmd_needs(&args[1..]),
         Some("panel") | Some("serve") => cmd_panel(&args[1..]),
         Some("agent") => cmd_agent(&args[1..]),
         Some("files") => cmd_files(&args[1..]),
@@ -80,6 +81,14 @@ Usage:
   fbx policy <project> shared [account,...]
                                      share with an allow-list (no accounts = all accounts)
   fbx tools [--refresh] [--json]    scan installed tools, OS, RAM and disk; store the scan with time
+  fbx needs <project> [--json]       show detected and manual project needs
+  fbx needs <project> add <tool>     add a required tool
+  fbx needs <project> remove <tool>  remove a detected or added tool
+  fbx needs <project> set <field> <value>
+                                     set gpu on|off, os, ram, disk or notes (GB)
+  fbx needs <project> clear <field>  clear gpu, os, ram, disk or notes
+  fbx needs <project> version <tool> <version>
+  fbx needs <project> remove-version <tool>
   fbx panel [--port 8787] [--lan] [--bind 127.0.0.1 --token T] [--tags rust,node]
                                      start the rich web panel + coordinator (local worker)
                                      --lan binds 0.0.0.0 and reuses/creates a saved token
@@ -1005,9 +1014,10 @@ fn cmd_projects(args: &[String]) -> i32 {
         } else {
             format!("  allow {}", p.allowed_accounts.join(","))
         };
+        let need_text = format_needs_line(&p.needs);
         println!(
-            "  {:<24} {:<9} acct {:<9} copies {:<10} home {:<12} {}{}{}",
-            p.name, p.policy, account, copies, home, p.path, missing, allow
+            "  {:<24} {:<9} acct {:<9} copies {:<10} home {:<12} {}{}{}{}",
+            p.name, p.policy, account, copies, home, p.path, missing, allow, need_text
         );
     }
     for w in &d.warnings {
@@ -1192,6 +1202,249 @@ fn cmd_policy(args: &[String]) -> i32 {
     }
     println!("Saved {} policy for {} ({})", pol.policy.as_str(), p.name, policy::file_path(&p.path).display());
     show_policy(p, &file, &pol, false)
+}
+
+fn format_needs_line(n: &needs::NeedsInfo) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if !n.tools.is_empty() {
+        parts.push(format!("tools={}", n.tools.join("+")));
+    }
+    if !n.versions.is_empty() {
+        let versions = n
+            .versions
+            .iter()
+            .map(|(k, v)| format!("{}>={}", k, v))
+            .collect::<Vec<_>>()
+            .join("+");
+        parts.push(format!("versions={}", versions));
+    }
+    if n.gpu {
+        parts.push("gpu".to_string());
+    }
+    if !n.os.is_empty() {
+        parts.push(format!("os={}", n.os));
+    }
+    if let Some(gb) = n.min_ram_gb {
+        parts.push(format!("ram>={}GB", gb));
+    }
+    if let Some(gb) = n.min_disk_gb {
+        parts.push(format!("disk>={}GB", gb));
+    }
+    if !n.notes.is_empty() {
+        parts.push(format!("notes={}", n.notes));
+    }
+    if !n.error.is_empty() {
+        parts.push(format!("needs_error={}", n.error));
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!("  needs {}", parts.join(" "))
+    }
+}
+
+fn join_or_dash(items: &[String]) -> String {
+    if items.is_empty() {
+        "-".to_string()
+    } else {
+        items.join(", ")
+    }
+}
+
+fn show_needs(p: &discover::ProjectInfo, json_out: bool) -> i32 {
+    let n = &p.needs;
+    if json_out {
+        let out = serde_json::json!({
+            "project": {
+                "name": p.name,
+                "id": p.id,
+                "path": p.path,
+            },
+            "needs": n,
+        });
+        match serde_json::to_string_pretty(&out) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format needs: {}", e);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    println!("Project: {}", p.name);
+    println!("  path: {}", p.path);
+    println!(
+        "  needs file: {} ({})",
+        if n.file { "present" } else { "none" },
+        n.path
+    );
+    if !n.error.is_empty() {
+        println!("  error: {}", n.error);
+    }
+    println!("  detected tools: {}", join_or_dash(&n.detected_tools));
+    println!("  added tools: {}", join_or_dash(&n.added_tools));
+    println!("  removed tools: {}", join_or_dash(&n.removed_tools));
+    println!("  tools: {}", join_or_dash(&n.tools));
+    if n.versions.is_empty() {
+        println!("  versions: -");
+    } else {
+        let versions = n
+            .versions
+            .iter()
+            .map(|(k, v)| format!("{} {}", k, v))
+            .collect::<Vec<_>>()
+            .join(", ");
+        println!("  versions: {}", versions);
+    }
+    println!("  gpu: {}", if n.gpu { "yes" } else { "no" });
+    println!(
+        "  os: {}",
+        if n.os.is_empty() { "-" } else { &n.os }
+    );
+    println!(
+        "  min ram gb: {}",
+        n.min_ram_gb
+            .map(|v| v.to_string())
+            .unwrap_or_else(|| "-".to_string())
+    );
+    println!(
+        "  min disk gb: {}",
+        n.min_disk_gb
+            .map(|v| v.to_string())
+            .unwrap_or_else(|| "-".to_string())
+    );
+    println!(
+        "  notes: {}",
+        if n.notes.is_empty() { "-" } else { &n.notes }
+    );
+    if !n.extra.is_empty() {
+        println!(
+            "  other fields: {}",
+            serde_json::to_string(&n.extra).unwrap_or_default()
+        );
+    }
+    0
+}
+
+fn cmd_needs(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut positional: Vec<String> = Vec::new();
+    for a in args {
+        match a.as_str() {
+            "--json" => json_out = true,
+            other if other.starts_with("--") => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => positional.push(other.to_string()),
+        }
+    }
+    if positional.is_empty() {
+        eprintln!(
+            "usage: fbx needs <project> [--json]\n       fbx needs <project> add <tool>\n       fbx needs <project> remove <tool>\n       fbx needs <project> set <field> <value>\n       fbx needs <project> clear <field>\n       fbx needs <project> version <tool> <version>\n       fbx needs <project> remove-version <tool>"
+        );
+        return 2;
+    }
+    let d = discover::run();
+    for w in &d.warnings {
+        eprintln!("warning: {}", w);
+    }
+    let p = match find_project(&d.projects, &positional[0]) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    if positional.len() == 1 {
+        return show_needs(p, json_out);
+    }
+    if !p.exists {
+        eprintln!("project folder is missing: {}", p.path);
+        return 1;
+    }
+    let rest = &positional[1..];
+    let result = match rest[0].as_str() {
+        "add" => {
+            if rest.len() != 2 {
+                Err("usage: fbx needs <project> add <tool>".to_string())
+            } else {
+                needs::add_tool(&p.path, &rest[1])
+            }
+        }
+        "remove" => {
+            if rest.len() != 2 {
+                Err("usage: fbx needs <project> remove <tool>".to_string())
+            } else {
+                needs::remove_tool(&p.path, &rest[1])
+            }
+        }
+        "set" => {
+            if rest.len() < 3 {
+                Err("usage: fbx needs <project> set <field> <value>".to_string())
+            } else {
+                let field = rest[1].as_str();
+                let value = rest[2..].join(" ");
+                match field {
+                    "gpu" => needs::parse_on_off(&value)
+                        .and_then(|on| needs::set_gpu(&p.path, on)),
+                    "os" => needs::set_os(&p.path, &value),
+                    "ram" => value
+                        .parse::<f64>()
+                        .map_err(|_| format!("ram must be a number (GB), got {}", value))
+                        .and_then(|gb| needs::set_min_ram(&p.path, gb)),
+                    "disk" => value
+                        .parse::<f64>()
+                        .map_err(|_| format!("disk must be a number (GB), got {}", value))
+                        .and_then(|gb| needs::set_min_disk(&p.path, gb)),
+                    "notes" => needs::set_notes(&p.path, &value),
+                    other => Err(format!(
+                        "unknown needs field: {} (use gpu, os, ram, disk or notes)",
+                        other
+                    )),
+                }
+            }
+        }
+        "clear" => {
+            if rest.len() != 2 {
+                Err("usage: fbx needs <project> clear <field>".to_string())
+            } else {
+                needs::clear_field(&p.path, &rest[1])
+            }
+        }
+        "version" => {
+            if rest.len() != 3 {
+                Err("usage: fbx needs <project> version <tool> <version>".to_string())
+            } else {
+                needs::set_version(&p.path, &rest[1], &rest[2])
+            }
+        }
+        "remove-version" | "del-version" => {
+            if rest.len() != 2 {
+                Err("usage: fbx needs <project> remove-version <tool>".to_string())
+            } else {
+                needs::remove_version(&p.path, &rest[1])
+            }
+        }
+        other => Err(format!("unknown needs command: {}", other)),
+    };
+    match result {
+        Ok(_) => {
+            let fresh = discover::run();
+            let updated = match find_project(&fresh.projects, &positional[0]) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("{}", e);
+                    return 1;
+                }
+            };
+            show_needs(updated, json_out)
+        }
+        Err(e) => {
+            eprintln!("{}", e);
+            1
+        }
+    }
 }
 
 fn cmd_discover(args: &[String]) -> i32 {

@@ -5,6 +5,7 @@
 //! Writes a registry the panel can use. No tokens, no passwords.
 
 use crate::lock;
+use crate::needs;
 use crate::policy;
 use crate::proc;
 use crate::store;
@@ -60,6 +61,9 @@ pub struct ProjectInfo {
     /// PC that holds the live copy. Defaults to this PC for a local project.
     #[serde(default)]
     pub home_pc: String,
+    /// Effective project needs from manifests and `.freebuff/fbx-needs.json`.
+    #[serde(default)]
+    pub needs: needs::NeedsInfo,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -145,6 +149,10 @@ pub fn run() -> Discovery {
     // the registry merge so a file always wins over the cached registry value.
     for p in &mut project_list {
         apply_policy_file(p, &mut warnings);
+    }
+    // Needs come from manifests plus the editable needs file for every project.
+    for p in &mut project_list {
+        apply_needs(p, &mut warnings);
     }
     project_list.sort_by(|a, b| {
         a.name
@@ -332,6 +340,7 @@ fn read_state(
                 git_remote: None,
                 copies: Vec::new(),
                 home_pc: String::new(),
+                needs: needs::NeedsInfo::default(),
             });
         if let Some(sp) = &source_path {
             if entry.path == *key {
@@ -390,6 +399,15 @@ fn same_project(a: &ProjectInfo, b: &ProjectInfo) -> bool {
 /// Read one project's policy file over any cached registry value.
 /// Without a file, the default D1 rule decides: locked = exclusive,
 /// cleared = shared (see `policy::effective`).
+/// Read detected needs and `.freebuff/fbx-needs.json` for a project.
+fn apply_needs(p: &mut ProjectInfo, warnings: &mut Vec<String>) {
+    let info = needs::inspect(&p.path);
+    if !info.error.is_empty() {
+        warnings.push(format!("needs file for {}: {}", p.name, info.error));
+    }
+    p.needs = info;
+}
+
 fn apply_policy_file(p: &mut ProjectInfo, warnings: &mut Vec<String>) {
     let policy_path = policy::file_path(&p.path);
     match policy::read_file(&policy_path) {
@@ -555,6 +573,7 @@ fn scan_dir(dir: &Path, depth: usize, state: &mut ScanState) {
                 git_remote: git_remote(&path),
                 copies: Vec::new(),
                 home_pc: state.pc.to_string(),
+                needs: needs::NeedsInfo::default(),
             });
         }
         // A project folder is the end of this branch; do not walk its files.
@@ -768,7 +787,7 @@ fn cpu_name() -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_policy_file, merge_registry_projects, pick_home_pc, sanitize_remote,
+        apply_needs, apply_policy_file, merge_registry_projects, pick_home_pc, sanitize_remote,
         scan_roots_for_projects, ProjectInfo,
     };
     use crate::policy::{self, Kind, Policy};
@@ -812,7 +831,39 @@ mod tests {
             git_remote: None,
             copies: copies.iter().map(|s| s.to_string()).collect(),
             home_pc: home.into(),
+            needs: Default::default(),
         }
+    }
+
+    #[test]
+    fn apply_needs_reads_manifest_and_file_and_reports_error() {
+        let dir = std::env::temp_dir().join(format!(
+            "fbx-discover-needs-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join(".freebuff")).unwrap();
+        fs::write(dir.join("package.json"), "{}").unwrap();
+        fs::write(
+            dir.join(".freebuff").join("fbx-needs.json"),
+            r#"{"tools":["ffmpeg"],"gpu":true,"notes":"music"}"#,
+        )
+        .unwrap();
+        let path = dir.to_string_lossy().to_string();
+        let mut p = rec("p1", &path, "THIS", &[]);
+        let mut warnings = Vec::new();
+        apply_needs(&mut p, &mut warnings);
+        assert_eq!(p.needs.tools, vec!["ffmpeg", "node"]);
+        assert!(p.needs.gpu);
+        assert_eq!(p.needs.notes, "music");
+        assert!(warnings.is_empty());
+
+        fs::write(dir.join(".freebuff").join("fbx-needs.json"), "{bad").unwrap();
+        apply_needs(&mut p, &mut warnings);
+        assert!(!p.needs.error.is_empty());
+        assert_eq!(p.needs.tools, vec!["node"]);
+        assert_eq!(warnings.len(), 1);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
