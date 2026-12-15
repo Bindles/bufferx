@@ -321,15 +321,7 @@ pub fn check_profile_state(state_path: &Path) -> Result<(), String> {
     let Some(projects) = v.get("projects").and_then(|x| x.as_object()) else {
         return Ok(());
     };
-    let mut accounts: Vec<String> = Vec::new();
-    for rec in projects.values() {
-        if let Some(a) = rec.get("accountId").and_then(|x| x.as_str()) {
-            let a = a.trim();
-            if !a.is_empty() && !accounts.iter().any(|x| x == a) {
-                accounts.push(a.to_string());
-            }
-        }
-    }
+    let accounts = state_accounts(projects);
     let mut errors: Vec<String> = Vec::new();
     let mut denied: Vec<String> = Vec::new();
     for (key, rec) in projects {
@@ -405,6 +397,102 @@ pub fn check_profile_state(state_path: &Path) -> Result<(), String> {
         return Err(format!("blocked: {}. {}", denied.join("; "), FIX_OPTIONS));
     }
     Ok(())
+}
+
+fn state_accounts(projects: &serde_json::Map<String, serde_json::Value>) -> Vec<String> {
+    let mut accounts: Vec<String> = Vec::new();
+    for rec in projects.values() {
+        if let Some(a) = rec.get("accountId").and_then(|x| x.as_str()) {
+            let a = a.trim();
+            if !a.is_empty() && !accounts.iter().any(|x| x == a) {
+                accounts.push(a.to_string());
+            }
+        }
+    }
+    accounts
+}
+
+fn record_account_and_host(rec: &serde_json::Value) -> (Option<&str>, Option<&str>) {
+    let account = rec
+        .get("accountId")
+        .and_then(|x| x.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let api_host = rec
+        .get("apiHost")
+        .and_then(|x| x.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    (account, api_host)
+}
+
+fn record_paths(key: &str, rec: &serde_json::Value) -> Vec<String> {
+    let mut paths = vec![key.to_string()];
+    if let Some(sources) = rec.get("sources").and_then(|x| x.as_array()) {
+        for source in sources {
+            if let Some(path) = source.get("localPath").and_then(|x| x.as_str()) {
+                if !paths.iter().any(|p| p == path) {
+                    paths.push(path.to_string());
+                }
+            }
+        }
+    }
+    paths
+}
+
+fn policy_allows_record(pol: &Policy, candidate: Option<&str>, api_host: Option<&str>) -> bool {
+    match candidate {
+        Some(a) if !a.is_empty() => pol.allows(a),
+        _ => api_host.is_none() || (pol.policy == Kind::Shared && pol.allowed_accounts.is_empty()),
+    }
+}
+
+/// Paths of state projects whose effective policy allows this profile.
+/// Start and `fbx unlock <profile>` unlock only these folders; a blocked
+/// project keeps its lock. An unreadable state or policy file adds no paths.
+pub fn allowed_unlock_paths(state_path: &Path) -> Vec<String> {
+    let text = match fs::read_to_string(state_path) {
+        Ok(t) => t,
+        Err(_) => return Vec::new(),
+    };
+    let v: serde_json::Value = match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(_) => return Vec::new(),
+    };
+    let Some(projects) = v.get("projects").and_then(|x| x.as_object()) else {
+        return Vec::new();
+    };
+    let accounts = state_accounts(projects);
+    let mut out: Vec<String> = Vec::new();
+    for (key, rec) in projects {
+        let (account, api_host) = record_account_and_host(rec);
+        let candidate = account.or_else(|| accounts.first().map(|s| s.as_str()));
+        let paths = record_paths(key, rec);
+        let mut allowed = true;
+        for path in &paths {
+            match load(path) {
+                Err(_) => {
+                    allowed = false;
+                    break;
+                }
+                Ok(file) => {
+                    let pol = effective(file.as_ref(), account, api_host);
+                    if !policy_allows_record(&pol, candidate, api_host) {
+                        allowed = false;
+                        break;
+                    }
+                }
+            }
+        }
+        if allowed {
+            for path in paths {
+                if !out.iter().any(|p| p == &path) {
+                    out.push(path);
+                }
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -715,6 +803,58 @@ mod tests {
         // A policy file that opens the project as shared lets start pass.
         save(&project_text, &Policy::shared(Vec::new())).unwrap();
         assert!(check_profile_state(&host_state).is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn scoped_unlock_keeps_blocked_project_lock() {
+        let dir = temp_dir("scoped-unlock");
+        let allowed = dir.join("allowed");
+        let blocked = dir.join("blocked");
+        fs::create_dir_all(&allowed).unwrap();
+        fs::create_dir_all(&blocked).unwrap();
+        let allowed_text = allowed.to_string_lossy().to_string();
+        let blocked_text = blocked.to_string_lossy().to_string();
+        save(&allowed_text, &Policy::exclusive("acct-a")).unwrap();
+        save(&blocked_text, &Policy::exclusive("acct-a")).unwrap();
+        let state_file = dir.join("state");
+        fs::write(
+            &state_file,
+            json!({
+                "projects": {
+                    &allowed_text: {
+                        "name": "Allowed",
+                        "accountId": "acct-a",
+                        "apiHost": "https://api.freebuff.com",
+                        "sources": [{"localPath": allowed_text}]
+                    },
+                    &blocked_text: {
+                        "name": "Blocked",
+                        "accountId": "acct-b",
+                        "apiHost": "https://api.freebuff.com",
+                        "sources": [{"localPath": blocked_text}]
+                    }
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let paths = allowed_unlock_paths(&state_file);
+        assert!(paths.iter().any(|p| p == &allowed_text));
+        assert!(!paths.iter().any(|p| p == &blocked_text));
+
+        let rep = crate::lock::unlock_state_file(&state_file, Some(&paths)).unwrap();
+        assert!(rep.wrote);
+        let after: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&state_file).unwrap()).unwrap();
+        let a = after["projects"].get(&allowed_text).unwrap();
+        assert!(a.get("accountId").is_none());
+        assert!(a.get("apiHost").is_none());
+        let b = after["projects"].get(&blocked_text).unwrap();
+        assert_eq!(b["accountId"], "acct-b");
+        assert_eq!(b["apiHost"], "https://api.freebuff.com");
+        assert!(check_profile_state(&state_file).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 

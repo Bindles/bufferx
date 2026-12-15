@@ -66,7 +66,7 @@ Usage:
   fbx restart <name>                 stop then start
   fbx logs <name> [-n N]             show the tail of the log
   fbx rm <name> [--force]            delete a stopped profile
-  fbx unlock <name>                  clear folder locks in a profile's state
+  fbx unlock <name>                  clear folder locks for allowed projects in a profile's state
   fbx unlock main [--all] [--project <path>]
                                      clear folder locks in the main app's state
                                      (default: this project folder only)
@@ -715,7 +715,13 @@ fn cmd_unlock(args: &[String]) -> i32 {
         return 1;
     }
     let path = store::state_file(target);
-    run_unlock(&path, None, false)
+    let allowed = policy::allowed_unlock_paths(&path);
+    if allowed.is_empty() {
+        println!("state file: {}", path.display());
+        println!("no allowed project folders; nothing to unlock");
+        return 0;
+    }
+    run_unlock(&path, Some(&allowed), false)
 }
 
 fn run_unlock(path: &std::path::Path, only: Option<&[String]>, main_app: bool) -> i32 {

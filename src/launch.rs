@@ -157,17 +157,21 @@ pub fn start_with_options(
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
 
-    // Clear folder locks left by an earlier login, so a new account can open
-    // the same project folders in this profile.
-    match crate::lock::unlock_state_file(&store::state_file(&p.id), None) {
-        Ok(rep) if rep.wrote && verbose => println!(
-            "{}: cleared {} folder lock(s) from an earlier login",
-            p.id, rep.entries_cleared
-        ),
-        Ok(_) => {}
-        Err(e) => {
-            if verbose {
-                eprintln!("warning: could not check folder locks: {}", e)
+    // Clear folder locks left by an earlier login, but only for folders this
+    // profile's policy allows. A blocked project keeps its lock.
+    let state_file = store::state_file(&p.id);
+    let allowed_paths = crate::policy::allowed_unlock_paths(&state_file);
+    if !allowed_paths.is_empty() {
+        match crate::lock::unlock_state_file(&state_file, Some(&allowed_paths)) {
+            Ok(rep) if rep.wrote && verbose => println!(
+                "{}: cleared {} folder lock(s) for allowed project(s)",
+                p.id, rep.entries_cleared
+            ),
+            Ok(_) => {}
+            Err(e) => {
+                if verbose {
+                    eprintln!("warning: could not check folder locks: {}", e)
+                }
             }
         }
     }
