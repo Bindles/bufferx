@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, audit, discover, files, jobs, launch, limits, lock, metrics, migrate, network, policy, proc, recap, server, store};
+use fbx::{agent, audit, discover, files, jobs, launch, limits, lock, metrics, migrate, network, policy, proc, recap, server, store, tools};
 use std::process::exit;
 use std::time::Instant;
 
@@ -31,6 +31,7 @@ fn run(args: &[String]) -> i32 {
         Some("discover") => cmd_discover(&args[1..]),
         Some("projects") => cmd_projects(&args[1..]),
         Some("policy") => cmd_policy(&args[1..]),
+        Some("tools") => cmd_tools(&args[1..]),
         Some("panel") | Some("serve") => cmd_panel(&args[1..]),
         Some("agent") => cmd_agent(&args[1..]),
         Some("files") => cmd_files(&args[1..]),
@@ -78,6 +79,7 @@ Usage:
                                      lock the project to one account (default: its locked account)
   fbx policy <project> shared [account,...]
                                      share with an allow-list (no accounts = all accounts)
+  fbx tools [--refresh] [--json]    scan installed tools, OS, RAM and disk; store the scan with time
   fbx panel [--port 8787] [--lan] [--bind 127.0.0.1 --token T] [--tags rust,node]
                                      start the rich web panel + coordinator (local worker)
                                      --lan binds 0.0.0.0 and reuses/creates a saved token
@@ -873,6 +875,79 @@ fn cmd_audit(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+fn cmd_tools(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut refresh = false;
+    for a in args {
+        match a.as_str() {
+            "--json" => json_out = true,
+            "--refresh" => refresh = true,
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+    }
+    let scan = if refresh {
+        match tools::scan_and_save() {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("tool scan failed: {}", e);
+                return 1;
+            }
+        }
+    } else {
+        match tools::load() {
+            Ok(s) if s.schema > 0 && !s.tools.is_empty() => s,
+            _ => match tools::scan_and_save() {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("tool scan failed: {}", e);
+                    return 1;
+                }
+            },
+        }
+    };
+    if json_out {
+        match serde_json::to_string_pretty(&scan) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format tool scan: {}", e);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    println!(
+        "Tools on {} (scanned {}) [{} {}]",
+        scan.hostname,
+        audit::format_time(scan.scanned_at),
+        scan.os,
+        scan.arch
+    );
+    if !scan.cpu.is_empty() {
+        println!("  cpu  : {}", scan.cpu);
+    }
+    println!("  ram  : {:.1} GB total", scan.ram_total_gb);
+    println!(
+        "  disk : {:.1} GB free of {:.1} GB",
+        scan.disk_free_gb, scan.disk_total_gb
+    );
+    let found = scan.tools.iter().filter(|t| t.found).count();
+    println!("  tools: {} of {} found", found, scan.tools.len());
+    for t in &scan.tools {
+        let state = if t.found { "found" } else { "missing" };
+        let path = t.path.as_deref().unwrap_or("");
+        if path.is_empty() {
+            println!("    {:<11} {}", t.name, state);
+        } else {
+            println!("    {:<11} {:<7} {}", t.name, state, path);
+        }
+    }
+    println!("  saved: {}", tools::scan_path().display());
+    0
 }
 
 fn cmd_projects(args: &[String]) -> i32 {

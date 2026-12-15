@@ -1067,7 +1067,7 @@
       "epic": "E7",
       "ms": "M5",
       "req": "FR-C1",
-      "status": "doing",
+      "status": "done",
       "days": 2,
       "owner": "agent",
       "deps": [
@@ -1075,7 +1075,8 @@
       ],
       "done_when": "Tool list matches the PC; scan stored with time",
       "claimed_by": "local-2",
-      "claimed_at": "2026-12-15"
+      "claimed_at": "2026-12-15",
+      "done_at": "2026-12-15"
     },
     {
       "id": "T066",
