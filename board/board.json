@@ -541,13 +541,15 @@
       "epic": "E1",
       "ms": "M1",
       "req": "FR-S3, FR-S7",
-      "status": "todo",
+      "status": "doing",
       "days": 1.5,
       "owner": "agent",
       "deps": [
         "T003"
       ],
-      "done_when": "Every destructive action writes a readable line"
+      "done_when": "Every destructive action writes a readable line",
+      "claimed_by": "local-3",
+      "claimed_at": "2026-12-15"
     },
     {
       "id": "T030",
