@@ -12,12 +12,14 @@ use crate::jobs::{self, AgentResult, CoordState, Job, PcInfo, RemoteProfile, Wai
 use crate::launch;
 use crate::metrics;
 use crate::migrate;
+use crate::needs;
 use crate::network;
 use crate::pcstats;
 use crate::proc;
 use crate::recap;
 use crate::store;
 use crate::transfers;
+use crate::where_engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -1318,7 +1320,7 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
             Err(e) => Response::err(500, &e),
         },
         ("GET", "/api/migrate") => handle_migrate(ctx),
-        ("GET", "/api/where") => handle_where(),
+        ("GET", "/api/where") => handle_where(ctx),
         ("GET", "/api/policy") => handle_policy_get(req),
         ("POST", "/api/policy") => handle_policy_set(req),
         ("GET", "/api/recap") => handle_recap(),
@@ -1672,12 +1674,26 @@ fn handle_recap_export(req: &Request) -> Response {
     }))
 }
 
-fn handle_where() -> Response {
+fn handle_where(ctx: &Ctx) -> Response {
     let d = discover::run();
+    let now = store::now();
+    let base = {
+        let guard = ctx.state.lock().ok();
+        where_engine::candidates(&d, guard.as_ref().map(|g| &**g), now)
+    };
     let projects: Vec<Value> = d
         .projects
         .iter()
         .map(|p| {
+            let mut cands = base.clone();
+            where_engine::apply_project(&mut cands, p);
+            let mut suggestions = serde_json::Map::new();
+            for action in needs::ACTIONS {
+                let decision = where_engine::suggest(p, action, &cands);
+                if let Ok(v) = serde_json::to_value(decision) {
+                    suggestions.insert(action.to_string(), v);
+                }
+            }
             json!({
                 "name": p.name,
                 "path": p.path,
@@ -1685,12 +1701,14 @@ fn handle_where() -> Response {
                 "home_pc": p.home_pc,
                 "policy": p.policy,
                 "needs": p.needs,
+                "suggestions": suggestions,
             })
         })
         .collect();
     Response::json(json!({
         "ok": true,
         "projects": projects,
+        "candidates": base,
         "warnings": d.warnings,
     }))
 }

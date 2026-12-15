@@ -34,7 +34,7 @@ Rules for every contract:
 | Thin-tool wrapper | T151 | Planned | `src/wrapper.rs` (new) | No wrapper today; local fallback uses `jobs::run_command` |
 | Quota, queue and GPU lease | T155 | Planned | `src/hub_queue.rs` (new) | Reuses `jobs::WaitInfo`; no quota or lease enforcement |
 | Audit log | T029, T156 | Core built by T029; hub calls T156 | `src/audit.rs` | `metrics::Event` in `src/metrics.rs` is a 14-day usage log, not an audit log |
-| Where request and decision | T149 | Planned | `src/where.rs` (new) | Reuses `pcstats::PcStats` and `jobs::WaitInfo`; no Where engine |
+| Where request and decision | T149 | Planned | `src/where.rs` (new) | Reuses `pcstats::PcStats` and `jobs::WaitInfo`; local match/score base exists in `src/where_engine.rs` (T069), hub provider still planned |
 | Hub pair key and signed request | T156 | Planned | `src/hub_auth.rs` (new) | Panel token auth is in `src/server.rs`; not a hub key |
 | Port forward | T153 | Planned | `src/hub_forward.rs` (new) | No tunnel today |
 | Desk session | T154 | Planned | `src/hub_desk.rs` (new) | No desk today; needs live-copy lock (T094) and GPU lease (T155) |
@@ -335,7 +335,7 @@ one offline reason; otherwise `none` with the missing tool.
 
 Existing mapping: `PcStats.tools` and `PcInfo.tags` are the tool scan today;
 `WaitInfo` gives the wait number; `jobs::eligible` gives tag matching. No
-Where engine exists; T149 owns `src/where.rs`.
+Local match/score exists in `src/where_engine.rs` (T069); the hub provider and contract types above still belong to T149 in `src/where.rs`.
 
 ## 10. Hub auth and transport (FR-H10, FR-S6)
 
@@ -434,7 +434,7 @@ except for the stated shared files.
 
 Open contract gaps (do not mark as built):
 
-- No hub module, capsule, hub job, quota, audit log, Where engine, wrapper,
+- No hub module, capsule, hub job, quota, hub Where provider, wrapper,
   port forward or desk exists in `src/` today.
 - `jobs::Job` and `jobs::Snapshot` are the built local worker path only.
 - The hub joins today as a normal agent with live stats and tool tags
