@@ -9,6 +9,7 @@ use crate::needs;
 use crate::policy;
 use crate::proc;
 use crate::store;
+use crate::tools;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -71,6 +72,9 @@ pub struct Discovery {
     pub version: u32,
     pub generated: u64,
     pub pc: Pc,
+    /// Tool scan stored in the registry; refreshed when the machine or tools change.
+    #[serde(default)]
+    pub tools: tools::ToolScan,
     pub profiles: Vec<ProfileInfo>,
     pub accounts: Vec<AccountInfo>,
     pub projects: Vec<ProjectInfo>,
@@ -190,6 +194,14 @@ pub fn run() -> Discovery {
         }
     }
 
+    let tool_scan = match tools::sync() {
+        Ok((scan, _)) => scan,
+        Err(e) => {
+            warnings.push(format!("tool scan: {}", e));
+            tools::load().unwrap_or_default()
+        }
+    };
+
     Discovery {
         version: 1,
         generated: store::now(),
@@ -201,6 +213,7 @@ pub fn run() -> Discovery {
             ram_gb: (ram_bytes() as f64 / (1024.0 * 1024.0 * 1024.0) * 10.0).round() / 10.0,
             user: username(),
         },
+        tools: tool_scan,
         profiles,
         accounts: accounts.into_values().collect(),
         projects: project_list,

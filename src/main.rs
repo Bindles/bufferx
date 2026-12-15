@@ -899,19 +899,19 @@ fn cmd_tools(args: &[String]) -> i32 {
             }
         }
     }
-    let scan = if refresh {
+    let (scan, refreshed) = if refresh {
         match tools::scan_and_save() {
-            Ok(s) => s,
+            Ok(s) => (s, true),
             Err(e) => {
                 eprintln!("tool scan failed: {}", e);
                 return 1;
             }
         }
     } else {
-        match tools::load() {
-            Ok(s) if s.schema > 0 && !s.tools.is_empty() => s,
-            _ => match tools::scan_and_save() {
-                Ok(s) => s,
+        match tools::sync() {
+            Ok(v) => v,
+            Err(_) => match tools::scan_and_save() {
+                Ok(s) => (s, true),
                 Err(e) => {
                     eprintln!("tool scan failed: {}", e);
                     return 1;
@@ -919,8 +919,23 @@ fn cmd_tools(args: &[String]) -> i32 {
             },
         }
     };
+    let now = store::now();
+    let age = tools::age_secs(&scan, now);
+    let stale = tools::is_stale(&scan, now);
     if json_out {
-        match serde_json::to_string_pretty(&scan) {
+        let mut v = match serde_json::to_value(&scan) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("cannot format tool scan: {}", e);
+                return 1;
+            }
+        };
+        if let Some(obj) = v.as_object_mut() {
+            obj.insert("stale".to_string(), serde_json::json!(stale));
+            obj.insert("age_secs".to_string(), serde_json::json!(age));
+            obj.insert("age_text".to_string(), serde_json::json!(tools::age_text(age)));
+        }
+        match serde_json::to_string_pretty(&v) {
             Ok(s) => println!("{}", s),
             Err(e) => {
                 eprintln!("cannot format tool scan: {}", e);
@@ -930,12 +945,22 @@ fn cmd_tools(args: &[String]) -> i32 {
         return 0;
     }
     println!(
-        "Tools on {} (scanned {}) [{} {}]",
+        "Tools on {} (scanned {}, {}{}) [{} {}]",
         scan.hostname,
         audit::format_time(scan.scanned_at),
+        tools::age_text(age),
+        if stale { ", STALE" } else { "" },
         scan.os,
         scan.arch
     );
+    if refreshed {
+        println!("  refreshed: scan updated");
+    }
+    if stale {
+        println!(
+            "  STALE: scan is older than 1 day or empty; run `fbx tools --refresh` to refresh"
+        );
+    }
     if !scan.cpu.is_empty() {
         println!("  cpu  : {}", scan.cpu);
     }
@@ -1509,6 +1534,18 @@ fn print_discovery(d: &discover::Discovery) {
         "PC        {}  {} {}  {}  {:.1} GB  user {}",
         d.pc.name, d.pc.os, d.pc.arch, d.pc.cpu, d.pc.ram_gb, d.pc.user
     );
+    if !d.tools.tools.is_empty() {
+        let now = store::now();
+        let age = tools::age_secs(&d.tools, now);
+        let found = d.tools.tools.iter().filter(|t| t.found).count();
+        println!(
+            "tools     {} of {} found, scanned {}{}",
+            found,
+            d.tools.tools.len(),
+            tools::age_text(age),
+            if tools::is_stale(&d.tools, now) { " (STALE)" } else { "" }
+        );
+    }
     let running = d.profiles.iter().filter(|p| p.running).count();
     println!("profiles  {} ({} running)", d.profiles.len(), running);
     for p in &d.profiles {

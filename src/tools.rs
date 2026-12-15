@@ -229,6 +229,96 @@ pub fn load() -> Result<ToolScan, String> {
     load_from(&scan_path())
 }
 
+/// A scan older than this is shown as stale. Refresh with `fbx tools --refresh`.
+pub const STALE_AFTER_SECS: u64 = 24 * 60 * 60;
+
+/// Seconds since the scan was taken.
+pub fn age_secs(scan: &ToolScan, now: u64) -> u64 {
+    now.saturating_sub(scan.scanned_at)
+}
+
+/// Short readable age text, for example `just now`, `5m ago`, `2h 10m ago`.
+pub fn age_text(secs: u64) -> String {
+    if secs < 60 {
+        return "just now".to_string();
+    }
+    let mins = secs / 60;
+    if mins < 60 {
+        return format!("{}m ago", mins);
+    }
+    let hours = mins / 60;
+    let rem_mins = mins % 60;
+    if hours < 24 {
+        if rem_mins == 0 {
+            return format!("{}h ago", hours);
+        }
+        return format!("{}h {}m ago", hours, rem_mins);
+    }
+    let days = hours / 24;
+    let rem_hours = hours % 24;
+    if rem_hours == 0 {
+        format!("{}d ago", days)
+    } else {
+        format!("{}d {}h ago", days, rem_hours)
+    }
+}
+
+/// True when a scan is missing, empty or older than `STALE_AFTER_SECS`.
+pub fn is_stale(scan: &ToolScan, now: u64) -> bool {
+    scan.schema == 0
+        || scan.scanned_at == 0
+        || scan.tools.is_empty()
+        || age_secs(scan, now) >= STALE_AFTER_SECS
+}
+
+/// True when machine facts or the found-tool list changed. The scan time and
+/// free disk space are not part of the comparison.
+pub fn changed(old: &ToolScan, new: &ToolScan) -> bool {
+    old.hostname != new.hostname
+        || old.os != new.os
+        || old.arch != new.arch
+        || old.cpu != new.cpu
+        || (old.ram_total_gb - new.ram_total_gb).abs() > 0.05
+        || (old.disk_total_gb - new.disk_total_gb).abs() > 0.05
+        || old.tools != new.tools
+}
+
+/// Refresh the stored scan when it is missing or the machine or tools changed.
+/// When nothing changed, keep the stored scan and its original time so its age
+/// stays visible. Returns `(scan, refreshed)`.
+pub fn refresh_if_changed_at(
+    path: &Path,
+    dirs: &[PathBuf],
+    now: u64,
+) -> Result<(ToolScan, bool), String> {
+    let fresh = scan_with_dirs(dirs, now);
+    match load_from(path) {
+        Ok(old) if old.schema > 0 && !old.tools.is_empty() => {
+            if changed(&old, &fresh) {
+                save_to(path, &fresh)?;
+                Ok((fresh, true))
+            } else {
+                Ok((old, false))
+            }
+        }
+        _ => {
+            save_to(path, &fresh)?;
+            Ok((fresh, true))
+        }
+    }
+}
+
+/// Load the stored scan or refresh it when the machine or tools changed.
+/// Returns `(scan, refreshed)`.
+pub fn sync() -> Result<(ToolScan, bool), String> {
+    let path = scan_path();
+    let path_env = std::env::var_os("PATH").unwrap_or_default();
+    let dirs: Vec<PathBuf> = std::env::split_paths(&path_env)
+        .filter(|p| !p.as_os_str().is_empty())
+        .collect();
+    refresh_if_changed_at(&path, &dirs, store::now())
+}
+
 fn hostname() -> String {
     std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
@@ -364,5 +454,67 @@ mod tests {
         let scan = scan_now();
         assert!(scan.scanned_at > 0);
         assert!(scan.tools.iter().any(|t| t.name == "rustc"));
+    }
+
+    #[test]
+    fn age_text_and_stale_marker_follow_scan_time() {
+        let scan = scan_with_dirs(&[], 1000);
+        assert_eq!(age_secs(&scan, 1000), 0);
+        assert_eq!(age_text(0), "just now");
+        assert_eq!(age_text(59), "just now");
+        assert_eq!(age_text(90), "1m ago");
+        assert_eq!(age_text(3600), "1h ago");
+        assert_eq!(age_text(3700), "1h 1m ago");
+        assert_eq!(age_text(86400), "1d ago");
+        assert_eq!(age_text(90000), "1d 1h ago");
+        assert!(!is_stale(&scan, 1000 + 10));
+        assert!(!is_stale(&scan, 1000 + STALE_AFTER_SECS - 1));
+        assert!(is_stale(&scan, 1000 + STALE_AFTER_SECS));
+        let mut empty = scan.clone();
+        empty.tools.clear();
+        assert!(is_stale(&empty, 1000));
+        let mut missing = scan.clone();
+        missing.scanned_at = 0;
+        assert!(is_stale(&missing, 1000));
+    }
+
+    #[test]
+    fn refresh_keeps_time_when_unchanged_and_updates_when_tools_change() {
+        let dir = temp_dir("refresh");
+        let bin = dir.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let cargo = if cfg!(windows) { "cargo.exe" } else { "cargo" };
+        let node = if cfg!(windows) { "node.exe" } else { "node" };
+        fs::write(bin.join(cargo), b"").unwrap();
+        let path = dir.join("tool-scan.json");
+
+        let (first, refreshed) = refresh_if_changed_at(&path, &[bin.clone()], 1000).unwrap();
+        assert!(refreshed);
+        assert_eq!(first.scanned_at, 1000);
+        assert!(first.tools.iter().find(|t| t.name == "cargo").unwrap().found);
+        assert!(!first.tools.iter().find(|t| t.name == "node").unwrap().found);
+
+        let (same, refreshed) = refresh_if_changed_at(&path, &[bin.clone()], 2000).unwrap();
+        assert!(!refreshed);
+        assert_eq!(same.scanned_at, 1000);
+        assert_eq!(load_from(&path).unwrap().scanned_at, 1000);
+
+        fs::write(bin.join(node), b"").unwrap();
+        let (changed_scan, refreshed) =
+            refresh_if_changed_at(&path, &[bin.clone()], 3000).unwrap();
+        assert!(refreshed);
+        assert_eq!(changed_scan.scanned_at, 3000);
+        assert!(changed_scan.tools.iter().find(|t| t.name == "node").unwrap().found);
+        assert_eq!(load_from(&path).unwrap().scanned_at, 3000);
+
+        // A changed machine field also refreshes the scan.
+        let mut other = changed_scan.clone();
+        other.hostname = "OTHER-PC".to_string();
+        assert!(changed(&other, &changed_scan));
+        let mut newer = changed_scan.clone();
+        newer.scanned_at = 9999;
+        newer.disk_free_gb = 1.0;
+        assert!(!changed(&changed_scan, &newer));
+        let _ = fs::remove_dir_all(&dir);
     }
 }
