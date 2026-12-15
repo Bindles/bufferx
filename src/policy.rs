@@ -262,9 +262,9 @@ pub fn save(project: &str, policy: &Policy) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Save the policy file and write an audit line for the change.
-pub fn save_audited(project: &str, policy: &Policy, actor: &str) -> Result<PathBuf, String> {
-    let path = save(project, policy)?;
+/// Build the audit event for a policy change. Shared by the CLI, the panel
+/// dialog and tests so the readable line always has the same shape.
+pub fn policy_change_event(project: &str, policy: &Policy, actor: &str) -> audit::AuditEvent {
     let who = if actor.trim().is_empty() { "local" } else { actor.trim() };
     let mut ev = audit::local(
         AuditKind::PolicyChange,
@@ -282,7 +282,13 @@ pub fn save_audited(project: &str, policy: &Policy, actor: &str) -> Result<PathB
         .clone()
         .filter(|s| !s.trim().is_empty())
         .or_else(|| Some(Path::new(project).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| project.to_string())));
-    audit::record(&ev);
+    ev
+}
+
+/// Save the policy file and write an audit line for the change.
+pub fn save_audited(project: &str, policy: &Policy, actor: &str) -> Result<PathBuf, String> {
+    let path = save(project, policy)?;
+    audit::record(&policy_change_event(project, policy, actor));
     Ok(path)
 }
 
@@ -930,6 +936,48 @@ mod tests {
         assert!(all.allowed_accounts.is_empty());
         assert_eq!(all.updated_by, "local");
         assert!(all.allows("acct-a"));
+    }
+
+    #[test]
+    fn policy_dialog_toggle_account_saves_and_makes_readable_audit_line() {
+        let dir = temp_dir("policy-dialog");
+        let project = dir.join("project");
+        fs::create_dir_all(&project).unwrap();
+        let project_text = project.to_string_lossy().to_string();
+
+        // Start exclusive for acct-a, then toggle to shared for acct-b in one change.
+        save(&project_text, &Policy::exclusive("acct-a")).unwrap();
+        let existing = load(&project_text).unwrap();
+        let next = build_updated(
+            existing.as_ref(),
+            marker_project_id(&project_text),
+            Kind::Shared,
+            &["acct-b".to_string()],
+            "panel",
+            1_797_000_000,
+        )
+        .unwrap();
+        save_audited(&project_text, &next, "panel").unwrap();
+
+        let saved = load(&project_text).unwrap().unwrap();
+        assert_eq!(saved.policy, Kind::Shared);
+        assert_eq!(saved.allowed_accounts, vec!["acct-b".to_string()]);
+        assert_eq!(saved.updated_by, "panel");
+        assert!(saved.allows("acct-b"));
+        assert!(!saved.allows("acct-a"));
+
+        // The same event shape is written to a readable audit log.
+        let ev = policy_change_event(&project_text, &saved, "panel");
+        let audit_path = dir.join("audit.jsonl");
+        audit::append_to(&audit_path, &ev, 1_000_000, 3).unwrap();
+        let events = audit::load_from(&audit_path);
+        assert_eq!(events.len(), 1);
+        let line = audit::readable_line(&events[0]);
+        assert!(line.contains("policy change"));
+        assert!(line.contains("who=panel"));
+        assert!(line.contains("shared policy for"));
+        assert!(line.contains("1 allowed account(s)"));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

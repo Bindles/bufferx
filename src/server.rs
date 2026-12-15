@@ -1319,6 +1319,8 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         },
         ("GET", "/api/migrate") => handle_migrate(ctx),
         ("GET", "/api/where") => handle_where(),
+        ("GET", "/api/policy") => handle_policy_get(req),
+        ("POST", "/api/policy") => handle_policy_set(req),
         ("GET", "/api/recap") => handle_recap(),
         ("POST", "/api/recap/note") => handle_recap_note(req),
         ("GET", "/api/recap/export") => handle_recap_export(req),
@@ -1690,6 +1692,182 @@ fn handle_where() -> Response {
         "ok": true,
         "projects": projects,
         "warnings": d.warnings,
+    }))
+}
+
+fn norm_policy_key(s: &str) -> String {
+    s.replace('\\', "/")
+        .trim_end_matches('/')
+        .to_ascii_lowercase()
+}
+
+/// Find one discovered project by path, project id or unique name.
+fn find_policy_project<'a>(
+    projects: &'a [discover::ProjectInfo],
+    key: &str,
+) -> Result<&'a discover::ProjectInfo, String> {
+    let k = key.trim();
+    if k.is_empty() {
+        return Err("project is required".to_string());
+    }
+    let nk = norm_policy_key(k);
+    if let Some(p) = projects.iter().find(|p| norm_policy_key(&p.path) == nk) {
+        return Ok(p);
+    }
+    if let Some(p) = projects
+        .iter()
+        .find(|p| p.id.as_deref().map(|id| id.eq_ignore_ascii_case(k)).unwrap_or(false))
+    {
+        return Ok(p);
+    }
+    let by_name: Vec<&discover::ProjectInfo> = projects
+        .iter()
+        .filter(|p| p.name.eq_ignore_ascii_case(k))
+        .collect();
+    match by_name.len() {
+        1 => Ok(by_name[0]),
+        0 => Err(format!(
+            "project not found: {} (run fbx discover or refresh the panel)",
+            k
+        )),
+        n => Err(format!(
+            "project name {} matches {} projects; use the full path or project id",
+            k, n
+        )),
+    }
+}
+
+fn handle_policy_get(req: &Request) -> Response {
+    let key = query_param(&req.query, "project").unwrap_or_default();
+    let d = discover::run();
+    let p = match find_policy_project(&d.projects, &key) {
+        Ok(p) => p,
+        Err(e) => {
+            let status = if key.trim().is_empty() { 400 } else { 404 };
+            return Response::err(status, &e);
+        }
+    };
+    let file = match crate::policy::load(&p.path) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let effective = crate::policy::effective(
+        file.as_ref(),
+        p.account_id.as_deref(),
+        p.api_host.as_deref(),
+    );
+    let mut account_ids: Vec<(String, Vec<String>)> = d
+        .accounts
+        .iter()
+        .map(|a| (a.id.clone(), a.profiles.clone()))
+        .collect();
+    let mut extra: Vec<String> = Vec::new();
+    if let Some(aid) = p.account_id.as_deref() {
+        extra.push(aid.to_string());
+    }
+    for a in &effective.allowed_accounts {
+        extra.push(a.clone());
+    }
+    for a in &p.allowed_accounts {
+        extra.push(a.clone());
+    }
+    for aid in extra {
+        let t = aid.trim();
+        if !t.is_empty() && !account_ids.iter().any(|(id, _)| id == t) {
+            account_ids.push((t.to_string(), Vec::new()));
+        }
+    }
+    let accounts: Vec<Value> = account_ids
+        .iter()
+        .map(|(id, profiles)| {
+            let short: String = id.chars().take(8).collect();
+            json!({
+                "id": id,
+                "short": short,
+                "profiles": profiles,
+            })
+        })
+        .collect();
+    Response::json(json!({
+        "ok": true,
+        "project": {
+            "name": p.name,
+            "path": p.path,
+            "id": p.id,
+            "account_id": p.account_id,
+            "api_host": p.api_host,
+            "policy_file": p.policy_file,
+            "policy_error": p.policy_error,
+            "allowed_accounts": p.allowed_accounts,
+            "exists": p.exists,
+            "home_pc": p.home_pc,
+        },
+        "file": file,
+        "effective": effective,
+        "policy_path": crate::policy::file_path(&p.path),
+        "accounts": accounts,
+        "warning": "Saving writes .freebuff/fbx-policy.json for this project and an audit line. A blocked account will not start until this policy allows it."
+    }))
+}
+
+/// Validate the JSON body for a policy change from the panel dialog.
+fn policy_request(v: &Value) -> Result<(String, crate::policy::Kind, Vec<String>), String> {
+    let project = v
+        .get("project")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if project.is_empty() {
+        return Err("project is required".to_string());
+    }
+    let raw_kind = v
+        .get("policy")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let kind = crate::policy::parse_kind(raw_kind)?;
+    let mut raw_accounts: Vec<String> = Vec::new();
+    if let Some(arr) = v.get("allowed_accounts").and_then(Value::as_array) {
+        for item in arr {
+            if let Some(s) = item.as_str() {
+                raw_accounts.push(s.to_string());
+            }
+        }
+    }
+    let accounts = crate::policy::parse_accounts(&raw_accounts);
+    if kind == crate::policy::Kind::Exclusive && accounts.len() != 1 {
+        return Err("exclusive policy needs exactly one account id".to_string());
+    }
+    Ok((project, kind, accounts))
+}
+
+fn handle_policy_set(req: &Request) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let (key, kind, accounts) = match policy_request(&v) {
+        Ok(x) => x,
+        Err(e) => return Response::err(400, &e),
+    };
+    let d = discover::run();
+    let p = match find_policy_project(&d.projects, &key) {
+        Ok(p) => p,
+        Err(e) => return Response::err(404, &e),
+    };
+    if !p.exists {
+        return Response::err(400, "project folder is missing on disk");
+    }
+    let pol = match crate::policy::set_policy(&p.path, kind, &accounts, "panel") {
+        Ok(pol) => pol,
+        Err(e) => return Response::err(400, &e),
+    };
+    Response::json(json!({
+        "ok": true,
+        "policy": pol,
+        "policy_path": crate::policy::file_path(&p.path),
+        "message": format!("Saved {} policy for {}; audit line written", pol.policy.as_str(), p.name)
     }))
 }
 
@@ -4489,6 +4667,53 @@ mod tests {
             batch_message("Opened", true, &[], &[]),
             "All profiles are already running."
         );
+    }
+
+    #[test]
+    fn policy_request_parses_and_validates() {
+        use serde_json::json;
+        let (project, kind, accounts) = policy_request(&json!({
+            "project": "  C:\\work\\demo  ",
+            "policy": "shared",
+            "allowed_accounts": [" acct-a ", "acct-b,acct-c", "acct-a"]
+        }))
+        .unwrap();
+        assert_eq!(project, "C:\\work\\demo");
+        assert_eq!(kind, crate::policy::Kind::Shared);
+        assert_eq!(accounts, vec!["acct-a", "acct-b", "acct-c"]);
+
+        let (_, _, all) = policy_request(&json!({
+            "project": "p",
+            "policy": "shared",
+            "allowed_accounts": []
+        }))
+        .unwrap();
+        assert!(all.is_empty());
+
+        let (_, kind, one) = policy_request(&json!({
+            "project": "p",
+            "policy": "exclusive",
+            "allowed_accounts": ["acct-a"]
+        }))
+        .unwrap();
+        assert_eq!(kind, crate::policy::Kind::Exclusive);
+        assert_eq!(one, vec!["acct-a"]);
+
+        assert!(policy_request(&json!({"policy": "shared"})).is_err());
+        assert!(policy_request(&json!({"project": "p"})).is_err());
+        assert!(policy_request(&json!({"project": "p", "policy": "sometimes"})).is_err());
+        assert!(policy_request(&json!({
+            "project": "p",
+            "policy": "exclusive",
+            "allowed_accounts": ["acct-a", "acct-b"]
+        }))
+        .is_err());
+        assert!(policy_request(&json!({
+            "project": "p",
+            "policy": "exclusive",
+            "allowed_accounts": []
+        }))
+        .is_err());
     }
 
     #[test]
