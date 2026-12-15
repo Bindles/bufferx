@@ -90,6 +90,9 @@ pub fn start_with(p: &Profile, timeout_secs: u64, verbose: bool) -> Result<RunSt
         }
         store::clear_run(&p.id);
     }
+    // Policy files fail closed: an unreadable or invalid policy file blocks
+    // start before any folder lock is cleared or Freebuff is launched.
+    crate::policy::check_profile_start(p)?;
     // The run record is only a cache. A Chromium lock file means a copy may
     // still be alive, so only then pay for the slow scan. This keeps the
     // normal start path free of PowerShell.

@@ -12,6 +12,7 @@ pub mod metrics;
 pub mod migrate;
 pub mod network;
 pub mod pcstats;
+pub mod policy;
 pub mod proc;
 pub mod recap;
 pub mod server;
