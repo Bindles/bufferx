@@ -61,6 +61,75 @@ impl Policy {
             updated_by: String::new(),
         }
     }
+
+    /// Can this account open the project under this policy?
+    ///
+    /// `exclusive` names one account: only that account passes. A list with
+    /// more than one different account fails closed, so nobody passes until
+    /// the list is fixed. `shared` with an empty allow-list means every
+    /// account; a non-empty list limits it to those accounts.
+    pub fn allows(&self, account_id: &str) -> bool {
+        let want = account_id.trim();
+        if want.is_empty() {
+            return false;
+        }
+        match self.policy {
+            Kind::Exclusive => {
+                !self.allowed_accounts.is_empty()
+                    && self.allowed_accounts.iter().all(|a| a.trim() == want)
+            }
+            Kind::Shared => {
+                self.allowed_accounts.is_empty()
+                    || self.allowed_accounts.iter().any(|a| a.trim() == want)
+            }
+        }
+    }
+}
+
+/// Default D1: a locked project is exclusive; a cleared project is shared.
+///
+/// A project is locked when its Freebuff state record keeps an account id or
+/// an api host. With no policy file, that lock decides the policy.
+pub fn is_locked(account_id: Option<&str>, api_host: Option<&str>) -> bool {
+    let has = |v: Option<&str>| v.map(|s| !s.trim().is_empty()).unwrap_or(false);
+    has(account_id) || has(api_host)
+}
+
+/// The default D1 policy for a project without a policy file.
+///
+/// Locked with an account id: exclusive for that account. Locked with only an
+/// api host: exclusive with an empty allow-list, so no account passes until a
+/// policy file names the owner. Cleared: shared with an empty allow-list,
+/// which allows every account.
+pub fn default_for_lock(account_id: Option<&str>, api_host: Option<&str>) -> Policy {
+    if !is_locked(account_id, api_host) {
+        return Policy::shared(Vec::new());
+    }
+    let account = account_id.map(str::trim).unwrap_or("");
+    if account.is_empty() {
+        Policy {
+            project_id: None,
+            policy: Kind::Exclusive,
+            allowed_accounts: Vec::new(),
+            updated_at: 0,
+            updated_by: String::new(),
+        }
+    } else {
+        Policy::exclusive(account)
+    }
+}
+
+/// Effective policy for one project: the policy file wins; without a file,
+/// the default D1 rule (locked = exclusive, cleared = shared) applies.
+pub fn effective(
+    file: Option<&Policy>,
+    account_id: Option<&str>,
+    api_host: Option<&str>,
+) -> Policy {
+    match file {
+        Some(p) => p.clone(),
+        None => default_for_lock(account_id, api_host),
+    }
 }
 
 pub fn file_path(project: &str) -> PathBuf {
@@ -242,6 +311,90 @@ mod tests {
         assert!(load(&project).is_err());
         assert!(load(&dir.join("missing").to_string_lossy()).unwrap().is_none());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn locked_means_exclusive_and_cleared_means_shared() {
+        let locked = default_for_lock(Some("acct-a"), None);
+        assert_eq!(locked.policy, Kind::Exclusive);
+        assert_eq!(locked.allowed_accounts, vec!["acct-a".to_string()]);
+        assert!(locked.allows("acct-a"));
+        assert!(!locked.allows("acct-b"));
+
+        let locked_host = default_for_lock(Some("acct-a"), Some("https://api.freebuff.com"));
+        assert_eq!(locked_host.policy, Kind::Exclusive);
+
+        let host_only = default_for_lock(None, Some("https://api.freebuff.com"));
+        assert_eq!(host_only.policy, Kind::Exclusive);
+        assert!(!host_only.allows("acct-a"));
+
+        let cleared = default_for_lock(None, None);
+        assert_eq!(cleared.policy, Kind::Shared);
+        assert!(cleared.allowed_accounts.is_empty());
+        assert!(cleared.allows("acct-a"));
+        assert!(cleared.allows("acct-b"));
+
+        // Blank fields are the same as a cleared lock.
+        let blank = default_for_lock(Some("  "), Some(""));
+        assert_eq!(blank.policy, Kind::Shared);
+        assert!(!is_locked(Some(""), Some(" ")));
+    }
+
+    #[test]
+    fn policy_file_wins_over_lock_default() {
+        let file = Policy::shared(vec!["acct-b".to_string()]);
+        let pol = effective(Some(&file), Some("acct-a"), None);
+        assert_eq!(pol.policy, Kind::Shared);
+        assert!(pol.allows("acct-b"));
+        assert!(!pol.allows("acct-a"));
+
+        let file = Policy::exclusive("acct-a");
+        let pol = effective(Some(&file), None, None);
+        assert_eq!(pol.policy, Kind::Exclusive);
+        assert!(pol.allows("acct-a"));
+        assert!(!pol.allows("acct-b"));
+
+        let pol = effective(None, Some("acct-a"), None);
+        assert_eq!(pol.policy, Kind::Exclusive);
+        assert!(pol.allows("acct-a"));
+
+        let pol = effective(None, None, None);
+        assert_eq!(pol.policy, Kind::Shared);
+        assert!(pol.allows("acct-a"));
+    }
+
+    #[test]
+    fn allow_list_rules_fail_closed() {
+        let exclusive = Policy::exclusive("acct-a");
+        assert!(exclusive.allows("acct-a"));
+        assert!(!exclusive.allows("acct-b"));
+        assert!(!exclusive.allows(""));
+
+        // Exclusive with two different accounts blocks everyone.
+        let broken = Policy {
+            project_id: None,
+            policy: Kind::Exclusive,
+            allowed_accounts: vec!["acct-a".to_string(), "acct-b".to_string()],
+            updated_at: 0,
+            updated_by: String::new(),
+        };
+        assert!(!broken.allows("acct-a"));
+        assert!(!broken.allows("acct-b"));
+
+        let empty_exclusive = Policy {
+            allowed_accounts: vec![],
+            ..exclusive
+        };
+        assert!(!empty_exclusive.allows("acct-a"));
+
+        let shared_some = Policy::shared(vec!["acct-a".to_string()]);
+        assert!(shared_some.allows("acct-a"));
+        assert!(!shared_some.allows("acct-b"));
+
+        let shared_all = Policy::shared(vec![]);
+        assert!(shared_all.allows("acct-a"));
+        assert!(shared_all.allows("acct-b"));
+        assert!(!shared_all.allows(" "));
     }
 
     #[test]
