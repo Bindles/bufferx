@@ -26,7 +26,7 @@ hardware facts, Deskflow input sharing and the energy plan. The full Tool Hub de
 
 These Tool Hub pieces are still on the board:
 
-- Capsules and container images (T144, T145).
+- Capsules and container images (T145; contracts are in [TOOLHUB.md](TOOLHUB.md)).
 - Hub scan and tool registry (T146) and a hub job runner (T148).
 - Where routing that picks the hub for missing tools or GPU work (T149).
 - The panel **Hub** card for capsules, GPU queue and Stop job (T150).
@@ -189,8 +189,9 @@ Do not copy Freebuff profiles to the hub, and do not run Freebuff accounts there
 
 The Tool Hub build continues from [SPEC.md](SPEC.md) section 5.6 and the board:
 
-1. **Contracts and capsules (T144, T145).** Define the tool manifest, job, snapshot, quota and
-   audit fields. Build Linux container images for open-source CLI tools on Omarchy.
+1. **Contracts and capsules (T144 done, T145 next).** Contract fields and file owners are in
+   [TOOLHUB.md](TOOLHUB.md). Build Linux container images for open-source CLI tools on Omarchy
+   against the capsule manifest contract.
 2. **Hub scan and registry (T146).** Report hub role, capsules, GPU, container runtime, free disk,
    queue and last seen.
 3. **Hub runner (T148).** Run one command in a capsule with logs, timeout, cancel and exit code.

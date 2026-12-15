@@ -6,10 +6,10 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **44/189 tasks** (23.3%), **40.5 of 209.6 focused days** done.
-- Work left (required): **169.1 focused days** (1014.6 hours at 6 h/day).
-- With a 25% buffer: **211.4 focused days**. At 5 focused days/week: **42.3 weeks**, finish about **2027-10-07**.
-- At 3 focused days/week: **70.5 weeks**, finish about **2028-04-21**.
+- Required progress: **45/189 tasks** (23.8%), **41.5 of 209.6 focused days** done.
+- Work left (required): **168.1 focused days** (1008.6 hours at 6 h/day).
+- With a 25% buffer: **210.1 focused days**. At 5 focused days/week: **42 weeks**, finish about **2027-10-05**.
+- At 3 focused days/week: **70 weeks**, finish about **2028-04-18**.
 - Optional work: 10.6 days (8 open tasks), not counted above.
 
 ## How to use this board
@@ -67,7 +67,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | M9 | Freebuff upstream | 2/8 | 1.5 | 4.2 | - | 26% | Source register, upstream ask recorded, guard tests pass |
 | M10 | Linux agent (optional) | 0/0 | 0 | 0 | 6.6 d | 0% | Omarchy PC joins and takes a human-started task |
 | M11 | Release | 1/9 | 0.5 | 7.2 | - | 6% | New person reaches 1 account; demos recorded; every FR Built or Dropped |
-| M12 | Tool Hub (Workshop mode) | 1/22 | 0.5 | 30 | 2 d | 2% | On the 3060 hub: snapshot build/test, thin CLI tool and GUI desk work; fallback works; no Freebuff accounts on hub |
+| M12 | Tool Hub (Workshop mode) | 2/22 | 1.5 | 29 | 2 d | 5% | On the 3060 hub: snapshot build/test, thin CLI tool and GUI desk work; fallback works; no Freebuff accounts on hub |
 | M13 | Command center | 24/29 | 20.5 | 3.5 | - | 85% | One panel shows accounts, jobs, file map, fleet and metrics; Move workflow imports accounts, tracks sign-in and file scan, and shows ready to retire the old workflow; local and agent jobs run; Apply/Discard, wait estimate and token gate pass; real two-PC LAN test remains |
 
 ## Epics
@@ -87,10 +87,10 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E10 | Release and polish | 1/9 | 7.5 | - | 6% |
 | E11 | Linux agent | 0/0 | 0 | 4.1 d | 0% |
 | E12 | Board and docs | 2/3 | 0.2 | - | 88% |
-| E13 | Tool Hub | 1/22 | 30 | 2 d | 2% |
+| E13 | Tool Hub | 2/22 | 29 | 2 d | 5% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (24 tasks, 19.4 required days)
+## Ready - pull next (25 tasks, 21.9 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -189,6 +189,11 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-F8 - **After:** none
 - **Done when:** SPEC updated
 
+### [ ] T147 - Workspace snapshot sync: git bundle plus working tree, excludes, archive fallback, path map back, accept or reject patch
+- **Size:** L - 2.5 focused days - **Owner:** agent - **Milestone:** M12 Tool Hub (Workshop mode) - **Epic:** E13 Tool Hub
+- **Needs:** FR-H4 - **After:** T144
+- **Done when:** A real project snapshot round-trips on the LAN; excludes hold; hub paths map to local; home changes only on accept
+
 ### [ ] T162 - Repo visibility: keep Bufferx repo, docs and email draft private; if a remote exists, set it private; note the public-release gate
 - **Size:** S - 0.2 focused days - **Owner:** human - **Milestone:** M11 Release - **Epic:** E12 Board and docs
 - **Needs:** D19 - **After:** none
@@ -214,15 +219,11 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (1 tasks, 1 required days)
+## Doing - one per agent (0 tasks, 0 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-### [ ] T144 - Tool Hub contracts: capsule, manifest, job, snapshot, thin-tool wrapper, quota, audit and Where fields; docs/TOOLHUB.md
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M12 Tool Hub (Workshop mode) - **Epic:** E13 Tool Hub
-- **Needs:** FR-H2, FR-H4, FR-H5, FR-H7 - **After:** none
-- **Claimed by:** local-3 since 2026-12-15
-- **Done when:** One page lists every contract, field and file owner; later hub cards can run in parallel
+_No cards here._
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 
@@ -230,7 +231,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 
 _No cards here._
 
-## Backlog - waiting on other tasks (128 tasks, 148.7 required days)
+## Backlog - waiting on other tasks (127 tasks, 146.2 required days)
 
 > Becomes Ready when its After tasks are done.
 
@@ -779,11 +780,6 @@ _No cards here._
 - **Needs:** FR-H1, FR-H3 - **After:** T144, T143, T065
 - **Done when:** fbx hub status shows real capsules, GPU, OS/container runtime and disk; registry and Where list the hub
 
-### [ ] T147 - Workspace snapshot sync: git bundle plus working tree, excludes, archive fallback, path map back, accept or reject patch
-- **Size:** L - 2.5 focused days - **Owner:** agent - **Milestone:** M12 Tool Hub (Workshop mode) - **Epic:** E13 Tool Hub
-- **Needs:** FR-H4 - **After:** T144
-- **Done when:** A real project snapshot round-trips on the LAN; excludes hold; hub paths map to local; home changes only on accept
-
 ### [ ] T148 - Hub job runner: run one command in a capsule, stream logs, timeout, cancel, exit code, record, no auto-start
 - **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M12 Tool Hub (Workshop mode) - **Epic:** E13 Tool Hub
 - **Needs:** FR-H4, FR-H14 - **After:** T144, T145, T146
@@ -874,7 +870,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (44 tasks, 40.5 required days)
+## Done - proven (45 tasks, 41.5 required days)
 
 > Done when its acceptance line was true.
 
@@ -964,6 +960,12 @@ _No cards here._
 - **Needs:** FR-E3 - **After:** T121
 - **Claimed by:** local-2 since 2026-12-15 - done 2026-12-15
 - **Done when:** Notes in FREEBUFF.md: where each change would live; build steps tried and recorded
+
+### [x] T144 - Tool Hub contracts: capsule, manifest, job, snapshot, thin-tool wrapper, quota, audit and Where fields; docs/TOOLHUB.md
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M12 Tool Hub (Workshop mode) - **Epic:** E13 Tool Hub
+- **Needs:** FR-H2, FR-H4, FR-H5, FR-H7 - **After:** none
+- **Claimed by:** local-3 since 2026-12-15 - done 2026-12-15
+- **Done when:** One page lists every contract, field and file owner; later hub cards can run in parallel
 
 ### [x] T163 - Command center HTTP panel and coordinator: live state, token auth, loopback default, LAN bind guard
 - **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M13 Command center - **Epic:** E14 Command center

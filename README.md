@@ -25,6 +25,7 @@ Today: the CLI works on Windows; a static Linux binary builds; the **Command cen
 | [docs/MOVE-WORKFLOW.md](docs/MOVE-WORKFLOW.md) | Move existing Freebuff accounts and projects into Bufferx: checklist, sign-in, scan files, daily work and retire the old workflow |
 | [docs/RECAP.md](docs/RECAP.md) | Recap and journal: today, last session, this week, notes, share/download, privacy and API |
 | [docs/HUB-TOOLS.md](docs/HUB-TOOLS.md) | Omarchy hub: one-line agent service, tool install stages, test jobs and what is still planned |
+| [docs/TOOLHUB.md](docs/TOOLHUB.md) | Tool Hub contracts: every field and file owner for capsules, hub jobs, snapshots, wrapper, quota, audit, Where, auth, port forward and desk |
 | [docs/HANDOFF.md](docs/HANDOFF.md) | What works now, facts not to learn twice, and how to continue |
 | [docs/SPEED.md](docs/SPEED.md) | Speed experiment: numbers, what changed, what is left |
 | [docs/LINUX.md](docs/LINUX.md) | Build and run fbx on Linux (Omarchy) |
@@ -87,7 +88,7 @@ The binary is `target/release/fbx-panel.exe`. Profiles are read from `./profiles
 
 ## Tool Hub (Workshop mode)
 
-The 3060 PC is the Tool Hub: the user reports Windows 11 and the Dell recovery partition are wiped and **Omarchy only** is installed (500 GB disk, no dual boot); see [docs/HUB-OMARCHY-HANDOFF.md](docs/HUB-OMARCHY-HANDOFF.md). It lends open-source tools, GPU time and a remote desktop. **Freebuff runs on each PC, not on the hub:** the hub holds no account or login. That limit is about the hub only; one Bufferx panel on your main PC can still see and control the accounts on every paired PC from the Drive view (SPEC 5.12). The hub can join today as a normal Bufferx worker with one line: the join page serves a token-checked `/join/hub-install.sh` that installs a systemd user service with live stats and tool tags. See [docs/HUB-TOOLS.md](docs/HUB-TOOLS.md) for the install stages and test jobs. Capsules, Where routing and the hub desk are still planned: SPEC 5.6, FR-H1..H15, epic E13, milestone M12.
+The 3060 PC is the Tool Hub: the user reports Windows 11 and the Dell recovery partition are wiped and **Omarchy only** is installed (500 GB disk, no dual boot); see [docs/HUB-OMARCHY-HANDOFF.md](docs/HUB-OMARCHY-HANDOFF.md). It lends open-source tools, GPU time and a remote desktop. **Freebuff runs on each PC, not on the hub:** the hub holds no account or login. That limit is about the hub only; one Bufferx panel on your main PC can still see and control the accounts on every paired PC from the Drive view (SPEC 5.12). The hub can join today as a normal Bufferx worker with one line: the join page serves a token-checked `/join/hub-install.sh` that installs a systemd user service with live stats and tool tags. See [docs/HUB-TOOLS.md](docs/HUB-TOOLS.md) for the install stages and test jobs. Capsules, Where routing and the hub desk are still planned: SPEC 5.6, FR-H1..H15, epic E13, milestone M12. Contract fields and file owners for T145-T158 are in [docs/TOOLHUB.md](docs/TOOLHUB.md).
 
 ## Board and website
 

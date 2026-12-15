@@ -1,10 +1,10 @@
 {
   "updated": "2026-12-15",
-  "tasks_done": 44,
+  "tasks_done": 45,
   "tasks_total": 189,
-  "percent_tasks_done": 23.3,
-  "days_done": 40.5,
-  "days_remaining": 169.1,
+  "percent_tasks_done": 23.8,
+  "days_done": 41.5,
+  "days_remaining": 168.1,
   "milestones_done": 1,
   "milestones_total": 13,
   "milestones": [
@@ -99,10 +99,10 @@
     {
       "id": "M12",
       "name": "Tool Hub (Workshop mode)",
-      "tasks_done": 1,
+      "tasks_done": 2,
       "tasks": 22,
-      "days_remaining": 30.0,
-      "percent": 1.6
+      "days_remaining": 29.0,
+      "percent": 4.9
     },
     {
       "id": "M13",

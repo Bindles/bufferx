@@ -1,6 +1,6 @@
 # Bufferx spec
 
-Version 2.15 - Dec 15, 2026. Status: living. This file is the product truth.
+Version 2.17 - Dec 15, 2026. Status: living. This file is the product truth.
 Task truth is `board/board.json`. It renders to [TASKS.md](TASKS.md) (agent view) and [board.html](board.html) (human view). The board rules are in [BOARD.md](BOARD.md).
 
 **In one minute.** Bufferx is the control room for Freebuff work across your own accounts and PCs.
@@ -215,6 +215,8 @@ Rules:
 
 ### 5.6 Tool Hub: lend the tools, not the account (D19-D27)
 
+Contract fields, wire shapes and file owners for T145-T158 are in [TOOLHUB.md](TOOLHUB.md) (T144). That page is the contract truth; this section is the product truth.
+
 Decided Dec 15, 2026 from the user's answers:
 - **Freebuff stays on each PC (D23).** The hub never runs Freebuff profiles, logins or accounts. A hub job is a tool job, not an AI session. Freebuff's daily pool and identity stay per PC. This is about where accounts and windows run, not about the panel: the hub holds no account or login, while one Bufferx panel can show and control accounts on every paired PC (5.12).
 - **Hub PC (D21 revised, Dec 15, 2026):** the 3060 PC (i5-12400, RTX 3060, 500 GB disk, Killer Wi-Fi 6E AX1675x = Intel AX210, Killer E3100G Ethernet). **Omarchy only:** Windows 11 and the Dell recovery partition are wiped by an agent on the hub PC; no dual boot. Omarchy (Arch-based) runs native Linux containers for CLI/GPU tools and a Wayland desktop session for GUI tools. Use wired Ethernet for the install; daily networking is Wi-Fi. This supersedes the earlier Windows 11 + WSL2 and Linux dual-boot plan.
@@ -286,7 +288,7 @@ Trust rules: the hub owner can read files on the hub disk, and the UI says so; a
 | Stage | Scope | Acceptance | State |
 |---|---|---|---|
 | S0 | Local command center: panel, local worker, remote agent, file map, snapshot jobs, ETA, metrics | One PC runs a job; a second agent on the same PC runs a job; Apply/Discard works | **Built (5.7)** |
-| S1 | Hub contracts, scan, capsules, queue, quotas, safety | Hub appears in Fleet; a capsule runs one command; no Freebuff data on hub | In progress: hub joins as a normal agent with live stats/tools and a systemd user service (5.10); capsules and Where routing next (T144-T150, T155-T156) |
+| S1 | Hub contracts, scan, capsules, queue, quotas, safety | Hub appears in Fleet; a capsule runs one command; no Freebuff data on hub | In progress: hub joins as a normal agent with live stats/tools and a systemd user service (5.10); contracts defined in TOOLHUB.md (T144); capsules and Where routing next (T145-T150, T155-T156) |
 | S2 | Snapshot jobs to hub with logs, path map and Apply | A real `cargo test` runs on the hub; home copy unchanged until Apply | Next (T147-T148) |
 | S3 | Thin tools for cargo, node, python; kill switch; local fallback | A local Freebuff session runs `cargo test` through the hub wrapper | Next (T151-T152, T159) |
 | S4 | Hub desk for GUI tools with one GPU lease | Blender or Godot opens the snapshot; save returns on confirm | Next (T154) |
@@ -605,6 +607,8 @@ Status legend: `Built` (works and tested), `In progress` (code exists, not yet p
 
 ### 6.14 Tool Hub (Workshop mode)
 
+Contract fields and file owners are in [TOOLHUB.md](TOOLHUB.md). A card marks an FR-H row Built only when its proof exists.
+
 | ID | Requirement | Acceptance | Status |
 |---|---|---|---|
 | FR-H1 | Hub role: one PC marked hub; registry shows capsules, tools, GPU, OS/container runtime, free disk, queue, last seen; panel Hub card | Hub appears in panel and Where; values match `fbx hub status` | Next |
@@ -878,6 +882,7 @@ Tick every line. Then the product is finished.
 | Dec 15, 2026 | **v2.5.** LAN join flow: `fbx panel --lan` opens the panel on the home LAN, loads or creates a saved token and saves panel/join links. Network tab adds a Pair a PC card; token-checked `/join` page serves `Join-Bufferx.cmd`, `fbx.exe`, the static Linux binary and PowerShell/Linux one-liners; local PC IP refreshes. New FR-K17 and T186; setup, handoff and firewall notes updated. |
 | Dec 15, 2026 | **v2.15.** Policy store (T018): new `src/policy.rs` reads and writes `<project>/.freebuff/fbx-policy.json` (exclusive/shared, allowed account ids, updated at/by; old field names accepted); discovery reads the file for every project after the registry merge, so the file wins over the cache, and records policy errors; `launch::start_with` checks the profile's state projects and blocks start on any unreadable or invalid policy file. 53 lib tests. |
 | Dec 15, 2026 | **v2.16.** Upstream repo survey (T142): cloned `CodebuffAI/freebuff` at `b81bf46`; mapped CLI, SDK, runtime, agents and package paths and where each upstream ask would live; recorded build attempts (Bun 1.4.2 and pinned 1.3.14 install works; `build:sdk` and `build:freebuff` fail at `dts-bundle-generator`/`ts.sys` on Windows; Docker missing; no `.env.example` or `.env.local` in the public clone; Desktop source absent). Notes in `docs/FREEBUFF.md`; FR-E3 still waits for T124/T125. |
+| Dec 15, 2026 | **v2.17.** Tool Hub contracts: `docs/TOOLHUB.md` lists the hub registry, capsule manifest, hub job and log, snapshot manifest and return patch, thin-tool wrapper, quota/queue/GPU lease, audit, Where, pair/auth, port forward and desk fields, plus the file owner for each contract and the parallel card handoff for T145-T158. No hub feature is marked built; only the contracts are defined. `docs/SPEC.md`, `docs/HUB-TOOLS.md`, `README.md` and `docs/HANDOFF.md` link the page. T144. |
 | Dec 15, 2026 | **v2.14.** Short join link and code: `/api/network` adds `join.short_url`, `join.code` and `join.expires_in`; `GET /j/<8-digit-code>` serves the join page without copying the long token link; the code expires after 10 minutes and 10 wrong tries per IP per minute get 429; Network tab shows the short link first, keeps the long link in a details row, and every Copy join link button uses the short link; `join-link.txt` holds the short link and is rewritten every 10 minutes when the code rotates; `join-long-link.txt` holds the long link; the startup message says the short link expires in 10 minutes; join page, PowerShell line and script warn to run from the Bufferx folder with `profiles`. 47 lib tests; T197. |
 | Dec 15, 2026 | **v2.13.** One Drive panel for every paired PC: agents report profiles (`caps` adds `profiles`) on register, heartbeat and action reply; `/api/state` adds `remote_profiles` and remote attention keys; Drive gets accounts from all paired PCs, a PC filter (remembered), PC and offline chips, remote start/stop/restart/open-window, per-PC Start all / Stop all, drawer PC row, last-action notes and an old-agent update note; `POST /api/profile/start|stop|restart|focus` and `/api/profiles/start-all|stop-all` accept `pc` and queue actions for the owning PC with offline, old-agent and unknown checks; README, site and spec wording separates "Freebuff runs on each PC" from "one panel controls every paired PC"; new section 5.12, FR-K22, T196; 46 lib tests; release v0.2.0. |
 | Dec 15, 2026 | **v2.12.** Drive view and release hardening: Drive is the default tab with account lanes (4 fit, extra accounts fold into an N-more row), horizontal needs-you strip, details drawer (state, port, pid, memory, uptime, folder, note, log, actions, Esc close), batch controls, empty state and keyboard 1-4 / Enter / Esc; `POST /api/profile/focus` brings a running profile's visible window to the front on Windows; agents report a `transfers` capability, old agents get an Old agent badge, Copy join link and 409 update errors, while still receiving panel clipboard; security review in `docs/SECURITY.md` (token required in every panel mode including loopback, JSON Content-Type and same-origin Origin guard on POST, canonical inbox check, token file permissions, security headers, no-token tests for all 37 API routes). 43 lib tests. |
