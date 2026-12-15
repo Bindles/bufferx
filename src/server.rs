@@ -3848,6 +3848,16 @@ fn build_state(ctx: &Ctx) -> Result<Value, String> {
                 "detail": "Start it and sign in once in the real Freebuff window. Bufferx never stores the password."
             }));
         }
+        if !running {
+            if let Err(reason) = crate::policy::check_profile_start(p) {
+                attention.push(json!({
+                    "kind": "warn",
+                    "profile_id": p.id,
+                    "title": format!("{} is blocked", if p.label.is_empty() { &p.id } else { &p.label }),
+                    "detail": reason
+                }));
+            }
+        }
         let pm = insights.profiles.get(&p.id);
         let sessions = pm.map(|m| m.sessions).unwrap_or(0);
         let session_secs_total = pm.map(|m| m.session_secs_total).unwrap_or(0);

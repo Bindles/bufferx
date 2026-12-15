@@ -6,10 +6,10 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **48/189 tasks** (25.4%), **44 of 209.6 focused days** done.
-- Work left (required): **165.6 focused days** (993.6 hours at 6 h/day).
-- With a 25% buffer: **207 focused days**. At 5 focused days/week: **41.4 weeks**, finish about **2027-10-01**.
-- At 3 focused days/week: **69 weeks**, finish about **2028-04-11**.
+- Required progress: **49/189 tasks** (25.9%), **45 of 209.6 focused days** done.
+- Work left (required): **164.6 focused days** (987.6 hours at 6 h/day).
+- With a 25% buffer: **205.8 focused days**. At 5 focused days/week: **41.2 weeks**, finish about **2027-09-29**.
+- At 3 focused days/week: **68.6 weeks**, finish about **2028-04-08**.
 - Optional work: 10.6 days (8 open tasks), not counted above.
 
 ## How to use this board
@@ -56,7 +56,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | ID | Milestone | Tasks | Done days | Left (days) | Optional | Progress | Goal |
 |---|---|---|---|---|---|---|---|
 | M0 | Core, CLI, docs, board | 14/14 | 15.5 | 0 | - | 100% | CLI, discovery, spec, board and site exist |
-| M1 | Ownership and registry | 5/16 | 4.5 | 10.6 | - | 30% | Locked project refuses wrong profile; allow-list works |
+| M1 | Ownership and registry | 6/16 | 5.5 | 9.6 | - | 36% | Locked project refuses wrong profile; allow-list works |
 | M2 | Drive view (default) | 0/16 | 0 | 16.8 | - | 0% | Run 2 accounts from Drive view with no terminal; 4 lanes fit |
 | M3 | Tiles view (opt-in) | 0/10 | 0 | 11.5 | - | 0% | 4 real windows tile, take input, switch tabs; Drive restores |
 | M4 | Co-driver | 0/8 | 0 | 9.5 | - | 0% | Panel says what needs you; previews; 2 clicks |
@@ -75,7 +75,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | ID | Epic | Tasks | Left (days) | Optional | Progress |
 |---|---|---|---|---|---|
 | E0 | Core and CLI | 11/12 | 0.1 | - | 99% |
-| E1 | Ownership and registry | 5/16 | 10.8 | - | 29% |
+| E1 | Ownership and registry | 6/16 | 9.8 | - | 36% |
 | E2 | Drive view | 1/15 | 16 | - | 11% |
 | E3 | Tiles view | 0/10 | 11.5 | 2.5 d | 0% |
 | E4 | Co-driver and needs-you | 0/8 | 9.5 | - | 0% |
@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 2/22 | 29 | 2 d | 5% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (22 tasks, 19.9 required days)
+## Ready - pull next (24 tasks, 22.9 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -113,6 +113,16 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Size:** S - 0.5 focused days - **Owner:** both - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
 - **Needs:** FR-A6 - **After:** T008
 - **Done when:** Every account id has a label and a person
+
+### [ ] T023 - Scoped unlock: only allowed folders; remove blanket wipe
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
+- **Needs:** FR-R4 - **After:** T022
+- **Done when:** A blocked project keeps its lock
+
+### [ ] T031 - Drive view shell and default view toggle
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
+- **Needs:** FR-V1, FR-P1, FR-P2, FR-V8 - **After:** T011, T022
+- **Done when:** Panel opens in Drive view with needs-you and running lanes; works from discovery alone on one PC
 
 ### [ ] T045 - 3060 PC: back up projects and files before the wipe (handled by the hub-side agent; do not wipe from the Bufferx agent on LEGIONPC)
 - **Size:** M - 1.5 focused days - **Owner:** human - **Milestone:** M12 Tool Hub (Workshop mode) - **Epic:** E13 Tool Hub
@@ -204,15 +214,9 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (3 tasks, 3 required days)
+## Doing - one per agent (2 tasks, 2 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
-
-### [ ] T022 - Guard before start: blocked profile gets message and fix button
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
-- **Needs:** FR-R3, FR-R8 - **After:** T021
-- **Claimed by:** local-1 since 2026-12-15
-- **Done when:** Blocked start names add account, change policy or move PC
 
 ### [ ] T024 - CLI: fbx projects and fbx policy commands
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
@@ -232,7 +236,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 
 _No cards here._
 
-## Backlog - waiting on other tasks (124 tasks, 142.7 required days)
+## Backlog - waiting on other tasks (122 tasks, 139.7 required days)
 
 > Becomes Ready when its After tasks are done.
 
@@ -240,11 +244,6 @@ _No cards here._
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
 - **Needs:** FR-A5 - **After:** T011, T019
 - **Done when:** Panel shows every account and saves labels
-
-### [ ] T023 - Scoped unlock: only allowed folders; remove blanket wipe
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
-- **Needs:** FR-R4 - **After:** T022
-- **Done when:** A blocked project keeps its lock
 
 ### [ ] T025 - Fixture tests: exclusive blocks, shared opens, policy change unlocks
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
@@ -260,11 +259,6 @@ _No cards here._
 - **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
 - **Needs:** FR-A7 - **After:** T020
 - **Done when:** Expired profile opens real sign-in; state updates after human sign-in
-
-### [ ] T031 - Drive view shell and default view toggle
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
-- **Needs:** FR-V1, FR-P1, FR-P2, FR-V8 - **After:** T011, T022
-- **Done when:** Panel opens in Drive view with needs-you and running lanes; works from discovery alone on one PC
 
 ### [ ] T032 - Account lanes: 2 to 4 fit at 1040x720; 5th shows a counter
 - **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
@@ -856,7 +850,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (48 tasks, 44 required days)
+## Done - proven (49 tasks, 45 required days)
 
 > Done when its acceptance line was true.
 
@@ -941,6 +935,12 @@ _No cards here._
 - **Needs:** FR-R2 - **After:** T018
 - **Claimed by:** local-1 since 2026-12-15 - done 2026-12-15
 - **Done when:** Locked means exclusive; cleared means shared
+
+### [x] T022 - Guard before start: blocked profile gets message and fix button
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
+- **Needs:** FR-R3, FR-R8 - **After:** T021
+- **Claimed by:** local-1 since 2026-12-15 - done 2026-12-15
+- **Done when:** Blocked start names add account, change policy or move PC
 
 ### [x] T028 - Scan common roots for project folders not in state
 - **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry

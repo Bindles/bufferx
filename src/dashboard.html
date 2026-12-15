@@ -2261,6 +2261,17 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     finally { if (btn) { delete btn.dataset.busy; btn.disabled = false; if (btn.isConnected && busyText) btn.textContent = btn.dataset.orig || btn.textContent; } }
   }
 
+  function openBlockedFix(message) {
+    $('modal-root').innerHTML = '<div class="modal-back" data-modal-back><div class="modal card"><h3>Start blocked</h3>' +
+      '<p>' + esc(message) + '</p>' +
+      '<div class="modal-actions">' +
+      '<button class="btn primary" data-action="fix-add-account">Add account</button>' +
+      '<button class="btn" data-action="fix-change-policy">Change policy</button>' +
+      '<button class="btn" data-action="fix-move-pc">Move PC</button>' +
+      '<button class="btn ghost" data-action="fix-close">Close</button></div>' +
+      '<p class="hint">A blocked profile never starts until one of these is done.</p></div></div>';
+  }
+
   function openEdit(id) {
     const p = state.profiles.find(function (x) { return x.id === id; });
     if (!p) return;
@@ -2345,8 +2356,13 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       }); break;
       case 'start': await runBtn(btn, 'Starting…', async function () {
         const body = { id: data.id }; if (data.pc) body.pc = data.pc;
-        const r = await api('/api/profile/start', body);
-        toast(r.message || 'Started', 'ok');
+        try {
+          const r = await api('/api/profile/start', body);
+          toast(r.message || 'Started', 'ok');
+        } catch (e) {
+          if (e.message && e.message.indexOf('blocked:') === 0) openBlockedFix(e.message);
+          else throw e;
+        }
         await refresh();
         if (activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
       }); break;
@@ -2441,6 +2457,23 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       }); break;
       case 'edit': openEdit(data.id); break;
       case 'cancel-edit': $('modal-root').innerHTML = ''; break;
+      case 'fix-close': $('modal-root').innerHTML = ''; break;
+      case 'fix-add-account': {
+        $('modal-root').innerHTML = '';
+        switchTab('accounts');
+        $('add-form-wrap').classList.remove('hidden');
+        $('new-id').focus();
+      } break;
+      case 'fix-change-policy': {
+        $('modal-root').innerHTML = '';
+        toast('Edit .freebuff/fbx-policy.json in the project folder, then start again.', 'ok');
+        switchTab('migrate');
+      } break;
+      case 'fix-move-pc': {
+        $('modal-root').innerHTML = '';
+        toast('Move the project to a PC where its allowed account is signed in, then start it there.', 'ok');
+        switchTab('network');
+      } break;
       case 'save-account': await runBtn(btn, 'Saving…', async function () {
         const r = await api('/api/profile/update', { id: data.id, label: $('edit-label').value, email: $('edit-email').value, person: $('edit-person').value, note: $('edit-note').value });
         $('modal-root').innerHTML = '';
