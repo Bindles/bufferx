@@ -44,7 +44,8 @@ fn register(
         "tags": tags,
         "version": env!("CARGO_PKG_VERSION"),
         "stats": stats,
-        "caps": [jobs::CAP_TRANSFERS],
+        "caps": [jobs::CAP_TRANSFERS, jobs::CAP_PROFILES],
+        "profiles": server::local_profile_snapshots(),
         "fresh": fresh
     });
     match server::http_post(&format!("{}/api/agent/register", coord), &body, Some(token)) {
@@ -61,7 +62,11 @@ fn register(
 fn heartbeat_loop(coord: &str, id: &str, token: &str, stop: &AtomicBool) {
     let mut sampler = pcstats::Sampler::new();
     while !stop.load(Ordering::Relaxed) {
-        let body = json!({"id": id, "stats": sampler.sample()});
+        let body = json!({
+            "id": id,
+            "stats": sampler.sample(),
+            "profiles": server::local_profile_snapshots()
+        });
         let _ = server::http_post(&format!("{}/api/agent/heartbeat", coord), &body, Some(token));
         for _ in 0..50 {
             if stop.load(Ordering::Relaxed) {
@@ -311,6 +316,30 @@ pub fn run_agent(opts: AgentOptions) -> Result<(), String> {
                         }
                     };
                     post_agent_reply(&coord, &opts.token, "/api/agent/transfer/data", &body, "file data");
+                    continue;
+                }
+                if let Some(pa) = v.get("profile_action") {
+                    let action = pa.get("action").and_then(|x| x.as_str()).unwrap_or("");
+                    let profile = pa.get("profile").and_then(|x| x.as_str()).unwrap_or("*");
+                    let (ok, message) = match server::local_profile_action(action, profile) {
+                        Ok(m) => {
+                            println!("profile action {} {}: {}", action, profile, m);
+                            (true, m)
+                        }
+                        Err(e) => {
+                            eprintln!("profile action {} {} failed: {}", action, profile, e);
+                            (false, e)
+                        }
+                    };
+                    let body = json!({
+                        "id": id,
+                        "profile": profile,
+                        "action": action,
+                        "ok": ok,
+                        "message": message,
+                        "profiles": server::local_profile_snapshots()
+                    });
+                    post_agent_reply(&coord, &opts.token, "/api/agent/profile/result", &body, "profile action result");
                     continue;
                 }
                 let packet: JobPacket = match serde_json::from_value(v) {

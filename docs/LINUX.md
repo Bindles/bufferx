@@ -29,7 +29,7 @@ CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="$LLD" \
   cargo build --release --target x86_64-unknown-linux-musl
 ```
 
-Result: `target/x86_64-unknown-linux-musl/release/fbx`, a static-pie ELF. Rebuild after feature changes. The Dec 15, 2026 build includes the command center, network view, `/hello` panel discovery, clipboard both ways, file send/fetch/relay, the LAN join flow, Move workflow, Recap and live PC stats; it has not been run on the real hub yet. Copy it to the Linux PC and run it there, or use the installer below. The host panel's join page serves this same file at `/join/fbx-linux?token=...`.
+Result: `target/x86_64-unknown-linux-musl/release/fbx`, a static-pie ELF. Rebuild after feature changes. The Dec 15, 2026 build includes the command center, network view, `/hello` panel discovery, clipboard both ways, file send/fetch/relay, the LAN join flow, Move workflow, Recap, live PC stats and the one-panel Drive view for accounts on every paired PC; it has not been run on the real hub yet. Copy it to the Linux PC and run it there, or use the installer below. The host panel's join page serves this same file at `/join/fbx-linux?token=...`.
 
 ## Omarchy hub agent (systemd user service)
 

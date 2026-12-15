@@ -530,13 +530,15 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   <section class="panel active" id="tab-drive">
     <div id="drive-needs"></div>
     <div class="drive-head">
-      <div><div class="eyebrow">Drive · default view</div><h2>Your accounts</h2><p class="sub">One lane per account. Start, stop and bring up the real window. Work happens in the real Freebuff app; Bufferx never sends prompts.</p></div>
+      <div><div class="eyebrow">Drive · default view</div><h2>Your accounts · all paired PCs</h2><p class="sub">One lane per account on every paired PC. The PC list filters lanes; Start all and Stop all act on the chosen PC. Start, stop and open the real window on its own PC. Work happens in the real Freebuff app; Bufferx never sends prompts.</p></div>
       <div class="hero-actions">
-        <button class="btn" data-action="start-all">Start all</button>
-        <button class="btn" data-action="stop-all">Stop all</button>
+        <select id="drive-pc" class="btn" style="padding:8px 10px;min-width:140px" aria-label="Choose PC"></select>
+        <button class="btn" id="drive-start-all" data-action="start-all">Start all</button>
+        <button class="btn" id="drive-stop-all" data-action="stop-all">Stop all</button>
         <button class="btn primary" data-action="drive-add">＋ Add account</button>
       </div>
     </div>
+    <div id="drive-old-pcs"></div>
     <div id="drive-lanes" class="drive-lanes"></div>
     <div id="drive-more"></div>
     <div id="drive-details-root"></div>
@@ -756,7 +758,9 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   if (!['drive', 'overview', 'migrate', 'accounts', 'work', 'files', 'network', 'fleet', 'recap'].includes(activeTab)) activeTab = 'drive';
   let driveSelId = '';
   let driveDetailsId = '';
+  let drivePcFilter = 'all';
   try { driveSelId = localStorage.getItem('fbx_drive_sel') || ''; } catch (e) {}
+  try { drivePcFilter = localStorage.getItem('fbx_drive_pc') || 'all'; } catch (e) {}
   let optionsSig = '';
   let filesLoaded = false;
   let fileSeq = 0;
@@ -955,7 +959,8 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   }
 
   function renderOverview(s) {
-    const running = s.profiles.filter(function (p) { return p.running; });
+    const allProf = allProfiles(s);
+    const running = allProf.filter(isLiveProfile);
     const hour = new Date().getHours();
     const greet = hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     const queue = s.queue;
@@ -968,7 +973,8 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       '<p class="hero-sub">' + esc(nextTxt) + ' · ' + s.online_pcs + ' of ' + s.pcs.length + ' PC' + (s.pcs.length === 1 ? '' : 's') + ' online · ' + s.filemap.total_files + ' file' + (s.filemap.total_files === 1 ? '' : 's') + ' mapped</p></div>' +
       '<div class="hero-actions"><button class="btn primary" data-goto="work">＋ Queue a job</button><button class="btn" data-goto="accounts">Accounts</button><button class="btn" data-goto="migrate">Move workflow</button><button class="btn" data-goto="recap">Recap</button></div>';
 
-    const total = s.profiles.length;
+    const total = allProf.length;
+    const signedIn = allProf.filter(function (p) { return p.signed_in; }).length;
     const activePct = total ? running.length / total : 0;
     const done = s.outcomes.done, failed = s.outcomes.failed;
     const attempts = done + failed;
@@ -982,7 +988,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     const queueVal = queue.queued > 0 ? (queue.next_eta_secs != null ? fmtWait(queue.next_eta_secs) : 'waiting') : (queue.running > 0 ? queue.running + ' running' : 'Clear');
     const queueSub = queue.queued > 0 ? (queue.next_basis || 'waiting for a free PC') : (queue.running > 0 ? 'no jobs queued behind it' : 'workers ready');
     $('kpis').innerHTML =
-      kpi('users', 'Active accounts', running.length + ' / ' + total, s.signed_in_count + ' signed in · cap ' + s.meta.max_copies, ringSvg(activePct, '#7c6cff'), '#7c6cff') +
+      kpi('users', 'Active accounts', running.length + ' / ' + total, signedIn + ' signed in · cap ' + s.meta.max_copies + ' per PC', ringSvg(activePct, '#7c6cff'), '#7c6cff') +
       kpi('clock', 'Focus today', fmtSecs(ins.today_session_secs), 'this week ' + fmtSecs(ins.week_session_secs) + ' · ' + ins.total_sessions + ' session' + (ins.total_sessions === 1 ? '' : 's'), spark, '#22d3ee') +
       kpi('check', 'Job success', attempts ? Math.round(successPct * 100) + '%' : '—', done + ' done · ' + failed + ' failed' + (ins.jobs_avg_secs != null ? ' · avg ' + fmtSecs(ins.jobs_avg_secs) : ''), ringSvg(successPct, '#34d399'), '#34d399') +
       kpi('flame', 'Streak', ins.streak_days + ' day' + (ins.streak_days === 1 ? '' : 's'), ins.active_days + ' active of last ' + s.meta.window_days + ' days', '<div style="display:flex;gap:3px;align-items:flex-end;width:100%;height:26px">' + dots + '</div>', '#fb923c') +
@@ -1081,9 +1087,11 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       $('running-now').innerHTML = '<div class="empty-note">No Freebuff windows running from Bufferx. Open Accounts and press Sign in / Start.</div>';
     } else {
       $('running-now').innerHTML = running.map(function (p) {
+        const pcTag = p.remote ? ' · ' + esc(p.pc_name || p.pc) + (p.online === false ? ' (offline)' : '') : '';
+        const dpc = p.remote ? ' data-pc="' + esc(p.pc) + '"' : '';
         return '<div class="run-row"><div class="avatar" style="--accent:' + colorFor(p) + ';background:linear-gradient(135deg,' + colorFor(p) + ',#22d3ee)">' + esc((p.label || p.id).slice(0, 2).toUpperCase()) + '</div>' +
-          '<div class="run-main"><b>' + esc(p.label) + '</b><span>port ' + esc(p.port || '—') + ' · ' + fmtSecs(p.uptime_secs) + ' · ' + fmtBytes(p.mem_bytes) + '</span></div>' +
-          '<button class="btn danger small" data-action="stop" data-id="' + esc(p.id) + '">Stop</button></div>';
+          '<div class="run-main"><b>' + esc(p.label) + pcTag + '</b><span>port ' + esc(p.port || '—') + ' · ' + fmtSecs(p.uptime_secs) + ' · ' + fmtBytes(p.mem_bytes) + '</span></div>' +
+          '<button class="btn danger small" data-action="stop" data-id="' + esc(p.id) + '"' + dpc + '>Stop</button></div>';
       }).join('');
     }
   }
@@ -1147,26 +1155,105 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     restoreOpen(grid, open);
   }
 
+  function allProfiles(s) {
+    return (s.profiles || []).concat(s.remote_profiles || []);
+  }
+  function isLiveProfile(p) {
+    return !!p.running && (!p.remote || p.online !== false);
+  }
+  function actionLabel(a) {
+    return ({ start: 'Start', stop: 'Stop', restart: 'Restart', focus: 'Open window', 'start-all': 'Start all', 'stop-all': 'Stop all' })[a] || 'Action';
+  }
+  function driveKey(p) {
+    return p.remote ? (p.pc + '::' + p.id) : p.id;
+  }
+  function findDriveProfile(s, key) {
+    return allProfiles(s).find(function (p) { return driveKey(p) === key; });
+  }
+  function drivePcFilterList(s) {
+    const list = [
+      { id: 'all', name: 'All PCs' },
+      { id: 'local', name: ((s.meta && s.meta.local_name) || 'This PC') + ' (this PC)' }
+    ];
+    const seen = {};
+    (s.remote_profiles || []).forEach(function (p) {
+      if (p.pc && !seen[p.pc]) {
+        seen[p.pc] = true;
+        list.push({ id: p.pc, name: (p.pc_name || p.pc) + (p.online === false ? ' (offline)' : '') });
+      }
+    });
+    (s.pcs || []).forEach(function (pc) {
+      if (pc.remote && pc.can_profiles && !seen[pc.id]) {
+        seen[pc.id] = true;
+        list.push({ id: pc.id, name: pc.name + (pc.online ? '' : ' (offline)') });
+      }
+    });
+    return list;
+  }
+  function setDriveFilter(value) {
+    drivePcFilter = value || 'all';
+    try { localStorage.setItem('fbx_drive_pc', drivePcFilter); } catch (e) {}
+    const sel = $('drive-pc');
+    if (sel) sel.value = drivePcFilter;
+  }
+  function ensureDriveFilter(s) {
+    const list = drivePcFilterList(s);
+    if (!list.some(function (x) { return x.id === drivePcFilter; })) drivePcFilter = 'all';
+    const sel = $('drive-pc');
+    if (sel) {
+      const sig = JSON.stringify(list);
+      if (sel.dataset.sig !== sig) {
+        sel.innerHTML = list.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>'; }).join('');
+        sel.dataset.sig = sig;
+      }
+      if (sel.value !== drivePcFilter) sel.value = drivePcFilter;
+    }
+    const isRemote = drivePcFilter !== 'all' && drivePcFilter !== 'local';
+    const chosen = list.find(function (x) { return x.id === drivePcFilter; }) || {};
+    const name = String(chosen.name || '').replace(/ \(offline\)$/, '');
+    const localName = (s.meta && s.meta.local_name) || 'This PC';
+    const targetName = isRemote ? name : localName;
+    [['drive-start-all', 'Start all'], ['drive-stop-all', 'Stop all']].forEach(function (pair) {
+      const b = $(pair[0]);
+      if (b) b.textContent = pair[1] + ' · ' + targetName;
+    });
+  }
+  function driveVisible(s) {
+    const all = allProfiles(s);
+    if (drivePcFilter === 'all') return all;
+    if (drivePcFilter === 'local') return all.filter(function (p) { return !p.remote; });
+    return all.filter(function (p) { return p.remote && p.pc === drivePcFilter; });
+  }
   function driveNeedProfile(s, a) {
+    const all = allProfiles(s);
+    if (a && a.profile_key) {
+      const byKey = all.find(function (p) { return driveKey(p) === a.profile_key; });
+      if (byKey) return byKey;
+    }
     if (a && a.profile_id) {
-      const byId = s.profiles.find(function (p) { return p.id === a.profile_id; });
+      const byId = all.find(function (p) { return (!a.pc || p.pc === a.pc) && p.id === a.profile_id; });
       if (byId) return byId;
     }
     const title = String((a && a.title) || '');
-    return s.profiles.find(function (p) {
+    return all.find(function (p) {
       const n = p.label || p.id;
-      return title === n + ' needs a look' || title === n + ' is not signed in';
+      return title === n + ' needs a look' || title === n + ' is not signed in' || title.indexOf(n + ' on ') === 0;
     });
   }
-  function selectDriveLane(id, openDetails) {
-    driveSelId = id;
-    try { localStorage.setItem('fbx_drive_sel', id); } catch (e) {}
-    if (openDetails) driveDetailsId = id;
+  function selectDriveLane(key, openDetails) {
+    const p = state ? findDriveProfile(state, key) : null;
+    if (p) {
+      const want = p.remote ? p.pc : 'local';
+      if (drivePcFilter !== 'all' && drivePcFilter !== want) setDriveFilter(want);
+    }
+    driveSelId = key;
+    try { localStorage.setItem('fbx_drive_sel', key); } catch (e) {}
+    if (openDetails) driveDetailsId = key;
     if (state) { renderDrive(state); renderDriveDetails(state); }
   }
-  function openDriveDetails(id) {
-    driveDetailsId = id;
-    selectDriveLane(id, true);
+  function openDriveDetails(key) {
+    driveDetailsId = key;
+    selectDriveLane(key, true);
     const closeBtn = document.querySelector('.drive-drawer button[data-action="drive-close"]');
     if (closeBtn) { try { closeBtn.focus(); } catch (e) {} }
   }
@@ -1182,8 +1269,17 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   function renderDrive(s) {
     const lanes = $('drive-lanes');
     if (!lanes) return;
-    const total = s.profiles.length;
-    const running = s.profiles.filter(function (p) { return p.running; }).length;
+    ensureDriveFilter(s);
+    const oldPcs = (s.pcs || []).filter(function (pc) { return pc.remote && pc.can_profiles === false; });
+    const oldHtml = oldPcs.length
+      ? '<div class="card" style="margin-bottom:12px;border-color:rgba(224,175,104,.4)"><div class="card-head"><h3>Update the agent on ' + esc(oldPcs.map(function (pc) { return pc.name || pc.id; }).join(', ')) + '</h3><span class="chip warn">Old agent</span></div><p class="hint">Accounts on ' + esc(oldPcs.length === 1 ? 'that PC are' : 'those PCs are') + ' hidden until you run the join script again there. Clipboard text still works.</p><div style="margin-top:8px"><button class="btn small" data-goto="network">Open Network</button></div></div>'
+      : '';
+    const oldSig = oldPcs.map(function (pc) { return pc.id + ':' + (pc.name || ''); }).join(',') || '-';
+    const oldRoot = $('drive-old-pcs');
+    if (oldRoot && oldRoot.dataset.sig !== oldSig) { oldRoot.dataset.sig = oldSig; oldRoot.innerHTML = oldHtml; }
+    const all = allProfiles(s);
+    const total = all.length;
+    const running = all.filter(isLiveProfile).length;
     $('badge-drive').textContent = total ? running + '/' + total : '0';
     const needs = s.attention || [];
     const needsHtml = needs.length
@@ -1191,53 +1287,69 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
           const p = driveNeedProfile(s, a);
           const body = '<b>' + esc(a.title || '') + '</b><span>' + esc(a.detail || '') + '</span>';
           return p
-            ? '<button class="drive-need ' + esc(a.kind || 'info') + '" data-action="drive-select" data-id="' + esc(p.id) + '">' + body + '</button>'
+            ? '<button class="drive-need ' + esc(a.kind || 'info') + '" data-action="drive-select" data-id="' + esc(driveKey(p)) + '">' + body + '</button>'
             : '<div class="drive-need ' + esc(a.kind || 'info') + '">' + body + '</div>';
         }).join('') + '</div></div>'
       : '';
     if ($('drive-needs').innerHTML !== needsHtml) $('drive-needs').innerHTML = needsHtml;
-    if (!s.profiles.some(function (p) { return p.id === driveSelId; })) driveSelId = total ? s.profiles[0].id : '';
+    const visible = driveVisible(s);
+    if (!visible.length) driveSelId = '';
+    else if (!visible.some(function (p) { return driveKey(p) === driveSelId; })) driveSelId = driveKey(visible[0]);
     const activeEl = document.activeElement;
     const activeLane = activeEl && activeEl.closest ? activeEl.closest('#drive-lanes .drive-lane') : null;
     const keepLaneId = activeLane ? activeLane.dataset.driveId : '';
     const keepAction = activeLane && activeEl !== activeLane ? activeEl.getAttribute('data-action') : '';
-    const keepActionId = activeLane && activeEl !== activeLane ? activeEl.getAttribute('data-id') : '';
     if (!total) {
-      lanes.innerHTML = '<div class="card empty-card" style="grid-column:1/-1"><b>No accounts yet</b>Create a profile for each account, then press Sign in / Start. Each profile gets its own data folder and login in the real Freebuff app.<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-action="drive-add">＋ Add your first account</button><button class="btn" data-goto="migrate">Move workflow</button></div></div>';
+      lanes.innerHTML = '<div class="card empty-card" style="grid-column:1/-1"><b>No accounts yet</b>Create a profile for your first account, then press Sign in / Start. Each profile gets its own data folder and login in the real Freebuff app. Pair other PCs to see and control their accounts here too.<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-action="drive-add">＋ Add your first account</button><button class="btn" data-goto="network">Pair a PC</button><button class="btn" data-goto="migrate">Move workflow</button></div></div>';
       $('drive-more').innerHTML = '';
       renderDriveDetails(s);
       return;
     }
-    lanes.innerHTML = s.profiles.slice(0, 4).map(function (p, i) {
+    if (!visible.length) {
+      lanes.innerHTML = '<div class="card empty-card" style="grid-column:1/-1"><b>No accounts on this PC filter</b>This PC filter has no accounts. Show every paired PC instead.<div style="margin-top:12px"><button class="btn primary" data-action="drive-filter-all">Show all PCs</button></div></div>';
+      $('drive-more').innerHTML = '';
+      renderDriveDetails(s);
+      return;
+    }
+    lanes.innerHTML = visible.slice(0, 4).map(function (p, i) {
+      const key = driveKey(p);
+      const offline = !!p.remote && p.online === false;
       const col = colorFor(p);
       const init = (p.label || p.id).trim().slice(0, 2).toUpperCase() || '?';
       const lines = String(p.log_tail || '').split(/\r?\n/).filter(function (x) { return x.trim(); });
       const last = p.last_line || lines[lines.length - 1] || (p.running ? 'Waiting for output…' : 'No output yet.');
-      const primary = p.running
-        ? '<button class="btn primary small" data-action="focus" data-id="' + esc(p.id) + '">Open window</button>'
-        : '<button class="btn primary small" data-action="start" data-id="' + esc(p.id) + '">' + (p.signed_in ? 'Start' : 'Sign in / Start') + '</button>';
-      const secondary = p.running
-        ? '<button class="btn small danger" data-action="stop" data-id="' + esc(p.id) + '">Stop</button>'
+      const dpc = p.remote ? ' data-pc="' + esc(p.pc) + '"' : '';
+      const primary = offline
+        ? '<button class="btn small" disabled title="Start the Bufferx agent on this PC first">Offline</button>'
+        : p.running
+          ? '<button class="btn primary small" data-action="focus" data-id="' + esc(p.id) + '"' + dpc + '>Open window</button>'
+          : '<button class="btn primary small" data-action="start" data-id="' + esc(p.id) + '"' + dpc + '>' + (p.signed_in ? 'Start' : 'Sign in / Start') + '</button>';
+      const secondary = (!offline && p.running)
+        ? '<button class="btn small danger" data-action="stop" data-id="' + esc(p.id) + '"' + dpc + '>Stop</button>'
         : '';
-      return '<article class="card drive-lane' + (p.running ? ' running' : '') + (p.id === driveSelId ? ' selected' : '') + '" data-drive-id="' + esc(p.id) + '" tabindex="0" aria-label="Account lane ' + (i + 1) + ': ' + esc(p.label) + '">' +
-        '<div class="drive-lane-top"><span class="drive-key" title="Press ' + (i + 1) + ' to select">' + (i + 1) + '</span>' + drivePill(p) + '</div>' +
+      const offlineChip = offline ? '<span class="chip warn">Offline</span>' : '';
+      const pendingChip = p.pending_action ? '<span class="chip warn">' + esc(actionLabel(p.pending_action)) + ' queued</span>' : '';
+      return '<article class="card drive-lane' + (p.running && !offline ? ' running' : '') + (key === driveSelId ? ' selected' : '') + '" data-drive-id="' + esc(key) + '" tabindex="0" aria-label="Account lane ' + (i + 1) + ': ' + esc(p.label) + ' on ' + esc(p.remote ? (p.pc_name || p.pc) : 'This PC') + '">' +
+        '<div class="drive-lane-top"><span class="drive-key" title="Press ' + (i + 1) + ' to select">' + (i + 1) + '</span>' + (offline ? '<span class="pill"><span class="dot"></span>PC offline</span>' : drivePill(p)) + '</div>' +
         '<div class="drive-lane-id"><div class="avatar" style="background:linear-gradient(135deg,' + col + ',rgba(34,211,238,.85))">' + esc(init) + '</div><div style="min-width:0"><h3>' + esc(p.label) + '</h3><div class="mono small muted">@' + esc(p.id) + (p.person ? ' · ' + esc(p.person) : '') + '</div></div></div>' +
-        '<div class="drive-lane-state">' + esc(p.health_text || (p.running ? 'Running' : 'Stopped')) + (p.running && p.port ? ' · port ' + esc(p.port) : '') + '</div>' +
+        '<div class="drive-lane-state">' + esc(offline ? 'PC offline · last state: ' + (p.health_text || (p.running ? 'Running' : 'Stopped')) : (p.health_text || (p.running ? 'Running' : 'Stopped'))) + (!offline && p.running && p.port ? ' · port ' + esc(p.port) : '') + '</div>' +
         '<div class="drive-lane-line" title="Last log line">' + esc(last) + '</div>' +
-        '<div class="drive-lane-meta"><span class="chip">Today ' + fmtSecs(p.session_secs_today) + '</span>' + (p.running ? '<span class="chip">' + fmtBytes(p.mem_bytes) + '</span>' : '') + (p.signed_in ? '' : '<span class="chip warn">Not signed in</span>') + '</div>' +
-        '<div class="drive-lane-actions">' + primary + '<button class="btn small" data-action="drive-open-details" data-id="' + esc(p.id) + '">Details</button>' + secondary + '</div>' +
+        '<div class="drive-lane-meta"><span class="chip" title="' + (p.remote ? 'Paired PC' : 'This PC') + '">' + esc(p.remote ? (p.pc_name || p.pc) : 'This PC') + '</span>' + offlineChip + pendingChip + '<span class="chip">Today ' + fmtSecs(p.session_secs_today) + '</span>' + (p.running && !offline ? '<span class="chip">' + fmtBytes(p.mem_bytes) + '</span>' : '') + (p.signed_in || offline ? '' : '<span class="chip warn">Not signed in</span>') + '</div>' +
+        '<div class="drive-lane-actions">' + primary + '<button class="btn small" data-action="drive-open-details" data-id="' + esc(key) + '">Details</button>' + secondary + '</div>' +
         '</article>';
     }).join('');
-    const rest = s.profiles.slice(4);
+    const rest = visible.slice(4);
     $('drive-more').innerHTML = rest.length
       ? '<div class="card drive-more"><b>' + rest.length + ' more</b>' + rest.map(function (p) {
-          return '<button class="btn small' + (p.id === driveSelId ? ' primary' : '') + '" data-action="drive-select" data-id="' + esc(p.id) + '">' + esc(p.label) + (p.running ? ' · running' : '') + '</button>';
+          return '<button class="btn small' + (driveKey(p) === driveSelId ? ' primary' : '') + '" data-action="drive-select" data-id="' + esc(driveKey(p)) + '">' + esc(p.label) + (p.remote ? ' · ' + esc(p.pc_name || p.pc) : '') + (p.running ? ' · running' : '') + '</button>';
         }).join('') + '</div>'
       : '';
     if (keepLaneId) {
-      let again = null;
-      if (keepAction) again = lanes.querySelector('[data-action="' + keepAction + '"][data-id="' + keepActionId + '"]');
-      if (!again) again = lanes.querySelector('.drive-lane[data-drive-id="' + keepLaneId + '"]');
+      let again = lanes.querySelector('.drive-lane[data-drive-id="' + keepLaneId + '"]');
+      if (again && keepAction) {
+        const actEl = again.querySelector('[data-action="' + keepAction + '"]');
+        if (actEl) again = actEl;
+      }
       if (again) { try { again.focus(); } catch (e) {} }
     }
     renderDriveDetails(s);
@@ -1246,9 +1358,11 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     const root = $('drive-details-root');
     if (!root) return;
     if (!driveDetailsId) { root.innerHTML = ''; root.dataset.sig = ''; return; }
-    const p = s.profiles.find(function (x) { return x.id === driveDetailsId; });
+    const p = findDriveProfile(s, driveDetailsId);
     if (!p) { root.innerHTML = ''; root.dataset.sig = ''; return; }
-    const sig = JSON.stringify([p.id, p.label, p.running, p.health_text, p.port, p.pid, p.mem_bytes, p.uptime_secs, p.last_used, p.person, p.email, p.dir, p.note, p.recent_errors, p.log_tail, p.signed_in]);
+    const key = driveKey(p);
+    const offline = !!p.remote && p.online === false;
+    const sig = JSON.stringify([key, p.label, p.running, p.online, p.health_text, p.port, p.pid, p.mem_bytes, p.uptime_secs, p.last_used, p.person, p.email, p.dir, p.note, p.recent_errors, p.log_tail, p.signed_in, p.last_action_ok, p.last_action_msg, p.pending_action]);
     if (root.dataset.sig === sig && root.children.length) return;
     const prevDrawer = root.querySelector('.drive-drawer');
     const prevScroll = prevDrawer ? prevDrawer.scrollTop : 0;
@@ -1259,29 +1373,41 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     const col = colorFor(p);
     const init = (p.label || p.id).trim().slice(0, 2).toUpperCase() || '?';
     const rows = [
-      ['State', p.health_text || (p.running ? 'Running' : 'Stopped')],
-      ['Port', p.running && p.port ? String(p.port) : '—'],
-      ['Process', p.running && p.pid ? String(p.pid) : '—'],
-      ['Memory', p.running ? fmtBytes(p.mem_bytes) : '—'],
-      ['Uptime', p.running ? fmtSecs(p.uptime_secs) : '—'],
+      ['State', offline ? 'PC offline · last state: ' + (p.health_text || (p.running ? 'Running' : 'Stopped')) : (p.health_text || (p.running ? 'Running' : 'Stopped'))],
+      ['PC', p.remote ? (p.pc_name || p.pc) + (offline ? ' (offline)' : '') : 'This PC'],
+      ['Port', p.running && !offline && p.port ? String(p.port) : '—'],
+      ['Process', p.running && !offline && p.pid ? String(p.pid) : '—'],
+      ['Memory', p.running && !offline ? fmtBytes(p.mem_bytes) : '—'],
+      ['Uptime', p.running && !offline ? fmtSecs(p.uptime_secs) : '—'],
       ['Last used', p.last_used ? fmtAgo(p.last_used) : '—'],
       ['Person', p.person || '—'],
       ['Email', p.email || '—'],
       ['Folder', p.dir || '—']
     ].map(function (r) { return '<div><dt>' + esc(r[0]) + '</dt><dd' + (r[0] === 'Folder' ? ' class="mono" style="font-size:11px"' : '') + '>' + esc(r[1]) + '</dd></div>'; }).join('');
-    const actions = p.running
-      ? '<button class="btn primary" data-action="focus" data-id="' + esc(p.id) + '">Open window</button><button class="btn" data-action="restart" data-id="' + esc(p.id) + '">Restart</button><button class="btn danger" data-action="stop" data-id="' + esc(p.id) + '">Stop</button>'
-      : '<button class="btn primary" data-action="start" data-id="' + esc(p.id) + '">' + (p.signed_in ? 'Start' : 'Sign in / Start') + '</button>';
+    const dpc = p.remote ? ' data-pc="' + esc(p.pc) + '"' : '';
+    const actions = offline
+      ? '<button class="btn" disabled title="Start the Bufferx agent on this PC first">PC offline</button>'
+      : p.running
+        ? '<button class="btn primary" data-action="focus" data-id="' + esc(p.id) + '"' + dpc + '>Open window</button><button class="btn" data-action="restart" data-id="' + esc(p.id) + '"' + dpc + '>Restart</button><button class="btn danger" data-action="stop" data-id="' + esc(p.id) + '"' + dpc + '>Stop</button>'
+        : '<button class="btn primary" data-action="start" data-id="' + esc(p.id) + '"' + dpc + '>' + (p.signed_in ? 'Start' : 'Sign in / Start') + '</button>';
+    const localTools = p.remote
+      ? ''
+      : '<button class="btn" data-action="folder" data-id="' + esc(p.id) + '">Open folder</button><button class="btn ghost" data-action="edit" data-id="' + esc(p.id) + '">Edit label</button>';
+    const remoteHint = p.remote ? '<p class="hint" style="margin-bottom:10px">This account runs on ' + esc(p.pc_name || p.pc) + '. Buttons here send the action to that PC; the real Freebuff window opens there.</p>' : '';
+    const offlineHint = offline ? '<p class="hint" style="margin-bottom:10px">This PC is offline. Start its Bufferx agent to control accounts there. Showing its last reported accounts.</p>' : '';
+    const actionNote = p.last_action_msg ? '<p class="hint" style="margin-bottom:10px">Last action' + (p.last_action_ok === false ? ' failed' : '') + ': ' + esc(p.last_action_msg) + '</p>' : '';
+    const pendingHint = p.pending_action ? '<p class="hint" style="margin-bottom:10px">Waiting for ' + esc(p.pc_name || p.pc) + ': ' + esc(actionLabel(p.pending_action)) + ' is queued. This updates when that PC answers.</p>' : '';
     root.innerHTML = '<div class="drive-drawer-back" data-action="drive-close"></div>' +
       '<aside class="drive-drawer card" role="dialog" aria-modal="true" aria-label="Details for ' + esc(p.label) + '">' +
       '<div class="card-head"><h3>Account details</h3><button class="btn small" data-action="drive-close">Close ×</button></div>' +
-      '<div class="drive-lane-id" style="margin-bottom:10px"><div class="avatar" style="background:linear-gradient(135deg,' + col + ',rgba(34,211,238,.85))">' + esc(init) + '</div><div style="min-width:0"><h3>' + esc(p.label) + '</h3><div class="mono small muted">@' + esc(p.id) + '</div></div></div>' +
-      '<div class="drive-drawer-state">' + drivePill(p) + '<span class="hint">' + esc(p.health_text || '') + '</span></div>' +
-      (p.signed_in ? '' : '<p class="hint" style="margin-bottom:10px">Sign in opens the real Freebuff window. Type your password there once. Bufferx never stores it.</p>') +
+      '<div class="drive-lane-id" style="margin-bottom:10px"><div class="avatar" style="background:linear-gradient(135deg,' + col + ',rgba(34,211,238,.85))">' + esc(init) + '</div><div style="min-width:0"><h3>' + esc(p.label) + '</h3><div class="mono small muted">@' + esc(p.id) + ' · ' + esc(p.remote ? (p.pc_name || p.pc) : 'This PC') + '</div></div></div>' +
+      '<div class="drive-drawer-state">' + (offline ? '<span class="pill"><span class="dot"></span>PC offline</span>' : drivePill(p)) + '<span class="hint">' + esc(offline ? 'Last state: ' + (p.health_text || '') : (p.health_text || '')) + '</span></div>' +
+      remoteHint + offlineHint + actionNote + pendingHint +
+      ((p.signed_in || offline) ? '' : '<p class="hint" style="margin-bottom:10px">Sign in opens the real Freebuff window' + (p.remote ? ' on ' + esc(p.pc_name || p.pc) : '') + '. Type your password there once. Bufferx never stores it.</p>') +
       '<dl class="drive-facts">' + rows + '</dl>' +
       (p.note ? '<p class="note" style="margin-bottom:10px">' + esc(p.note) + '</p>' : '') +
-      '<div class="drive-drawer-actions">' + actions + '<button class="btn" data-action="folder" data-id="' + esc(p.id) + '">Open folder</button><button class="btn ghost" data-action="edit" data-id="' + esc(p.id) + '">Edit label</button></div>' +
-      '<div class="card-head" style="margin-top:14px"><h3>Recent log</h3><span class="hint">' + (p.recent_errors ? p.recent_errors + ' error line(s)' : 'live tail') + '</span></div>' +
+      '<div class="drive-drawer-actions">' + actions + localTools + '</div>' +
+      '<div class="card-head" style="margin-top:14px"><h3>Recent log</h3><span class="hint">' + (p.recent_errors ? p.recent_errors + ' error line(s)' : 'live tail') + (p.remote ? ' · from ' + esc(p.pc_name || p.pc) : '') + '</span></div>' +
       '<pre class="drive-log">' + esc(p.log_tail || 'No log yet. The log fills when this profile starts.') + '</pre>' +
       '</aside>';
     const drawer = root.querySelector('.drive-drawer');
@@ -2188,8 +2314,10 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       case 'drive-open-details': openDriveDetails(data.id); break;
       case 'drive-close': closeDriveDetails(); break;
       case 'drive-select': selectDriveLane(data.id, true); break;
+      case 'drive-filter-all': setDriveFilter('all'); if (state) renderDrive(state); break;
       case 'focus': await runBtn(btn, 'Focusing…', async function () {
-        const r = await api('/api/profile/focus', { id: data.id });
+        const body = { id: data.id }; if (data.pc) body.pc = data.pc;
+        const r = await api('/api/profile/focus', body);
         toast(r.message || 'Window is in front', 'ok');
         await refresh();
       }); break;
@@ -2210,33 +2338,42 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
         if (activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
       }); break;
       case 'start': await runBtn(btn, 'Starting…', async function () {
-        const r = await api('/api/profile/start', { id: data.id });
+        const body = { id: data.id }; if (data.pc) body.pc = data.pc;
+        const r = await api('/api/profile/start', body);
         toast(r.message || 'Started', 'ok');
         await refresh();
         if (activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
       }); break;
       case 'stop': await runBtn(btn, 'Stopping…', async function () {
-        const r = await api('/api/profile/stop', { id: data.id });
+        const body = { id: data.id }; if (data.pc) body.pc = data.pc;
+        const r = await api('/api/profile/stop', body);
         toast(r.message || 'Stopped', 'ok');
         await refresh();
         if (activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
       }); break;
       case 'restart': await runBtn(btn, 'Restarting…', async function () {
-        const r = await api('/api/profile/restart', { id: data.id });
+        const body = { id: data.id }; if (data.pc) body.pc = data.pc;
+        const r = await api('/api/profile/restart', body);
         toast(r.message || 'Restarted', 'ok');
         await refresh();
         if (activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
       }); break;
       case 'start-all': await runBtn(btn, 'Starting all…', async function () {
-        const r = await api('/api/profiles/start-all', {});
+        const body = {};
+        if (btn && btn.closest && btn.closest('#tab-drive') && drivePcFilter !== 'all' && drivePcFilter !== 'local') body.pc = drivePcFilter;
+        const r = await api('/api/profiles/start-all', body);
         toast(r.message || 'Started', (r.failed && r.failed.length) ? 'bad' : 'ok');
         await refresh();
         if (activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
       }); break;
       case 'stop-all': {
-        if (!confirm('Stop every running Freebuff profile?')) break;
+        const remoteBatch = !!(btn && btn.closest && btn.closest('#tab-drive') && drivePcFilter !== 'all' && drivePcFilter !== 'local');
+        const localName = (state && state.meta && state.meta.local_name) || 'this PC';
+        if (!confirm(remoteBatch ? 'Stop every running Freebuff profile on the selected PC?' : 'Stop every running Freebuff profile on ' + localName + '?')) break;
         await runBtn(btn, 'Stopping all…', async function () {
-          const r = await api('/api/profiles/stop-all', {});
+          const body = {};
+          if (remoteBatch) body.pc = drivePcFilter;
+          const r = await api('/api/profiles/stop-all', body);
           toast(r.message || 'Stopped', (r.failed && r.failed.length) ? 'bad' : 'ok');
           await refresh();
           if (activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
@@ -2500,18 +2637,21 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     const tag = (e.target && e.target.tagName) || '';
     if (/^(INPUT|SELECT|TEXTAREA|BUTTON|A)$/.test(tag)) return;
     if (/^[1-4]$/.test(e.key)) {
-      const p = state.profiles[Number(e.key) - 1];
-      if (p) { e.preventDefault(); selectDriveLane(p.id, false); }
+      const p = driveVisible(state)[Number(e.key) - 1];
+      if (p) { e.preventDefault(); selectDriveLane(driveKey(p), false); }
       return;
     }
     if (e.key === 'Enter') {
       const laneEl = e.target && e.target.closest ? e.target.closest('.drive-lane') : null;
       const laneId = (laneEl && laneEl.dataset.driveId) || driveSelId;
-      const p = state.profiles.find(function (x) { return x.id === laneId; });
+      const p = findDriveProfile(state, laneId);
       if (!p) return;
+      const offline = p.remote && p.online === false;
+      if (offline) return;
       e.preventDefault();
-      if (p.running) handleAction('focus', { id: p.id }, null);
-      else handleAction('start', { id: p.id }, null);
+      const data = { id: p.id }; if (p.remote) data.pc = p.pc;
+      if (p.running) handleAction('focus', data, null);
+      else handleAction('start', data, null);
     }
   });
   function samePcFix(which) {
@@ -2537,6 +2677,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   document.addEventListener('change', function (e) {
     const t = e.target;
     if (!t || !t.id) return;
+    if (t.id === 'drive-pc') { setDriveFilter(t.value); if (state) renderDrive(state); return; }
     if (['clip-from', 'clip-to', 'file-from', 'file-to'].includes(t.id)) samePcFix(t.id);
   });
   let searchTimer = null;

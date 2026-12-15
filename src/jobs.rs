@@ -26,6 +26,60 @@ const OUT_CAP: usize = 64 * 1024;
 /// Capability an agent reports when it can receive file pushes and answer clipboard_get.
 /// Old agents do not send it, so transfers get a clear update message instead of hanging.
 pub const CAP_TRANSFERS: &str = "transfers";
+/// Capability an agent reports when it sends its local profile snapshots and
+/// accepts profile start/stop/restart/focus actions from the panel PC.
+pub const CAP_PROFILES: &str = "profiles";
+
+/// One account profile reported by a paired PC. It carries state only, never
+/// login tokens or file bodies.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct RemoteProfile {
+    pub id: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub email: String,
+    #[serde(default)]
+    pub person: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub dir: String,
+    #[serde(default)]
+    pub running: bool,
+    #[serde(default)]
+    pub signed_in: bool,
+    #[serde(default)]
+    pub health: String,
+    #[serde(default)]
+    pub health_text: String,
+    #[serde(default)]
+    pub pid: Option<u32>,
+    #[serde(default)]
+    pub port: Option<u16>,
+    #[serde(default)]
+    pub started: Option<u64>,
+    #[serde(default)]
+    pub last_started: u64,
+    #[serde(default)]
+    pub mem_bytes: u64,
+    #[serde(default)]
+    pub recent_errors: u64,
+    #[serde(default)]
+    pub last_line: String,
+    #[serde(default)]
+    pub log_tail: String,
+    #[serde(default)]
+    pub color_index: usize,
+    #[serde(default)]
+    pub session_secs_today: u64,
+    #[serde(default)]
+    pub sessions: u64,
+    #[serde(default)]
+    pub last_used: Option<u64>,
+    #[serde(default)]
+    pub account_ids: Vec<String>,
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct PcInfo {
@@ -63,6 +117,9 @@ pub struct PcInfo {
     pub stats: PcStats,
     #[serde(default)]
     pub caps: Vec<String>,
+    /// Latest profile snapshot from a paired PC (state only).
+    #[serde(default)]
+    pub profiles: Vec<RemoteProfile>,
 }
 
 impl PcInfo {
@@ -74,6 +131,11 @@ impl PcInfo {
     pub fn can_transfer(&self) -> bool {
         !self.remote || self.caps.iter().any(|c| c == CAP_TRANSFERS)
     }
+
+    /// True when this PC can report and control its local accounts from the panel.
+    pub fn can_profiles(&self) -> bool {
+        !self.remote || self.caps.iter().any(|c| c == CAP_PROFILES)
+    }
 }
 
 /// Keep only short, known capability words from an agent register call.
@@ -81,8 +143,51 @@ pub fn clean_caps(raw: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for c in raw {
         let c = c.trim().to_ascii_lowercase();
-        if c == CAP_TRANSFERS && !out.contains(&c) {
+        if (c == CAP_TRANSFERS || c == CAP_PROFILES) && !out.contains(&c) {
             out.push(c);
+        }
+    }
+    out
+}
+
+fn cut_chars(s: &str, max: usize) -> String {
+    s.chars().take(max).collect()
+}
+
+/// Keep a bounded, de-duplicated profile snapshot from an agent. Registers and
+/// heartbeats are trusted with the shared token, but a buggy agent must not
+/// flood coordinator state.
+pub fn clean_profiles(list: Vec<RemoteProfile>) -> Vec<RemoteProfile> {
+    let mut out: Vec<RemoteProfile> = Vec::new();
+    for mut p in list {
+        let id = p.id.trim().to_lowercase();
+        if id.is_empty()
+            || id.len() > 40
+            || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+            || out.iter().any(|x| x.id == id)
+        {
+            continue;
+        }
+        p.id = id;
+        p.label = cut_chars(p.label.trim(), 120);
+        p.email = cut_chars(p.email.trim(), 160);
+        p.person = cut_chars(p.person.trim(), 120);
+        p.note = cut_chars(p.note.trim(), 300);
+        p.dir = cut_chars(p.dir.trim(), 400);
+        p.health = cut_chars(p.health.trim(), 20);
+        p.health_text = cut_chars(p.health_text.trim(), 160);
+        p.last_line = cut_chars(p.last_line.trim(), 400);
+        p.log_tail = cut_chars(p.log_tail.trim(), 4000);
+        p.account_ids = p
+            .account_ids
+            .iter()
+            .map(|a| cut_chars(a.trim(), 40))
+            .filter(|a| !a.is_empty())
+            .take(16)
+            .collect();
+        out.push(p);
+        if out.len() >= 32 {
+            break;
         }
     }
     out
@@ -351,7 +456,8 @@ pub fn local_pc(id: &str, name: &str, tags: Vec<String>, cpu: &str, ram_gb: f64)
         jobs_failed: 0,
         avg_secs: None,
         stats: PcStats::default(),
-        caps: vec![CAP_TRANSFERS.to_string()],
+        caps: vec![CAP_TRANSFERS.to_string(), CAP_PROFILES.to_string()],
+        profiles: Vec::new(),
     }
 }
 
@@ -1496,6 +1602,7 @@ mod tests {
             avg_secs: None,
             stats: PcStats::default(),
             caps: Vec::new(),
+            profiles: Vec::new(),
         }
     }
 
@@ -1503,13 +1610,39 @@ mod tests {
     fn capabilities_separate_old_and_new_agents() {
         let mut p = pc("remote", &[], false);
         assert!(!p.can_transfer());
-        let cleaned = clean_caps(&[" TRANSFERS ".into(), "evil".into(), "transfers".into()]);
-        assert_eq!(cleaned, vec!["transfers".to_string()]);
+        assert!(!p.can_profiles());
+        let cleaned = clean_caps(&[
+            " TRANSFERS ".into(),
+            "evil".into(),
+            "transfers".into(),
+            " PROFILES ".into(),
+        ]);
+        assert_eq!(cleaned, vec!["transfers".to_string(), "profiles".to_string()]);
         p.caps = cleaned;
         assert!(p.can_transfer());
+        assert!(p.can_profiles());
         assert!(pc("local", &[], true).can_transfer());
+        assert!(pc("local", &[], true).can_profiles());
         let old: PcInfo = serde_json::from_str(r#"{"id":"old","name":"Old","remote":true}"#).unwrap();
         assert!(!old.can_transfer());
+        assert!(!old.can_profiles());
+        assert!(old.profiles.is_empty());
+    }
+
+    #[test]
+    fn clean_profiles_bounds_and_dedupes() {
+        let raw = vec![
+            RemoteProfile { id: " Alpha ".into(), label: "A".repeat(200), ..Default::default() },
+            RemoteProfile { id: "alpha".into(), ..Default::default() },
+            RemoteProfile { id: "../evil".into(), ..Default::default() },
+            RemoteProfile { id: "beta".into(), log_tail: "x".repeat(9000), ..Default::default() },
+        ];
+        let out = clean_profiles(raw);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].id, "alpha");
+        assert_eq!(out[0].label.chars().count(), 120);
+        assert_eq!(out[1].id, "beta");
+        assert_eq!(out[1].log_tail.chars().count(), 4000);
     }
 
     fn empty_state(local: &str) -> CoordState {

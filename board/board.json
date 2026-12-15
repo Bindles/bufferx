@@ -2955,6 +2955,23 @@
       "claimed_by": "local-buffy",
       "claimed_at": "2026-12-15",
       "done_at": "2026-12-15"
+    },
+    {
+      "id": "T196",
+      "title": "One Drive view for accounts on every paired PC with remote control",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K22, FR-V1, FR-V5, FR-V7, FR-V9",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T195"
+      ],
+      "done_when": "New agents send state-only profile snapshots; GET /api/state includes remote_profiles and remote attention; Drive lists accounts from every paired PC with a remembered PC filter, PC and offline chips, remote start/stop/restart/open-window, per-PC Start all / Stop all, drawer PC row and last action, and an old-agent update note; remote actions queue to the owning PC with offline, old-agent and unknown checks, show pending state and keep batch results on every profile; 46 lib tests, temp-panel remote checks, board --check, dashboard JS check and site build pass; docs (SPEC 5.12, FR-K22, README, HANDOFF note 30, HUB-TOOLS), site copy and release v0.2.0 record it; real second PC not tested",
+      "claimed_by": "local-buffy",
+      "claimed_at": "2026-12-15",
+      "done_at": "2026-12-15"
     }
   ]
 }

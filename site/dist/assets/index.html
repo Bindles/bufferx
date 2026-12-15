@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bufferx - the control room for Freebuff work</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<meta name="description" content="Bufferx is the local-first control room for Freebuff work across your own accounts and PCs. One Drive view, paired PCs, recap, and human-confirmed jobs.">
+<meta name="description" content="Bufferx is the local-first control room for Freebuff work across your own accounts and PCs. One Drive view for accounts on every paired PC, remote start and stop, recap, and human-confirmed jobs.">
 <style>
 :root{
   --bg:#080b14;--bg2:#0d1220;--panel:#121827;--panel2:#182033;--line:#263047;--line2:#33415e;
@@ -176,9 +176,9 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
 <section class="hero">
   <div class="wrap hero-grid">
     <div>
-      <span class="pill"><span class="dot"></span> Private preview &middot; v0.1.0 &middot; Windows + Linux</span>
+      <span class="pill"><span class="dot"></span> Private preview &middot; v0.2.0 &middot; Windows + Linux</span>
       <h1>One calm control room for <span class="grad">Freebuff work</span> across your PCs.</h1>
-      <p class="lead">Bufferx gives you one Drive view for your accounts, one panel for your PCs, and one place to move files, clipboard text and recaps. It drives the real Freebuff apps. You stay in control.</p>
+      <p class="lead">Bufferx gives you one Drive view for accounts on every paired PC, one panel for your PCs, and one place to move files, clipboard text and recaps. Start, stop and open the real Freebuff window on the PC that owns each account. You stay in control.</p>
       <div class="hero-actions">
         <a class="btn btn-primary" href="#how">See how it works</a>
         <a class="btn btn-ghost" href="#roadmap">View the roadmap</a>
@@ -193,11 +193,11 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
     <div>
       <div class="mock" role="img" aria-label="Bufferx Drive view mockup: four account lanes with the needs-you strip and details actions">
         <div class="mock-top">
-          <span class="mock-title"><span class="dot"></span> Drive &middot; control center</span>
+          <span class="mock-title"><span class="dot"></span> Drive &middot; all paired PCs</span>
           <span class="mock-chip">2 / 4 running</span>
         </div>
         <div class="mock-actions">
-          <span class="mock-btn primary">Start all</span><span class="mock-btn">Stop all</span><span class="mock-btn">+ Add account</span>
+          <span class="mock-btn">All PCs &#9662;</span><span class="mock-btn primary">Start all &middot; This PC</span><span class="mock-btn">Stop all &middot; Rig PC</span><span class="mock-btn">+ Add account</span>
         </div>
         <div class="mock-needs">
           <span class="mock-needs-label">Needs you</span>
@@ -210,7 +210,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
             <div class="lane-id"><span class="avatar">AL</span><div><b>Alex</b><small>@alex &middot; Alex</small></div></div>
             <div class="lane-state">Running &middot; port 52450</div>
             <div class="lane-line">Ready. Waiting for input in the real window.</div>
-            <div class="lane-foot"><span class="mini-chip">Today 2h 14m</span><span class="mini-chip">312 MB</span></div>
+            <div class="lane-foot"><span class="mini-chip">This PC</span><span class="mini-chip">Today 2h 14m</span><span class="mini-chip">312 MB</span></div>
             <div class="lane-actions"><span class="lane-btn go">Open window</span><span class="lane-btn">Details</span></div>
           </div>
           <div class="lane running">
@@ -218,7 +218,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
             <div class="lane-id"><span class="avatar g">SA</span><div><b>Sam</b><small>@sam &middot; Sam</small></div></div>
             <div class="lane-state">Running &middot; port 52461</div>
             <div class="lane-line">Tool call finished. Checking project files.</div>
-            <div class="lane-foot"><span class="mini-chip">Today 1h 02m</span><span class="mini-chip">287 MB</span></div>
+            <div class="lane-foot"><span class="mini-chip">Rig PC</span><span class="mini-chip">Today 1h 02m</span><span class="mini-chip">287 MB</span></div>
             <div class="lane-actions"><span class="lane-btn go">Open window</span><span class="lane-btn">Details</span></div>
           </div>
           <div class="lane">
@@ -226,7 +226,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
             <div class="lane-id"><span class="avatar p">WO</span><div><b>Work</b><small>@work</small></div></div>
             <div class="lane-state">Stopped &middot; signed in</div>
             <div class="lane-line">Last session closed cleanly.</div>
-            <div class="lane-foot"><span class="mini-chip">Today 38m</span></div>
+            <div class="lane-foot"><span class="mini-chip">Rig PC</span><span class="mini-chip">Today 38m</span></div>
             <div class="lane-actions"><span class="lane-btn go">Start</span><span class="lane-btn">Details</span></div>
           </div>
           <div class="lane">
@@ -234,7 +234,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
             <div class="lane-id"><span class="avatar a">OP</span><div><b>Ops</b><small>@ops</small></div></div>
             <div class="lane-state">Stopped after errors in its log</div>
             <div class="lane-line">Sign in once in the real Freebuff window.</div>
-            <div class="lane-foot"><span class="mini-chip">Today 0m</span><span class="mini-chip">Not signed in</span></div>
+            <div class="lane-foot"><span class="mini-chip">Ops PC</span><span class="mini-chip">Today 0m</span><span class="mini-chip">Not signed in</span></div>
             <div class="lane-actions"><span class="lane-btn go">Sign in / Start</span><span class="lane-btn">Details</span></div>
           </div>
         </div>
@@ -246,8 +246,8 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
 
 <section class="stats-band" aria-label="Project progress">
   <div class="wrap stats">
-    <div class="stat"><div class="k">Required tasks done</div><div class="v">40 / 187</div><div class="s">21.4% of required scope</div></div>
-    <div class="stat"><div class="k">Focused days done</div><div class="v">37.8</div><div class="s">171.1 days left in required scope</div></div>
+    <div class="stat"><div class="k">Required tasks done</div><div class="v">41 / 188</div><div class="s">21.8% of required scope</div></div>
+    <div class="stat"><div class="k">Focused days done</div><div class="v">38.3</div><div class="s">171.1 days left in required scope</div></div>
     <div class="stat"><div class="k">Milestones</div><div class="v">1 / 13</div><div class="s">Product milestones with progress</div></div>
     <div class="stat"><div class="k">Board updated</div><div class="v">2026-12-15</div><div class="s">Generated from the shared kanban</div></div>
   </div>
@@ -264,8 +264,8 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
       <article class="card">
         <div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
         <h3>Drive view</h3>
-        <p>Up to four account lanes, one main action, last log line, today's time and a details drawer. Keyboard first: 1-4, Enter, Esc. Needs-you items sit in one strip.</p>
-        <span class="tagline">Default tab &middot; Tiles view planned</span>
+        <p>One Drive view for accounts on every paired PC. Filter by PC, see PC and offline chips, and start, stop, restart or open the real window on the PC that owns each account. Per-PC Start all / Stop all, four lane cards per filter, a details drawer and keyboard 1-4, Enter, Esc.</p>
+        <span class="tagline">Default tab &middot; one panel for every paired PC &middot; Tiles view planned</span>
       </article>
       <article class="card">
         <div class="ico g"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 10.8 15.7 7M8.3 13.2l7.4 3.8"/></svg></div>
@@ -317,12 +317,12 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
       <article class="step">
         <span class="step-num">STEP 02</span>
         <h3>Pair your other PCs</h3>
-        <p>Open the join link on the other PC. On Windows it runs a one-click script; on Linux it installs a small agent or a systemd user service. The PC appears with live stats and tool tags.</p>
+        <p>Open the join link on the other PC. On Windows it runs a one-click script; on Linux it installs a small agent or a systemd user service. Its accounts then show up in Drive on your main PC with live stats and tool tags, ready to start, stop and open from there. The real Freebuff window always opens on its own PC.</p>
       </article>
       <article class="step">
         <span class="step-num">STEP 03</span>
         <h3>Do the work in the real apps</h3>
-        <p>Press Sign in / Start. The real Freebuff window opens. Type every prompt there. Use Bufferx to see state, open the right window, move files and clipboard text, and write your recap.</p>
+        <p>Press Sign in / Start on any lane, local or remote. The real Freebuff window opens on that account's PC. Type every prompt there. Use Bufferx to see state, switch PCs, open the right window, move files and clipboard text, and write your recap.</p>
       </article>
     </div>
     <div class="code-block" id="start">
@@ -359,7 +359,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
         <p>Progress comes from the shared kanban board. The board updates on every merged card; this page shows a snapshot at build time.</p>
       </div>
     </div>
-    <div class="roadmap-grid"><article class="ms" data-ms="M0"><div class="ms-top"><b>M0</b><span>14/14 tasks</span></div><div class="ms-name">Core, CLI, docs, board</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Core, CLI, docs, board progress"><i style="width:100%"></i></div><div class="ms-foot"><span>0 d left</span><span>100%</span></div></article><article class="ms" data-ms="M1"><div class="ms-top"><b>M1</b><span>1/16 tasks</span></div><div class="ms-name">Ownership and registry</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="7" aria-label="Ownership and registry progress"><i style="width:7%"></i></div><div class="ms-foot"><span>14.1 d left</span><span>7%</span></div></article><article class="ms" data-ms="M2"><div class="ms-top"><b>M2</b><span>0/16 tasks</span></div><div class="ms-name">Drive view (default)</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Drive view (default) progress"><i style="width:0%"></i></div><div class="ms-foot"><span>16.8 d left</span><span>0%</span></div></article><article class="ms" data-ms="M3"><div class="ms-top"><b>M3</b><span>0/10 tasks</span></div><div class="ms-name">Tiles view (opt-in)</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Tiles view (opt-in) progress"><i style="width:0%"></i></div><div class="ms-foot"><span>11.5 d left</span><span>0%</span></div></article><article class="ms" data-ms="M4"><div class="ms-top"><b>M4</b><span>0/8 tasks</span></div><div class="ms-name">Co-driver</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Co-driver progress"><i style="width:0%"></i></div><div class="ms-foot"><span>9.5 d left</span><span>0%</span></div></article><article class="ms" data-ms="M5"><div class="ms-top"><b>M5</b><span>0/12 tasks</span></div><div class="ms-name">Where engine</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Where engine progress"><i style="width:0%"></i></div><div class="ms-foot"><span>14.5 d left</span><span>0%</span></div></article><article class="ms" data-ms="M6"><div class="ms-top"><b>M6</b><span>0/15 tasks</span></div><div class="ms-name">Phone and remote</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Phone and remote progress"><i style="width:0%"></i></div><div class="ms-foot"><span>18.5 d left</span><span>0%</span></div></article><article class="ms" data-ms="M7"><div class="ms-top"><b>M7</b><span>0/17 tasks</span></div><div class="ms-name">Transfers and live copy</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Transfers and live copy progress"><i style="width:0%"></i></div><div class="ms-foot"><span>23 d left</span><span>0%</span></div></article><article class="ms" data-ms="M8"><div class="ms-top"><b>M8</b><span>0/13 tasks</span></div><div class="ms-name">Fleet and shares</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Fleet and shares progress"><i style="width:0%"></i></div><div class="ms-foot"><span>17.3 d left</span><span>0%</span></div></article><article class="ms" data-ms="M9"><div class="ms-top"><b>M9</b><span>1/8 tasks</span></div><div class="ms-name">Freebuff upstream</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="9" aria-label="Freebuff upstream progress"><i style="width:9%"></i></div><div class="ms-foot"><span>5.2 d left</span><span>9%</span></div></article><article class="ms" data-ms="M11"><div class="ms-top"><b>M11</b><span>1/9 tasks</span></div><div class="ms-name">Release</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="7" aria-label="Release progress"><i style="width:7%"></i></div><div class="ms-foot"><span>7.2 d left</span><span>7%</span></div></article><article class="ms" data-ms="M12"><div class="ms-top"><b>M12</b><span>1/22 tasks</span></div><div class="ms-name">Tool Hub (Workshop mode)</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="2" aria-label="Tool Hub (Workshop mode) progress"><i style="width:2%"></i></div><div class="ms-foot"><span>30 d left</span><span>2%</span></div></article><article class="ms" data-ms="M13"><div class="ms-top"><b>M13</b><span>22/27 tasks</span></div><div class="ms-name">Command center</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="85" aria-label="Command center progress"><i style="width:85%"></i></div><div class="ms-foot"><span>3.5 d left</span><span>85%</span></div></article></div>
+    <div class="roadmap-grid"><article class="ms" data-ms="M0"><div class="ms-top"><b>M0</b><span>14/14 tasks</span></div><div class="ms-name">Core, CLI, docs, board</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Core, CLI, docs, board progress"><i style="width:100%"></i></div><div class="ms-foot"><span>0 d left</span><span>100%</span></div></article><article class="ms" data-ms="M1"><div class="ms-top"><b>M1</b><span>1/16 tasks</span></div><div class="ms-name">Ownership and registry</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="7" aria-label="Ownership and registry progress"><i style="width:7%"></i></div><div class="ms-foot"><span>14.1 d left</span><span>7%</span></div></article><article class="ms" data-ms="M2"><div class="ms-top"><b>M2</b><span>0/16 tasks</span></div><div class="ms-name">Drive view (default)</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Drive view (default) progress"><i style="width:0%"></i></div><div class="ms-foot"><span>16.8 d left</span><span>0%</span></div></article><article class="ms" data-ms="M3"><div class="ms-top"><b>M3</b><span>0/10 tasks</span></div><div class="ms-name">Tiles view (opt-in)</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Tiles view (opt-in) progress"><i style="width:0%"></i></div><div class="ms-foot"><span>11.5 d left</span><span>0%</span></div></article><article class="ms" data-ms="M4"><div class="ms-top"><b>M4</b><span>0/8 tasks</span></div><div class="ms-name">Co-driver</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Co-driver progress"><i style="width:0%"></i></div><div class="ms-foot"><span>9.5 d left</span><span>0%</span></div></article><article class="ms" data-ms="M5"><div class="ms-top"><b>M5</b><span>0/12 tasks</span></div><div class="ms-name">Where engine</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Where engine progress"><i style="width:0%"></i></div><div class="ms-foot"><span>14.5 d left</span><span>0%</span></div></article><article class="ms" data-ms="M6"><div class="ms-top"><b>M6</b><span>0/15 tasks</span></div><div class="ms-name">Phone and remote</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Phone and remote progress"><i style="width:0%"></i></div><div class="ms-foot"><span>18.5 d left</span><span>0%</span></div></article><article class="ms" data-ms="M7"><div class="ms-top"><b>M7</b><span>0/17 tasks</span></div><div class="ms-name">Transfers and live copy</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Transfers and live copy progress"><i style="width:0%"></i></div><div class="ms-foot"><span>23 d left</span><span>0%</span></div></article><article class="ms" data-ms="M8"><div class="ms-top"><b>M8</b><span>0/13 tasks</span></div><div class="ms-name">Fleet and shares</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Fleet and shares progress"><i style="width:0%"></i></div><div class="ms-foot"><span>17.3 d left</span><span>0%</span></div></article><article class="ms" data-ms="M9"><div class="ms-top"><b>M9</b><span>1/8 tasks</span></div><div class="ms-name">Freebuff upstream</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="9" aria-label="Freebuff upstream progress"><i style="width:9%"></i></div><div class="ms-foot"><span>5.2 d left</span><span>9%</span></div></article><article class="ms" data-ms="M11"><div class="ms-top"><b>M11</b><span>1/9 tasks</span></div><div class="ms-name">Release</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="7" aria-label="Release progress"><i style="width:7%"></i></div><div class="ms-foot"><span>7.2 d left</span><span>7%</span></div></article><article class="ms" data-ms="M12"><div class="ms-top"><b>M12</b><span>1/22 tasks</span></div><div class="ms-name">Tool Hub (Workshop mode)</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="2" aria-label="Tool Hub (Workshop mode) progress"><i style="width:2%"></i></div><div class="ms-foot"><span>30 d left</span><span>2%</span></div></article><article class="ms" data-ms="M13"><div class="ms-top"><b>M13</b><span>23/28 tasks</span></div><div class="ms-name">Command center</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="85" aria-label="Command center progress"><i style="width:85%"></i></div><div class="ms-foot"><span>3.5 d left</span><span>85%</span></div></article></div>
     <p class="note">Required scope only. Optional work and task details stay in the private project board. Snapshot date: 2026-12-15.</p>
   </div>
 </section>
@@ -369,7 +369,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
   <div class="wrap">
     <div class="foot">
       <div><span class="brand" style="font-size:15px"><span class="logo" style="width:28px;height:28px;font-size:12px;border-radius:8px">Bx</span> Bufferx</span></div>
-      <div>Private preview &middot; v0.1.0 &middot; local-first control room for Freebuff</div>
+      <div>Private preview &middot; v0.2.0 &middot; local-first control room for Freebuff</div>
     </div>
     <div class="note">Bufferx is not affiliated with or endorsed by Freebuff. Freebuff is a product of its owners. Source and binaries are private during preview.</div>
   </div>

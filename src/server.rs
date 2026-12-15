@@ -7,7 +7,7 @@
 use crate::clipboard;
 use crate::discover;
 use crate::files;
-use crate::jobs::{self, AgentResult, CoordState, Job, PcInfo, WaitInfo};
+use crate::jobs::{self, AgentResult, CoordState, Job, PcInfo, RemoteProfile, WaitInfo};
 use crate::launch;
 use crate::metrics;
 use crate::migrate;
@@ -67,6 +67,8 @@ struct Ctx {
     clip_requests: Arc<Mutex<Vec<ClipRequest>>>,
     clip_status: Arc<Mutex<BTreeMap<String, ClipStatus>>>,
     transfers: Arc<Mutex<transfers::TransferState>>,
+    profile_actions: Arc<Mutex<Vec<ProfileAction>>>,
+    profile_notes: Arc<Mutex<BTreeMap<String, ProfileNote>>>,
 }
 
 #[derive(Default)]
@@ -112,6 +114,119 @@ struct ClipStatus {
 }
 
 static CLIP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+struct ProfileAction {
+    id: u64,
+    pc: String,
+    profile: String,
+    action: String,
+    created: u64,
+}
+
+#[derive(Clone, Debug)]
+struct ProfileNote {
+    ok: bool,
+    message: String,
+    at: u64,
+}
+
+fn action_label(action: &str) -> &'static str {
+    match action {
+        "start" => "Start",
+        "stop" => "Stop",
+        "restart" => "Restart",
+        "focus" => "Open window",
+        "start-all" => "Start all",
+        "stop-all" => "Stop all",
+        _ => "Action",
+    }
+}
+
+fn put_profile_note(notes: &mut BTreeMap<String, ProfileNote>, key: String, note: ProfileNote) {
+    notes.insert(key, note);
+    if notes.len() > 100 {
+        let mut aged: Vec<(u64, String)> = notes.iter().map(|(k, n)| (n.at, k.clone())).collect();
+        aged.sort();
+        let extra = notes.len().saturating_sub(100);
+        for (_, k) in aged.into_iter().take(extra) {
+            notes.remove(&k);
+        }
+    }
+}
+
+/// Store one agent result. A batch result (`*`) updates every profile on that PC
+/// so the last-action line is visible on each lane; the wildcard key remains
+/// for profiles that join later or for an expiry note.
+fn store_profile_result_note(
+    notes: &mut BTreeMap<String, ProfileNote>,
+    now: u64,
+    pc_id: &str,
+    profile: &str,
+    profile_ids: &[String],
+    ok: bool,
+    message: &str,
+) {
+    notes.retain(|_, n| now.saturating_sub(n.at) < 3600);
+    let profile = profile.trim().to_lowercase();
+    let note = ProfileNote {
+        ok,
+        message: message.trim().chars().take(300).collect(),
+        at: now,
+    };
+    if profile == "*" || profile.is_empty() {
+        for pid in profile_ids {
+            put_profile_note(notes, format!("{}::{}", pc_id, pid), note.clone());
+        }
+    }
+    put_profile_note(notes, format!("{}::{}", pc_id, profile), note);
+}
+
+/// Drop expired queued actions and leave a clear failed note so a queued action
+/// that never reached the PC does not vanish without a word.
+fn sweep_profile_actions(ctx: &Ctx, now: u64) {
+    let expired: Vec<ProfileAction> = match ctx.profile_actions.lock() {
+        Ok(mut q) => {
+            let mut expired = Vec::new();
+            let mut keep = Vec::with_capacity(q.len());
+            for a in q.drain(..) {
+                if now.saturating_sub(a.created) >= 300 {
+                    expired.push(a);
+                } else {
+                    keep.push(a);
+                }
+            }
+            *q = keep;
+            expired
+        }
+        Err(_) => return,
+    };
+    if expired.is_empty() {
+        return;
+    }
+    if let Ok(mut notes) = ctx.profile_notes.lock() {
+        notes.retain(|_, n| now.saturating_sub(n.at) < 3600);
+        for a in expired {
+            let who = if a.profile == "*" {
+                "all accounts".to_string()
+            } else {
+                a.profile.clone()
+            };
+            let msg = format!(
+                "{} for {} was not delivered: {} did not answer in 5 minutes.",
+                action_label(&a.action),
+                who,
+                a.pc
+            );
+            put_profile_note(
+                &mut notes,
+                format!("{}::{}", a.pc, a.profile),
+                ProfileNote { ok: false, message: msg.chars().take(300).collect(), at: now },
+            );
+        }
+    }
+}
+
+static PROFILE_ACTION_SEQ: AtomicU64 = AtomicU64::new(1);
 
 struct Response {
     status: u16,
@@ -214,6 +329,8 @@ pub fn serve(mut opts: ServeOptions) -> Result<(), String> {
         clip_requests: Arc::new(Mutex::new(Vec::new())),
         clip_status: Arc::new(Mutex::new(BTreeMap::new())),
         transfers: Arc::new(Mutex::new(transfers::load_state())),
+        profile_actions: Arc::new(Mutex::new(Vec::new())),
+        profile_notes: Arc::new(Mutex::new(BTreeMap::new())),
     };
 
     let lan_http_base = if is_loopback(&opts.bind) { None } else { lan_base(&ctx) };
@@ -1024,7 +1141,7 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         ("POST", "/api/profile/stop") => handle_profile_stop(req, ctx),
         ("POST", "/api/profile/restart") => handle_profile_restart(req, ctx),
         ("POST", "/api/profile/open") => handle_profile_open(req),
-        ("POST", "/api/profile/focus") => handle_profile_focus(req),
+        ("POST", "/api/profile/focus") => handle_profile_focus(req, ctx),
         ("POST", "/api/profiles/start-all") => handle_profiles_start_all(req, ctx),
         ("POST", "/api/profiles/stop-all") => handle_profiles_stop_all(req, ctx),
         ("POST", "/api/files/scan") => handle_files_scan(req, ctx),
@@ -1039,6 +1156,7 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         ("POST", "/api/agent/files") => handle_agent_files(req, ctx),
         ("POST", "/api/agent/clipboard/result") => handle_agent_clipboard_result(req, ctx),
         ("POST", "/api/agent/clipboard/data") => handle_agent_clipboard_data(req, ctx),
+        ("POST", "/api/agent/profile/result") => handle_agent_profile_result(req, ctx),
         ("POST", "/api/agent/transfer/result") => handle_agent_transfer_result(req, ctx),
         ("POST", "/api/agent/transfer/data") => handle_agent_transfer_data(req, ctx),
         ("GET", "/api/network") => handle_network(req, ctx, false),
@@ -1154,26 +1272,123 @@ fn start_profile(id: &str) -> Result<String, String> {
     ))
 }
 
-fn handle_profile_start(req: &Request, _ctx: &Ctx, _signin: bool) -> Response {
+/// Queue a profile action for a paired PC. The agent executes it locally with
+/// the same rules as this PC (one real Freebuff window per account).
+fn remote_profile_request(ctx: &Ctx, pc: &str, profile: &str, action: &str) -> Response {
+    let now = store::now();
+    sweep_profile_actions(ctx, now);
+    let pc = pc.trim().to_lowercase();
+    let profile = profile.trim().to_lowercase();
+    let (pc_name, can_profiles, online, has_profile) = {
+        let st = match ctx.state.lock() {
+            Ok(g) => g,
+            Err(_) => return Response::err(500, "state lock failed"),
+        };
+        let Some(p) = st.pcs.iter().find(|p| p.id == pc && p.remote) else {
+            return Response::err(404, &format!("PC {} is not registered. Pair it first.", pc));
+        };
+        let has = profile == "*" || p.profiles.iter().any(|x| x.id == profile);
+        (p.name.clone(), p.can_profiles(), p.online(now), has)
+    };
+    if !online {
+        return Response::err(
+            409,
+            &format!("{} is offline. Start its Bufferx agent, then try again.", pc_name),
+        );
+    }
+    if !can_profiles {
+        return Response::err(
+            409,
+            &format!("{} runs an old Bufferx agent and cannot control accounts yet. Run the join script there again to update it.", pc_name),
+        );
+    }
+    if !has_profile {
+        return Response::err(
+            404,
+            &format!("{} was not found on {}. Refresh and try again.", profile, pc_name),
+        );
+    }
+    let label = match action {
+        "start" => "Start",
+        "stop" => "Stop",
+        "restart" => "Restart",
+        "focus" => "Open window",
+        "start-all" => "Start all",
+        "stop-all" => "Stop all",
+        _ => "Action",
+    };
+    let who = if profile == "*" {
+        String::new()
+    } else {
+        format!(" {}", profile)
+    };
+    let mut q = match ctx.profile_actions.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "action queue lock failed"),
+    };
+    if q.iter()
+        .any(|a| a.pc == pc && a.profile == profile && a.action == action)
+    {
+        return Response::json(json!({
+            "ok": true,
+            "queued": true,
+            "message": format!("{}{} is already queued for {}.", label, who, pc_name)
+        }));
+    }
+    while q.len() >= 100 {
+        let Some(pos) = q
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, a)| (a.created, a.id))
+            .map(|(i, _)| i)
+        else {
+            break;
+        };
+        q.remove(pos);
+    }
+    let id = PROFILE_ACTION_SEQ.fetch_add(1, Ordering::Relaxed);
+    q.push(ProfileAction {
+        id,
+        pc: pc.clone(),
+        profile: profile.clone(),
+        action: action.to_string(),
+        created: now,
+    });
+    Response::json(json!({
+        "ok": true,
+        "queued": true,
+        "message": format!("{}{} sent to {}.", label, who, pc_name)
+    }))
+}
+
+fn handle_profile_start(req: &Request, ctx: &Ctx, _signin: bool) -> Response {
     let v = match json_body(&req.body) {
         Ok(v) => v,
         Err(e) => return Response::err(400, &e),
     };
-    let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("").trim();
+    let pc = v.get("pc").and_then(Value::as_str).unwrap_or("").trim();
+    if !pc.is_empty() && pc != ctx.local_id {
+        return remote_profile_request(ctx, pc, id, "start");
+    }
     match start_profile(id) {
         Ok(msg) => Response::json(json!({"ok": true, "message": msg})),
         Err(e) => Response::err(500, &e),
     }
 }
 
-fn handle_profile_stop(req: &Request, _ctx: &Ctx) -> Response {
+fn handle_profile_stop(req: &Request, ctx: &Ctx) -> Response {
     let v = match json_body(&req.body) {
         Ok(v) => v,
         Err(e) => return Response::err(400, &e),
     };
-    let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("").trim();
     if id.is_empty() {
         return Response::err(400, "id is required");
+    }
+    let pc = v.get("pc").and_then(Value::as_str).unwrap_or("").trim();
+    if !pc.is_empty() && pc != ctx.local_id {
+        return remote_profile_request(ctx, pc, id, "stop");
     }
     match launch::stop(id) {
         Ok(msg) => Response::json(json!({"ok": true, "message": format!("{}: {}", id, msg)})),
@@ -1181,14 +1396,18 @@ fn handle_profile_stop(req: &Request, _ctx: &Ctx) -> Response {
     }
 }
 
-fn handle_profile_restart(req: &Request, _ctx: &Ctx) -> Response {
+fn handle_profile_restart(req: &Request, ctx: &Ctx) -> Response {
     let v = match json_body(&req.body) {
         Ok(v) => v,
         Err(e) => return Response::err(400, &e),
     };
-    let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("").trim();
     if id.is_empty() {
         return Response::err(400, "id is required");
+    }
+    let pc = v.get("pc").and_then(Value::as_str).unwrap_or("").trim();
+    if !pc.is_empty() && pc != ctx.local_id {
+        return remote_profile_request(ctx, pc, id, "restart");
     }
     if let Err(e) = launch::stop(id) {
         return Response::err(500, &e);
@@ -1257,12 +1476,88 @@ fn handle_migrate(ctx: &Ctx) -> Response {
 
 static START_ALL_LOCK: Mutex<()> = Mutex::new(());
 
-fn handle_profiles_start_all(_req: &Request, _ctx: &Ctx) -> Response {
-    // Serialize batch starts so two clicks cannot both pass the copy-cap check
-    // before the first launch records its process.
+/// Start every stopped local profile in order under the batch lock.
+/// Returns (total profiles, started ids, failed (id, error)).
+fn run_start_all_local() -> (usize, Vec<String>, Vec<(String, String)>) {
     let _batch = START_ALL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let profiles = store::list().unwrap_or_default();
-    if profiles.is_empty() {
+    let total = profiles.len();
+    let running_ids: Vec<String> = launch::running().into_iter().map(|(id, _)| id).collect();
+    let mut started: Vec<String> = Vec::new();
+    let mut failed: Vec<(String, String)> = Vec::new();
+    for p in profiles {
+        if running_ids.iter().any(|id| id == &p.id) {
+            continue;
+        }
+        match start_profile(&p.id) {
+            Ok(_) => started.push(p.id),
+            Err(e) => failed.push((p.id, e)),
+        }
+    }
+    (total, started, failed)
+}
+
+/// Stop every running local profile. Returns (stopped ids, failed (id, error)).
+fn run_stop_all_local() -> (Vec<String>, Vec<(String, String)>) {
+    let mut stopped: Vec<String> = Vec::new();
+    let mut failed: Vec<(String, String)> = Vec::new();
+    for (id, _rs) in launch::running() {
+        match launch::stop(&id) {
+            Ok(_) => stopped.push(id),
+            Err(e) => failed.push((id, e)),
+        }
+    }
+    (stopped, failed)
+}
+
+/// One plain message for a local or remote batch action. Failed profiles are
+/// named so the result is useful without opening a log.
+fn batch_message(verb_past: &str, starting: bool, done: &[String], failed: &[(String, String)]) -> String {
+    let empty_msg = if starting {
+        "All profiles are already running."
+    } else {
+        "No profiles are running."
+    };
+    let mut msg = if done.is_empty() && failed.is_empty() {
+        empty_msg.to_string()
+    } else if failed.is_empty() {
+        format!("{} {} profile(s).", verb_past, done.len())
+    } else if done.is_empty() {
+        format!(
+            "{} profile(s) failed to {}.",
+            failed.len(),
+            if starting { "start" } else { "stop" }
+        )
+    } else {
+        format!("{} {} profile(s); {} failed.", verb_past, done.len(), failed.len())
+    };
+    if !failed.is_empty() {
+        let parts: Vec<String> = failed
+            .iter()
+            .take(3)
+            .map(|(id, err)| {
+                let short: String = err.chars().take(80).collect();
+                format!("{} ({})", id, short)
+            })
+            .collect();
+        msg.push_str(&format!(" Failed: {}", parts.join("; ")));
+        if failed.len() > 3 {
+            msg.push_str(&format!("; +{} more", failed.len() - 3));
+        }
+    }
+    msg
+}
+
+fn handle_profiles_start_all(req: &Request, ctx: &Ctx) -> Response {
+    let body = json_body(&req.body).unwrap_or_else(|_| json!({}));
+    let pc = body.get("pc").and_then(Value::as_str).unwrap_or("").trim();
+    if !pc.is_empty() && pc != ctx.local_id {
+        return remote_profile_request(ctx, pc, "*", "start-all");
+    }
+    // Serialize batch starts so two clicks cannot both pass the copy-cap check
+    // before the first launch records its process.
+    let (total, started, failed) = run_start_all_local();
+    if total == 0 {
         return Response::json(json!({
             "ok": true,
             "started": [],
@@ -1270,66 +1565,35 @@ fn handle_profiles_start_all(_req: &Request, _ctx: &Ctx) -> Response {
             "message": "No profiles yet."
         }));
     }
-    let running_ids: Vec<String> = launch::running().into_iter().map(|(id, _)| id).collect();
-    let mut started: Vec<String> = Vec::new();
-    let mut failed: Vec<Value> = Vec::new();
-    for p in profiles {
-        if running_ids.iter().any(|id| id == &p.id) {
-            continue;
-        }
-        match start_profile(&p.id) {
-            Ok(_) => started.push(p.id),
-            Err(e) => failed.push(json!({"id": p.id, "error": e})),
-        }
-    }
-    let message = if started.is_empty() && failed.is_empty() {
-        "All profiles are already running.".to_string()
-    } else if !started.is_empty() && failed.is_empty() {
-        format!("Opened {} profile(s).", started.len())
-    } else if started.is_empty() {
-        format!("{} profile(s) failed to start.", failed.len())
-    } else {
-        format!("Opened {} profile(s); {} failed.", started.len(), failed.len())
-    };
+    let message = batch_message("Opened", true, &started, &failed);
+    let failed_json: Vec<Value> = failed
+        .iter()
+        .map(|(id, error)| json!({"id": id, "error": error}))
+        .collect();
     Response::json(json!({
         "ok": true,
         "started": started,
-        "failed": failed,
+        "failed": failed_json,
         "message": message
     }))
 }
 
-fn handle_profiles_stop_all(_req: &Request, _ctx: &Ctx) -> Response {
-    let running = launch::running();
-    if running.is_empty() {
-        return Response::json(json!({
-            "ok": true,
-            "stopped": [],
-            "failed": [],
-            "message": "No profiles are running."
-        }));
+fn handle_profiles_stop_all(req: &Request, ctx: &Ctx) -> Response {
+    let body = json_body(&req.body).unwrap_or_else(|_| json!({}));
+    let pc = body.get("pc").and_then(Value::as_str).unwrap_or("").trim();
+    if !pc.is_empty() && pc != ctx.local_id {
+        return remote_profile_request(ctx, pc, "*", "stop-all");
     }
-    let mut stopped: Vec<String> = Vec::new();
-    let mut failed: Vec<Value> = Vec::new();
-    for (id, _rs) in running {
-        match launch::stop(&id) {
-            Ok(_) => stopped.push(id),
-            Err(e) => failed.push(json!({"id": id, "error": e})),
-        }
-    }
-    let message = if stopped.is_empty() && failed.is_empty() {
-        "No profiles are running.".to_string()
-    } else if !stopped.is_empty() && failed.is_empty() {
-        format!("Stopped {} profile(s).", stopped.len())
-    } else if stopped.is_empty() {
-        format!("{} profile(s) failed to stop.", failed.len())
-    } else {
-        format!("Stopped {} profile(s); {} failed.", stopped.len(), failed.len())
-    };
+    let (stopped, failed) = run_stop_all_local();
+    let message = batch_message("Stopped", false, &stopped, &failed);
+    let failed_json: Vec<Value> = failed
+        .iter()
+        .map(|(id, error)| json!({"id": id, "error": error}))
+        .collect();
     Response::json(json!({
         "ok": true,
         "stopped": stopped,
-        "failed": failed,
+        "failed": failed_json,
         "message": message
     }))
 }
@@ -1354,14 +1618,18 @@ fn handle_profile_open(req: &Request) -> Response {
     }
 }
 
-fn handle_profile_focus(req: &Request) -> Response {
+fn handle_profile_focus(req: &Request, ctx: &Ctx) -> Response {
     let v = match json_body(&req.body) {
         Ok(v) => v,
         Err(e) => return Response::err(400, &e),
     };
-    let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("").trim();
     if id.is_empty() {
         return Response::err(400, "id is required");
+    }
+    let pc = v.get("pc").and_then(Value::as_str).unwrap_or("").trim();
+    if !pc.is_empty() && pc != ctx.local_id {
+        return remote_profile_request(ctx, pc, id, "focus");
     }
     if !store::dir(id).is_dir() {
         return Response::err(404, "profile folder not found");
@@ -1590,6 +1858,8 @@ struct RegisterReq {
     stats: pcstats::PcStats,
     #[serde(default)]
     caps: Vec<String>,
+    #[serde(default)]
+    profiles: Vec<RemoteProfile>,
     /// True only on the first register of a new agent process. A re-register
     /// after a network blip must not requeue the job that is still running.
     #[serde(default)]
@@ -1626,6 +1896,7 @@ fn handle_agent_register(req: &Request, ctx: &Ctx) -> Response {
         pc.version = r.version.clone();
         pc.stats = r.stats.clone();
         pc.caps = jobs::clean_caps(&r.caps);
+        pc.profiles = jobs::clean_profiles(r.profiles.clone());
         if !req.peer.is_empty() {
             pc.ip = req.peer.clone();
         }
@@ -1654,6 +1925,7 @@ fn handle_agent_register(req: &Request, ctx: &Ctx) -> Response {
             avg_secs: None,
             stats: r.stats,
             caps: jobs::clean_caps(&r.caps),
+            profiles: jobs::clean_profiles(r.profiles),
         });
     }
     jobs::save_state(&st);
@@ -1692,7 +1964,58 @@ fn handle_agent_heartbeat(req: &Request, ctx: &Ctx) -> Response {
             pc.stats = stats;
         }
     }
+    if let Some(pv) = v.get("profiles") {
+        if let Ok(list) = serde_json::from_value::<Vec<RemoteProfile>>(pv.clone()) {
+            pc.profiles = jobs::clean_profiles(list);
+        }
+    }
     Response::json(json!({"ok": true, "pc_id": id}))
+}
+
+#[derive(Deserialize)]
+struct ProfileResultReq {
+    id: String,
+    #[serde(default)]
+    profile: String,
+    #[serde(default)]
+    action: String,
+    #[serde(default)]
+    ok: bool,
+    #[serde(default)]
+    message: String,
+    #[serde(default)]
+    profiles: Option<Vec<RemoteProfile>>,
+}
+
+fn handle_agent_profile_result(req: &Request, ctx: &Ctx) -> Response {
+    let r: ProfileResultReq = match serde_json::from_slice(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &format!("bad profile result body: {}", e)),
+    };
+    let id = r.id.trim().to_lowercase();
+    let now = store::now();
+    let mut st = match ctx.state.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "state lock failed"),
+    };
+    let Some(pc) = st.pcs.iter_mut().find(|p| p.id == id && p.remote) else {
+        return Response::err(400, "agent is not registered");
+    };
+    if let Some(list) = r.profiles {
+        pc.profiles = jobs::clean_profiles(list);
+    }
+    pc.last_seen = now;
+    let profile_ids: Vec<String> = pc.profiles.iter().map(|p| p.id.clone()).collect();
+    jobs::save_state(&st);
+    if let Ok(mut notes) = ctx.profile_notes.lock() {
+        store_profile_result_note(&mut notes, now, &id, &r.profile, &profile_ids, r.ok, &r.message);
+    }
+    if r.ok {
+        println!("agent {} profile {} {}: {}", id, r.profile, r.action, r.message.trim());
+    } else {
+        eprintln!("agent {} profile {} {} failed: {}", id, r.profile, r.action, r.message.trim());
+    }
+    Response::json(json!({"ok": true}))
 }
 
 fn handle_agent_poll(req: &Request, ctx: &Ctx) -> Response {
@@ -1715,6 +2038,11 @@ fn handle_agent_poll(req: &Request, ctx: &Ctx) -> Response {
     st.pcs[pc_idx].last_seen = now;
     if !req.peer.is_empty() {
         st.pcs[pc_idx].ip = req.peer.clone();
+    }
+    // Profile actions are small and quick; deliver them before claiming a job
+    // so a queue of long jobs cannot starve Stop or Start from the panel.
+    if let Some(resp) = take_profile_action(ctx, &id, now) {
+        return resp;
     }
     if st.pcs[pc_idx].current_job.is_some() {
         return next_agent_payload(ctx, &id);
@@ -1755,10 +2083,30 @@ fn handle_agent_poll(req: &Request, ctx: &Ctx) -> Response {
     next_agent_payload(ctx, &id)
 }
 
-/// One pending item for an idle agent: clipboard delivery, clipboard request,
-/// file push, file pull, or 204.
+fn take_profile_action(ctx: &Ctx, id: &str, now: u64) -> Option<Response> {
+    if let Ok(mut q) = ctx.profile_actions.lock() {
+        q.retain(|a| now.saturating_sub(a.created) < 300);
+        if let Some(pos) = q.iter().position(|a| a.pc == id) {
+            let act = q.remove(pos);
+            return Some(Response::json(json!({
+                "profile_action": {
+                    "id": act.id,
+                    "profile": act.profile,
+                    "action": act.action
+                }
+            })));
+        }
+    }
+    None
+}
+
+/// One pending item for an idle agent: profile action, clipboard delivery,
+/// clipboard request, file push, file pull, or 204.
 fn next_agent_payload(ctx: &Ctx, id: &str) -> Response {
     let now = store::now();
+    if let Some(resp) = take_profile_action(ctx, id, now) {
+        return resp;
+    }
     if let Ok(mut q) = ctx.clipboard.lock() {
         if let Some(pos) = q.iter().position(|c| c.target == id) {
             let item = q.remove(pos);
@@ -2810,6 +3158,127 @@ fn handle_agent_transfer_data(req: &Request, ctx: &Ctx) -> Response {
 // ---------------------------------------------------------------------------
 // Dashboard state
 
+/// Snapshot of this PC's local profiles for the panel PC. State only: no login
+/// tokens, no passwords, no file bodies. Agents send this on register and on
+/// every heartbeat so one panel can show accounts from all paired PCs.
+pub fn local_profile_snapshots() -> Vec<RemoteProfile> {
+    let now = store::now();
+    let profiles = store::list().unwrap_or_default();
+    let running_map: BTreeMap<String, store::RunState> = launch::running().into_iter().collect();
+    let live: Vec<(String, u64)> = running_map
+        .iter()
+        .map(|(id, rs)| (id.clone(), rs.started))
+        .collect();
+    let insights = metrics::insights(now, &live);
+    let mut out: Vec<RemoteProfile> = Vec::new();
+    for (idx, p) in profiles.iter().enumerate() {
+        let rs = running_map.get(&p.id);
+        let running = rs.is_some();
+        let pid = rs.map(|r| r.pid);
+        let port = rs.and_then(|r| r.port);
+        let started = rs.map(|r| r.started);
+        let mem_bytes = match (running, pid) {
+            (true, Some(pid)) => proc::tree_memory(pid),
+            _ => 0,
+        };
+        let account_ids = profile_account_ids(&p.id);
+        let signed_in = !account_ids.is_empty();
+        let tail80 = launch::tail(&p.id, 80);
+        let (_log_bytes, _log_modified, recent_errors, last_line) = profile_log_info(&p.id, &tail80);
+        let (health, health_text) = if running {
+            if port.is_some() {
+                ("good", "Running")
+            } else {
+                ("warn", "Running, waiting for ready line")
+            }
+        } else if recent_errors > 0 && p.last_started > 0 {
+            ("warn", "Stopped after errors in its log")
+        } else {
+            ("idle", "Stopped")
+        };
+        let pm = insights.profiles.get(&p.id);
+        let last_used = pm
+            .and_then(|m| m.last_used)
+            .or(if p.last_started > 0 { Some(p.last_started) } else { None });
+        out.push(RemoteProfile {
+            id: p.id.clone(),
+            label: if p.label.trim().is_empty() {
+                p.id.clone()
+            } else {
+                p.label.clone()
+            },
+            email: p.email.clone(),
+            person: p.person.clone(),
+            note: p.note.clone(),
+            dir: store::dir(&p.id).display().to_string(),
+            running,
+            signed_in,
+            health: health.to_string(),
+            health_text: health_text.to_string(),
+            pid,
+            port,
+            started,
+            last_started: p.last_started,
+            mem_bytes,
+            recent_errors,
+            last_line: jobs::output_tail(&last_line, 240),
+            log_tail: last_lines(&tail80, 10),
+            color_index: idx,
+            session_secs_today: pm.map(|m| m.session_secs_today).unwrap_or(0),
+            sessions: pm.map(|m| m.sessions).unwrap_or(0),
+            last_used,
+            account_ids,
+        });
+    }
+    out
+}
+
+/// Run one profile action on this PC. Used by an agent when the panel PC sends
+/// a start, stop, restart, focus or batch request.
+pub fn local_profile_action(action: &str, profile: &str) -> Result<String, String> {
+    let action = action.trim();
+    let profile = profile.trim().to_lowercase();
+    if action == "start-all" {
+        let (total, started, failed) = run_start_all_local();
+        if total == 0 {
+            return Ok("No profiles yet.".into());
+        }
+        return Ok(batch_message("Opened", true, &started, &failed));
+    }
+    if action == "stop-all" {
+        let (stopped, failed) = run_stop_all_local();
+        return Ok(batch_message("Stopped", false, &stopped, &failed));
+    }
+    if profile.is_empty() || !store::valid_id(&profile) {
+        return Err("profile id is missing or not valid".into());
+    }
+    if !store::exists(&profile) {
+        return Err(format!("profile {} was not found on this PC", profile));
+    }
+    match action {
+        "start" => start_profile(&profile),
+        "stop" => launch::stop(&profile).map(|m| format!("{}: {}", profile, m)),
+        "restart" => {
+            launch::stop(&profile)?;
+            start_profile(&profile)
+        }
+        "focus" => {
+            let running = launch::running().into_iter().find(|(pid_id, _)| pid_id == &profile);
+            let Some((_, rs)) = running else {
+                return Err("That profile is not running. Start it first.".into());
+            };
+            if proc::focus(rs.pid) {
+                Ok(format!("{}: brought its window to the front", profile))
+            } else if cfg!(windows) {
+                Err("No visible window found for that profile yet. Wait for it to finish loading, then try again.".into())
+            } else {
+                Err("Bringing a window to the front is not available on this PC yet. Use the taskbar.".into())
+            }
+        }
+        _ => Err("unknown profile action".into()),
+    }
+}
+
 fn profile_account_ids(id: &str) -> Vec<String> {
     let path = store::state_file(id);
     let text = match fs::read_to_string(path) {
@@ -2934,6 +3403,8 @@ fn pc_json(pc: &PcInfo, st: &CoordState, now: u64, local_id: &str) -> Value {
         "version": pc.version,
         "caps": pc.caps,
         "can_transfer": pc.can_transfer(),
+        "can_profiles": pc.can_profiles(),
+        "profile_count": pc.profiles.len(),
         "ip": pc.ip,
         "remote": pc.remote,
         "local": pc.id == local_id,
@@ -2950,6 +3421,7 @@ fn pc_json(pc: &PcInfo, st: &CoordState, now: u64, local_id: &str) -> Value {
 
 fn build_state(ctx: &Ctx) -> Result<Value, String> {
     let now = store::now();
+    sweep_profile_actions(ctx, now);
 
     // ---- profiles
     let profiles = store::list().unwrap_or_default();
@@ -3071,7 +3543,22 @@ fn build_state(ctx: &Ctx) -> Result<Value, String> {
     }
 
     // ---- coordinator state
-    let (jobs_json, pcs_json, queue_info, outcomes, online_pcs, offline_remote) = {
+    let profile_notes: BTreeMap<String, ProfileNote> = ctx
+        .profile_notes
+        .lock()
+        .map(|m| m.clone())
+        .unwrap_or_default();
+    let pending_actions: Vec<(String, String, String)> = ctx
+        .profile_actions
+        .lock()
+        .map(|q| {
+            q.iter()
+                .filter(|a| now.saturating_sub(a.created) < 300)
+                .map(|a| (a.pc.clone(), a.profile.clone(), a.action.clone()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let (jobs_json, pcs_json, queue_info, outcomes, online_pcs, offline_remote, remote_profiles_json) = {
         let mut st = ctx.state.lock().map_err(|_| "state lock failed".to_string())?;
         let before = st.updated;
         jobs::requeue_stale(&mut st, now);
@@ -3086,6 +3573,90 @@ fn build_state(ctx: &Ctx) -> Result<Value, String> {
                 .then(a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         });
         let pcs_view: Vec<Value> = pcs.into_iter().map(|p| pc_json(p, &st, now, &ctx.local_id)).collect();
+        let mut remote_profiles: Vec<Value> = Vec::new();
+        for pc in st.pcs.iter().filter(|p| p.remote && p.can_profiles()) {
+            let pc_online = pc.online(now);
+            for rp in &pc.profiles {
+                let key = format!("{}::{}", pc.id, rp.id);
+                let batch_key = format!("{}::*", pc.id);
+                let own_note = profile_notes.get(&key);
+                let batch_note = profile_notes.get(&batch_key);
+                let note = match (own_note, batch_note) {
+                    (Some(n), Some(b)) => Some(if n.at >= b.at { n } else { b }),
+                    (Some(n), None) => Some(n),
+                    (None, Some(b)) => Some(b),
+                    (None, None) => None,
+                };
+                let pending_action = pending_actions
+                    .iter()
+                    .find(|(apc, aprof, _)| apc == &pc.id && (aprof == &rp.id || aprof == "*"))
+                    .map(|(_, _, a)| a.clone());
+                let display = if rp.label.trim().is_empty() {
+                    rp.id.as_str()
+                } else {
+                    rp.label.as_str()
+                };
+                if rp.health == "warn" {
+                    attention.push(json!({
+                        "kind": "warn",
+                        "profile_id": rp.id,
+                        "profile_key": key,
+                        "pc": pc.id,
+                        "title": format!("{} on {} needs a look", display, pc.name),
+                        "detail": rp.health_text
+                    }));
+                } else if !rp.signed_in && !rp.running {
+                    attention.push(json!({
+                        "kind": "info",
+                        "profile_id": rp.id,
+                        "profile_key": key,
+                        "pc": pc.id,
+                        "title": format!("{} on {} is not signed in", display, pc.name),
+                        "detail": "Start it there and sign in once in the real Freebuff window. Bufferx never stores the password."
+                    }));
+                }
+                remote_profiles.push(json!({
+                    "id": rp.id,
+                    "label": if rp.label.trim().is_empty() { rp.id.clone() } else { rp.label.clone() },
+                    "remote": true,
+                    "pc": pc.id,
+                    "pc_name": pc.name,
+                    "online": pc_online,
+                    "key": key,
+                    "email": rp.email,
+                    "person": rp.person,
+                    "note": rp.note,
+                    "dir": rp.dir,
+                    "running": rp.running,
+                    "state": if rp.running { "running" } else { "stopped" },
+                    "pid": rp.pid,
+                    "port": rp.port,
+                    "started": rp.started,
+                    "uptime_secs": rp.started.map(|s| now.saturating_sub(s)),
+                    "mem_bytes": rp.mem_bytes,
+                    "signed_in": rp.signed_in,
+                    "account_ids": rp.account_ids,
+                    "health": rp.health,
+                    "health_text": rp.health_text,
+                    "recent_errors": rp.recent_errors,
+                    "last_line": rp.last_line,
+                    "log_tail": rp.log_tail,
+                    "color_index": rp.color_index,
+                    "sessions": rp.sessions,
+                    "session_secs_total": 0,
+                    "session_secs_today": rp.session_secs_today,
+                    "session_secs_7d": 0,
+                    "daily_secs": Vec::<u64>::new(),
+                    "avg_start_secs": Value::Null,
+                    "last_used": rp.last_used,
+                    "last_started": rp.last_started,
+                    "last_action_ok": note.map(|n| n.ok),
+                    "last_action_msg": note.map(|n| n.message.clone()),
+                    "last_action_at": note.map(|n| n.at),
+                    "pending_action": pending_action
+                }));
+            }
+        }
         let queued: Vec<&Job> = st.jobs.iter().filter(|j| j.status == "queued").collect();
         let (next_eta, next_basis, next_id) = match queued.first() {
             Some(j) => {
@@ -3136,6 +3707,7 @@ fn build_state(ctx: &Ctx) -> Result<Value, String> {
             json!({"done": done, "failed": failed, "running": running, "queued": queued_n, "canceled": canceled}),
             online_pcs,
             offline_remote,
+            remote_profiles,
         )
     };
 
@@ -3246,6 +3818,7 @@ fn build_state(ctx: &Ctx) -> Result<Value, String> {
             "cpu": ctx.machine.cpu, "ram_gb": ctx.machine.ram_gb, "user": ctx.machine.user
         },
         "profiles": profiles_json,
+        "remote_profiles": remote_profiles_json,
         "signed_in_count": signed_in_count,
         "insights": {
             "tracking_since": insights.tracking_since,
@@ -3470,5 +4043,53 @@ mod tests {
         assert!(s.contains("XDG_RUNTIME_DIR"));
         assert!(!s.contains("sudo"));
         assert!(s.contains("http://10.0.0.168:8788"));
+    }
+
+    #[test]
+    fn batch_message_names_failed_profiles() {
+        let msg = batch_message(
+            "Opened",
+            true,
+            &["a".into()],
+            &[("b".into(), "app not found".into())],
+        );
+        assert!(msg.starts_with("Opened 1 profile(s); 1 failed."));
+        assert!(msg.contains("b (app not found)"));
+        assert_eq!(batch_message("Stopped", false, &[], &[]), "No profiles are running.");
+        assert_eq!(
+            batch_message("Opened", true, &[], &[]),
+            "All profiles are already running."
+        );
+    }
+
+    #[test]
+    fn profile_notes_cover_batch_results_and_expiry_keys() {
+        let mut notes: BTreeMap<String, ProfileNote> = BTreeMap::new();
+        store_profile_result_note(
+            &mut notes,
+            100,
+            "rpc1",
+            "*",
+            &["rp1".into(), "rp2".into()],
+            true,
+            "Stopped 1 profile(s). Failed: rp2 (not running)",
+        );
+        for key in ["rpc1::rp1", "rpc1::rp2", "rpc1::*"] {
+            let n = notes.get(key).expect("note exists");
+            assert!(n.ok);
+            assert!(n.message.contains("Failed: rp2"));
+            assert_eq!(n.at, 100);
+        }
+        store_profile_result_note(&mut notes, 101, "rpc1", "rp1", &[], false, "nope");
+        assert!(!notes.get("rpc1::rp1").unwrap().ok);
+        assert!(notes.get("rpc1::rp2").unwrap().ok);
+        for i in 0..120 {
+            put_profile_note(
+                &mut notes,
+                format!("pc::p{}", i),
+                ProfileNote { ok: true, message: String::new(), at: 200 + i },
+            );
+        }
+        assert_eq!(notes.len(), 100);
     }
 }

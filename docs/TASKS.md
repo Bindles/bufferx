@@ -6,7 +6,7 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **40/187 tasks** (21.4%), **37.8 of 208.9 focused days** done.
+- Required progress: **41/188 tasks** (21.8%), **38.3 of 209.4 focused days** done.
 - Work left (required): **171.1 focused days** (1026.6 hours at 6 h/day).
 - With a 25% buffer: **213.9 focused days**. At 5 focused days/week: **42.8 weeks**, finish about **2027-10-10**.
 - At 3 focused days/week: **71.3 weeks**, finish about **2028-04-27**.
@@ -68,7 +68,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | M10 | Linux agent (optional) | 0/0 | 0 | 0 | 6.6 d | 0% | Omarchy PC joins and takes a human-started task |
 | M11 | Release | 1/9 | 0.5 | 7.2 | - | 6% | New person reaches 1 account; demos recorded; every FR Built or Dropped |
 | M12 | Tool Hub (Workshop mode) | 1/22 | 0.5 | 30 | 2 d | 2% | On the 3060 hub: snapshot build/test, thin CLI tool and GUI desk work; fallback works; no Freebuff accounts on hub |
-| M13 | Command center | 22/27 | 19.8 | 3.5 | - | 85% | One panel shows accounts, jobs, file map, fleet and metrics; Move workflow imports accounts, tracks sign-in and file scan, and shows ready to retire the old workflow; local and agent jobs run; Apply/Discard, wait estimate and token gate pass; real two-PC LAN test remains |
+| M13 | Command center | 23/28 | 20.3 | 3.5 | - | 85% | One panel shows accounts, jobs, file map, fleet and metrics; Move workflow imports accounts, tracks sign-in and file scan, and shows ready to retire the old workflow; local and agent jobs run; Apply/Discard, wait estimate and token gate pass; real two-PC LAN test remains |
 
 ## Epics
 
@@ -88,7 +88,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E11 | Linux agent | 0/0 | 0 | 4.1 d | 0% |
 | E12 | Board and docs | 2/3 | 0.2 | - | 88% |
 | E13 | Tool Hub | 1/22 | 30 | 2 d | 2% |
-| E14 | Command center | 22/27 | 3.5 | - | 85% |
+| E14 | Command center | 23/28 | 3.5 | - | 85% |
 
 ## Ready - pull next (26 tasks, 21.9 required days)
 
@@ -885,7 +885,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (40 tasks, 37.8 required days)
+## Done - proven (41 tasks, 38.2 required days)
 
 > Done when its acceptance line was true.
 
@@ -1090,4 +1090,10 @@ _No cards here._
 - **Needs:** D19, FR-N5 - **After:** T194
 - **Claimed by:** local-buffy since 2026-12-15 - done 2026-12-15
 - **Done when:** Private GitHub repo Bindles/bufferx has main branch, CI workflow and release v0.1.0 with Windows and Linux assets; public Bufferx site is deployed and published; live site URL returns 200 with no console errors and links match the repo; docs record repo, site, release and site ID; T162 private-repo rule is respected and the default loopback/LAN token checks still pass
+
+### [x] T196 - One Drive view for accounts on every paired PC with remote control
+- **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M13 Command center - **Epic:** E14 Command center
+- **Needs:** FR-K22, FR-V1, FR-V5, FR-V7, FR-V9 - **After:** T195
+- **Claimed by:** local-buffy since 2026-12-15 - done 2026-12-15
+- **Done when:** New agents send state-only profile snapshots; GET /api/state includes remote_profiles and remote attention; Drive lists accounts from every paired PC with a remembered PC filter, PC and offline chips, remote start/stop/restart/open-window, per-PC Start all / Stop all, drawer PC row and last action, and an old-agent update note; remote actions queue to the owning PC with offline, old-agent and unknown checks, show pending state and keep batch results on every profile; 46 lib tests, temp-panel remote checks, board --check, dashboard JS check and site build pass; docs (SPEC 5.12, FR-K22, README, HANDOFF note 30, HUB-TOOLS), site copy and release v0.2.0 record it; real second PC not tested
 

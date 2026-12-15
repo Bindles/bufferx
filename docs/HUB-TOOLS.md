@@ -2,7 +2,9 @@
 
 This is the practical plan for the 3060 Tool Hub after the Windows wipe.
 The hub is now Omarchy only. The hub lends open-source tools to the other PCs.
-Freebuff stays on each PC. The hub never holds a Freebuff account, profile, token or prompt.
+Freebuff runs on each PC, not on the hub: the hub never holds a Freebuff account, profile, token or prompt.
+"Freebuff stays on each PC" is about where the real windows and logins run, not about the panel.
+One Bufferx panel on your main PC can still see and control the accounts on every paired PC from its Drive view (SPEC 5.12).
 
 See also [HUB-OMARCHY-HANDOFF.md](HUB-OMARCHY-HANDOFF.md) for the wipe/install history,
 hardware facts, Deskflow input sharing and the energy plan. The full Tool Hub design is in
