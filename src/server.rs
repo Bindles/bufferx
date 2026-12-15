@@ -1325,6 +1325,8 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         ("GET", "/api/migrate") => handle_migrate(ctx),
         ("GET", "/api/where") => handle_where(ctx),
         ("GET", "/api/copies") => handle_copies(req),
+        ("GET", "/api/live-copy") => handle_live_copy_get(req),
+        ("POST", "/api/live-copy") => handle_live_copy_post(req),
         ("GET", "/api/transfer-plan") => handle_transfer_plan(ctx, req),
         ("GET", "/api/transfer-speed") => handle_transfer_speed(),
         ("GET", "/api/policy") => handle_policy_get(req),
@@ -1705,6 +1707,188 @@ fn handle_copies(req: &Request) -> Response {
         "local_pc": local,
         "projects": inv,
         "warnings": d.warnings,
+    }))
+}
+
+fn handle_live_copy_get(req: &Request) -> Response {
+    let key = query_param(&req.query, "project").unwrap_or_default();
+    let key = key.trim();
+    let now = store::now();
+    let records = crate::live_copy::load_all();
+    if key.is_empty() {
+        let rows: Vec<Value> = records
+            .iter()
+            .map(|r| crate::live_copy::record_json(r, now))
+            .collect();
+        return Response::json(json!({
+            "ok": true,
+            "now": now,
+            "records": rows,
+        }));
+    }
+    match crate::live_copy::find_record(&records, key) {
+        Some(rec) => Response::json(json!({
+            "ok": true,
+            "now": now,
+            "record": crate::live_copy::record_json(rec, now),
+        })),
+        None => Response::err(404, &format!("no live copy record for {}", key)),
+    }
+}
+
+fn live_copy_error_status(err: &str) -> u16 {
+    if err.contains("project not found") {
+        404
+    } else if err.contains("locked by")
+        || err.contains("Only the home copy is writable")
+        || err.contains("Cannot move the live copy")
+    {
+        409
+    } else {
+        400
+    }
+}
+
+fn handle_live_copy_post(req: &Request) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let action = v
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    if action.is_empty() {
+        return Response::err(400, "action is required: create, home, add-copy, lock, release, synced or writable");
+    }
+    let key = v.get("project").and_then(Value::as_str).unwrap_or("").trim();
+    if key.is_empty() {
+        return Response::err(400, "project is required");
+    }
+    let d = discover::run();
+    let p = match find_policy_project(&d.projects, key) {
+        Ok(p) => p,
+        Err(e) => return Response::err(404, &e),
+    };
+    let now = store::now();
+    let dir = crate::live_copy::records_dir();
+    let records = crate::live_copy::load_all_at(&dir);
+    let pid = p.id.clone().unwrap_or_default();
+    let mut rec = match crate::live_copy::find_record_for(&records, &pid, &p.name, &p.path) {
+        Some(r) => r.clone(),
+        None => {
+            let local = if d.pc.name.trim().is_empty() {
+                files::local_pc_id()
+            } else {
+                d.pc.name.clone()
+            };
+            let home_pc = if p.home_pc.trim().is_empty() {
+                local
+            } else {
+                p.home_pc.clone()
+            };
+            match crate::live_copy::create_or_load_at(&dir, &pid, &p.name, &home_pc, &p.path, now) {
+                Ok(r) => r,
+                Err(e) => return Response::err(500, &e),
+            }
+        }
+    };
+
+    let text_field = |name: &str| -> Option<String> {
+        v.get(name)
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    };
+
+    let message = match action.as_str() {
+        "create" => format!("live copy record ready for {}", rec.project),
+        "home" => {
+            let pc = text_field("pc").unwrap_or_else(|| rec.home_pc.clone());
+            let path = text_field("path").or_else(|| {
+                if pc.eq_ignore_ascii_case(&rec.home_pc) && !rec.home_path.is_empty() {
+                    Some(rec.home_path.clone())
+                } else {
+                    rec.copies
+                        .iter()
+                        .find(|c| c.pc.eq_ignore_ascii_case(&pc) && !c.path.is_empty())
+                        .map(|c| c.path.clone())
+                }
+            });
+            let Some(path) = path else {
+                return Response::err(400, &format!("no known path for {} on {}; pass path", rec.project, pc));
+            };
+            if let Err(e) = crate::live_copy::set_home_at(&dir, &mut rec, &pc, &path, now) {
+                return Response::err(live_copy_error_status(&e), &e);
+            }
+            format!("home copy of {} set to {} ({})", rec.project, rec.home_pc, rec.home_path)
+        }
+        "add-copy" => {
+            let (Some(pc), Some(path)) = (text_field("pc"), text_field("path")) else {
+                return Response::err(400, "pc and path are required");
+            };
+            if let Err(e) = crate::live_copy::add_copy_at(&dir, &mut rec, &pc, &path, now) {
+                return Response::err(live_copy_error_status(&e), &e);
+            }
+            format!("recorded {} copy of {} at {}", pc, rec.project, path)
+        }
+        "lock" => {
+            let Some(holder) = text_field("holder") else {
+                return Response::err(400, "holder is required");
+            };
+            let pc = text_field("pc").unwrap_or_else(|| rec.home_pc.clone());
+            let kind = text_field("kind").unwrap_or_else(|| "writer".to_string());
+            let ttl = v.get("ttl").and_then(Value::as_u64).unwrap_or(0);
+            match crate::live_copy::acquire_lock_at(&dir, &mut rec, &holder, &kind, &pc, now, ttl) {
+                Ok(lock) => format!(
+                    "{} now holds the writer lock on {} until {} ({})",
+                    lock.holder, rec.project, lock.expires_at, lock.kind
+                ),
+                Err(e) => return Response::err(live_copy_error_status(&e), &e),
+            }
+        }
+        "release" => {
+            let Some(holder) = text_field("holder") else {
+                return Response::err(400, "holder is required");
+            };
+            match crate::live_copy::release_lock_at(&dir, &mut rec, &holder, now) {
+                Ok(true) => format!("{} released the writer lock on {}", holder, rec.project),
+                Ok(false) => format!("no active writer lock on {}", rec.project),
+                Err(e) => return Response::err(live_copy_error_status(&e), &e),
+            }
+        }
+        "synced" => {
+            let at = v.get("at").and_then(Value::as_u64).unwrap_or(now);
+            if let Err(e) = crate::live_copy::mark_synced_at(&dir, &mut rec, at, now) {
+                return Response::err(live_copy_error_status(&e), &e);
+            }
+            format!("{} last synced at {}", rec.project, at)
+        }
+        "writable" | "check" => {
+            let pc = text_field("pc").unwrap_or_else(|| rec.home_pc.clone());
+            let path = text_field("path").unwrap_or_else(|| rec.home_path.clone());
+            let actor = text_field("holder").unwrap_or_default();
+            if let Err(e) = crate::live_copy::check_writable(&rec, &pc, &path, &actor, now) {
+                return Response::err(live_copy_error_status(&e), &e);
+            }
+            format!("{} ({}) is writable", rec.project, path)
+        }
+        _ => {
+            return Response::err(
+                400,
+                "unknown action: use create, home, add-copy, lock, release, synced or writable",
+            )
+        }
+    };
+
+    Response::json(json!({
+        "ok": true,
+        "action": action,
+        "message": message,
+        "now": now,
+        "record": crate::live_copy::record_json(&rec, now),
     }))
 }
 
