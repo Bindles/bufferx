@@ -6,10 +6,10 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **53/189 tasks** (28.0%), **50.5 of 209.6 focused days** done.
-- Work left (required): **159.1 focused days** (954.6 hours at 6 h/day).
-- With a 25% buffer: **198.9 focused days**. At 5 focused days/week: **39.8 weeks**, finish about **2027-09-19**.
-- At 3 focused days/week: **66.3 weeks**, finish about **2028-03-23**.
+- Required progress: **54/189 tasks** (28.6%), **52.5 of 209.6 focused days** done.
+- Work left (required): **157.1 focused days** (942.6 hours at 6 h/day).
+- With a 25% buffer: **196.4 focused days**. At 5 focused days/week: **39.3 weeks**, finish about **2027-09-16**.
+- At 3 focused days/week: **65.5 weeks**, finish about **2028-03-17**.
 - Optional work: 10.6 days (8 open tasks), not counted above.
 
 ## How to use this board
@@ -60,7 +60,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | M2 | Drive view (default) | 0/16 | 0 | 16.8 | - | 0% | Run 2 accounts from Drive view with no terminal; 4 lanes fit |
 | M3 | Tiles view (opt-in) | 0/10 | 0 | 11.5 | - | 0% | 4 real windows tile, take input, switch tabs; Drive restores |
 | M4 | Co-driver | 0/8 | 0 | 9.5 | - | 0% | Panel says what needs you; previews; 2 clicks |
-| M5 | Where engine | 1/12 | 2 | 12.5 | - | 14% | GPU job routes to 3060 PC; missing tool shows fix; edit names home PC |
+| M5 | Where engine | 2/12 | 4 | 10.5 | - | 28% | GPU job routes to 3060 PC; missing tool shows fix; edit names home PC |
 | M6 | Phone and remote | 0/15 | 0 | 18.5 | - | 0% | Pair, start, stop, continue chat in official app; no token leaves PC |
 | M7 | Transfers and live copy | 0/17 | 0 | 23 | 2 d | 0% | Move Typex with plan, verify, rollback; remote edit on home PC |
 | M8 | Fleet and shares | 0/13 | 0 | 17.3 | - | 0% | Human-started task on free PC; share only with grant and written answer |
@@ -81,7 +81,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E4 | Co-driver and needs-you | 0/8 | 9.5 | - | 0% |
 | E5 | Phone and remote | 0/15 | 18.5 | - | 0% |
 | E6 | Transfers and live copy | 0/17 | 23 | 2 d | 0% |
-| E7 | Where engine | 1/12 | 12.5 | - | 14% |
+| E7 | Where engine | 2/12 | 10.5 | - | 28% |
 | E8 | Fleet and shares | 0/13 | 17.3 | - | 0% |
 | E9 | Freebuff upstream | 2/8 | 4.2 | - | 26% |
 | E10 | Release and polish | 1/9 | 7.5 | - | 6% |
@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 2/22 | 29 | 2 d | 5% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (23 tasks, 18.9 required days)
+## Ready - pull next (24 tasks, 19.9 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -138,6 +138,11 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine
 - **Needs:** FR-C1, FR-F2 - **After:** T065
 - **Done when:** Stale scan is visible and refreshable
+
+### [ ] T068 - Action needs: start, edit, build/test, run; visible editable rules
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine
+- **Needs:** FR-C3 - **After:** T067
+- **Done when:** Render adds GPU need; visible in Where bar
 
 ### [ ] T091 - Copy inventory per project: PC, path, size, git state, home or archived
 - **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
@@ -209,15 +214,11 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (1 tasks, 2 required days)
+## Doing - one per agent (0 tasks, 0 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-### [ ] T067 - Project needs from manifests plus .freebuff/fbx-needs.json; editable
-- **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine
-- **Needs:** FR-C2, FR-R11 - **After:** T017
-- **Claimed by:** local-3 since 2026-12-15
-- **Done when:** Needs shown; edit sticks; nothing hidden
+_No cards here._
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 
@@ -225,7 +226,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 
 _No cards here._
 
-## Backlog - waiting on other tasks (120 tasks, 138.2 required days)
+## Backlog - waiting on other tasks (119 tasks, 137.2 required days)
 
 > Becomes Ready when its After tasks are done.
 
@@ -398,11 +399,6 @@ _No cards here._
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M4 Co-driver - **Epic:** E4 Co-driver and needs-you
 - **Needs:** FR-T2 - **After:** T057
 - **Done when:** Plan shows method, bytes, time, disk, sessions to stop
-
-### [ ] T068 - Action needs: start, edit, build/test, run; visible editable rules
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine
-- **Needs:** FR-C3 - **After:** T067
-- **Done when:** Render adds GPU need; visible in Where bar
 
 ### [ ] T069 - Match and score: hard filters, fit score, top two reasons
 - **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine
@@ -829,7 +825,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (53 tasks, 50.5 required days)
+## Done - proven (54 tasks, 52.5 required days)
 
 > Done when its acceptance line was true.
 
@@ -956,6 +952,12 @@ _No cards here._
 - **Needs:** FR-C1 - **After:** T008
 - **Claimed by:** local-2 since 2026-12-15 - done 2026-12-15
 - **Done when:** Tool list matches the PC; scan stored with time
+
+### [x] T067 - Project needs from manifests plus .freebuff/fbx-needs.json; editable
+- **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine
+- **Needs:** FR-C2, FR-R11 - **After:** T017
+- **Claimed by:** local-3 since 2026-12-15 - done 2026-12-15
+- **Done when:** Needs shown; edit sticks; nothing hidden
 
 ### [x] T121 - Source and license register: open repo, licenses, Desktop not included; monthly check
 - **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream
