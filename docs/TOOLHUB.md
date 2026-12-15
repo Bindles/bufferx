@@ -33,7 +33,7 @@ Rules for every contract:
 | Snapshot manifest and return patch | T147 | Planned | `src/hub_snapshot.rs` (new) | Local base64 `jobs::Snapshot`/`SnapFile` in `src/jobs.rs`; no git bundle, tar or SHA-256 manifest |
 | Thin-tool wrapper | T151 | Planned | `src/wrapper.rs` (new) | No wrapper today; local fallback uses `jobs::run_command` |
 | Quota, queue and GPU lease | T155 | Planned | `src/hub_queue.rs` (new) | Reuses `jobs::WaitInfo`; no quota or lease enforcement |
-| Audit log | T029, T156 | Planned | `src/audit.rs` (new) | `metrics::Event` in `src/metrics.rs` is a 14-day usage log, not an audit log |
+| Audit log | T029, T156 | Core built by T029; hub calls T156 | `src/audit.rs` | `metrics::Event` in `src/metrics.rs` is a 14-day usage log, not an audit log |
 | Where request and decision | T149 | Planned | `src/where.rs` (new) | Reuses `pcstats::PcStats` and `jobs::WaitInfo`; no Where engine |
 | Hub pair key and signed request | T156 | Planned | `src/hub_auth.rs` (new) | Panel token auth is in `src/server.rs`; not a hub key |
 | Port forward | T153 | Planned | `src/hub_forward.rs` (new) | No tunnel today |
@@ -301,11 +301,15 @@ acquire/release, capsule build and wrapper bypass.
 `capsule_id` (string|null), `result` (`ok`, `refused` or `error`), `detail`
 (short text; no secrets or file bodies).
 
-File: `<config_dir>/audit.jsonl`. T029 owns append, rotate and export.
+File: `<config_dir>/audit.jsonl`. T029 built `src/audit.rs`: `AuditEvent`,
+`AuditKind`, `AuditResult`, append (rotates to `audit.jsonl.1`..`.3` above
+1 MB), bad-line skip on read, readable UTC export and `fbx audit` CLI.
+Local kinds used with the same event shape: `start`, `stop`, `stop_all`,
+`restart`, `unlock`, `delete`, `policy_change`, `transfer_send`,
+`transfer_recv`, `share`, `revoke`. T156 adds the hub calls to the same file.
 Existing mapping: `metrics::Event` is `{ts, kind, profile, pc, job, title,
 duration_secs, detail}` in `src/metrics.rs` (append to `metrics.jsonl`, 14-day
 summary). It is not an audit log; do not claim audit coverage from metrics.
-T156 adds hub audit calls once `src/audit.rs` exists.
 
 ## 9. Where request and decision (FR-H3, FR-H11)
 

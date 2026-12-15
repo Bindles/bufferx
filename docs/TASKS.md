@@ -6,10 +6,10 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **47/189 tasks** (24.9%), **42.5 of 209.6 focused days** done.
-- Work left (required): **167.1 focused days** (1002.6 hours at 6 h/day).
-- With a 25% buffer: **208.9 focused days**. At 5 focused days/week: **41.8 weeks**, finish about **2027-10-03**.
-- At 3 focused days/week: **69.6 weeks**, finish about **2028-04-15**.
+- Required progress: **48/189 tasks** (25.4%), **44 of 209.6 focused days** done.
+- Work left (required): **165.6 focused days** (993.6 hours at 6 h/day).
+- With a 25% buffer: **207 focused days**. At 5 focused days/week: **41.4 weeks**, finish about **2027-10-01**.
+- At 3 focused days/week: **69 weeks**, finish about **2028-04-11**.
 - Optional work: 10.6 days (8 open tasks), not counted above.
 
 ## How to use this board
@@ -56,7 +56,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | ID | Milestone | Tasks | Done days | Left (days) | Optional | Progress | Goal |
 |---|---|---|---|---|---|---|---|
 | M0 | Core, CLI, docs, board | 14/14 | 15.5 | 0 | - | 100% | CLI, discovery, spec, board and site exist |
-| M1 | Ownership and registry | 4/16 | 3 | 12.1 | - | 20% | Locked project refuses wrong profile; allow-list works |
+| M1 | Ownership and registry | 5/16 | 4.5 | 10.6 | - | 30% | Locked project refuses wrong profile; allow-list works |
 | M2 | Drive view (default) | 0/16 | 0 | 16.8 | - | 0% | Run 2 accounts from Drive view with no terminal; 4 lanes fit |
 | M3 | Tiles view (opt-in) | 0/10 | 0 | 11.5 | - | 0% | 4 real windows tile, take input, switch tabs; Drive restores |
 | M4 | Co-driver | 0/8 | 0 | 9.5 | - | 0% | Panel says what needs you; previews; 2 clicks |
@@ -75,7 +75,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | ID | Epic | Tasks | Left (days) | Optional | Progress |
 |---|---|---|---|---|---|
 | E0 | Core and CLI | 11/12 | 0.1 | - | 99% |
-| E1 | Ownership and registry | 4/16 | 12.3 | - | 20% |
+| E1 | Ownership and registry | 5/16 | 10.8 | - | 29% |
 | E2 | Drive view | 1/15 | 16 | - | 11% |
 | E3 | Tiles view | 0/10 | 11.5 | 2.5 d | 0% |
 | E4 | Co-driver and needs-you | 0/8 | 9.5 | - | 0% |
@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 2/22 | 29 | 2 d | 5% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (24 tasks, 21.4 required days)
+## Ready - pull next (25 tasks, 22.9 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -184,6 +184,11 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-F8 - **After:** none
 - **Done when:** SPEC updated
 
+### [ ] T133 - Packaging: zip, startup shortcut, uninstall keeps projects, export audit log
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M11 Release - **Epic:** E10 Release and polish
+- **Needs:** FR-N5, FR-S5, FR-S7 - **After:** T029
+- **Done when:** New PC ready in 20 minutes; projects survive uninstall
+
 ### [ ] T147 - Workspace snapshot sync: git bundle plus working tree, excludes, archive fallback, path map back, accept or reject patch
 - **Size:** L - 2.5 focused days - **Owner:** agent - **Milestone:** M12 Tool Hub (Workshop mode) - **Epic:** E13 Tool Hub
 - **Needs:** FR-H4 - **After:** T144
@@ -214,15 +219,11 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (1 tasks, 1.5 required days)
+## Doing - one per agent (0 tasks, 0 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-### [ ] T029 - Audit log core: append, rotate, export
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
-- **Needs:** FR-S3, FR-S7 - **After:** T003
-- **Claimed by:** local-3 since 2026-12-15
-- **Done when:** Every destructive action writes a readable line
+_No cards here._
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 
@@ -230,7 +231,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 
 _No cards here._
 
-## Backlog - waiting on other tasks (125 tasks, 144.2 required days)
+## Backlog - waiting on other tasks (124 tasks, 142.7 required days)
 
 > Becomes Ready when its After tasks are done.
 
@@ -709,11 +710,6 @@ _No cards here._
 - **Needs:** FR-N2, FR-N6 - **After:** T042, T039
 - **Done when:** 5 steps; first run stays in Drive; Tiles off
 
-### [ ] T133 - Packaging: zip, startup shortcut, uninstall keeps projects, export audit log
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M11 Release - **Epic:** E10 Release and polish
-- **Needs:** FR-N5, FR-S5, FR-S7 - **After:** T029
-- **Done when:** New PC ready in 20 minutes; projects survive uninstall
-
 ### [ ] T134 - NFR pass: open time, latency, cap warning, no admin, offline, progress, secrets, view budgets
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M11 Release - **Epic:** E10 Release and polish
 - **Needs:** NFR-1..NFR-14 - **After:** T041, T056
@@ -859,7 +855,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (47 tasks, 42.5 required days)
+## Done - proven (48 tasks, 44 required days)
 
 > Done when its acceptance line was true.
 
@@ -950,6 +946,12 @@ _No cards here._
 - **Needs:** FR-R10 - **After:** T007
 - **Claimed by:** local-2 since 2026-12-15 - done 2026-12-15
 - **Done when:** New folders with .freebuff/project-id are listed
+
+### [x] T029 - Audit log core: append, rotate, export
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
+- **Needs:** FR-S3, FR-S7 - **After:** T003
+- **Claimed by:** local-3 since 2026-12-15 - done 2026-12-15
+- **Done when:** Every destructive action writes a readable line
 
 ### [x] T121 - Source and license register: open repo, licenses, Desktop not included; monthly check
 - **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream
