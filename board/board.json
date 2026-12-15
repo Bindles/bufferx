@@ -1066,13 +1066,15 @@
       "epic": "E7",
       "ms": "M5",
       "req": "FR-C1",
-      "status": "todo",
+      "status": "doing",
       "days": 2,
       "owner": "agent",
       "deps": [
         "T008"
       ],
-      "done_when": "Tool list matches the PC; scan stored with time"
+      "done_when": "Tool list matches the PC; scan stored with time",
+      "claimed_by": "local-2",
+      "claimed_at": "2026-12-15"
     },
     {
       "id": "T066",
