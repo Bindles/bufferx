@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Library tests
+        run: cargo test --lib
+      - name: Board tests
+        run: cargo test --bin fbx-board
+      - name: Check all targets
+        run: cargo check --all-targets
+      - name: Board views match JSON
+        run: cargo run --release --quiet --bin fbx-board -- --check
+      - name: Dashboard script syntax
+        run: bun tools/check-dashboard.js
+      - name: Site build matches board and source
+        run: bun tools/build-site.js --check

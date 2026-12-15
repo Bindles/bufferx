@@ -1,0 +1,8 @@
+name = "bufferx-site"
+compatibility_date = "2026-12-15"
+main = "dist/worker.js"
+
+[assets]
+directory = "dist/assets"
+binding = "ASSETS"
+run_worker_first = true

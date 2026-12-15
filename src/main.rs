@@ -1,0 +1,1650 @@
+//! fbx: run several isolated Freebuff instances from one machine.
+
+use fbx::{agent, discover, files, jobs, launch, lock, metrics, migrate, network, proc, recap, server, store};
+use std::process::exit;
+use std::time::Instant;
+
+const DEFAULT_MAX: usize = 4;
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    exit(run(&args));
+}
+
+fn run(args: &[String]) -> i32 {
+    match args.first().map(|s| s.as_str()) {
+        None | Some("help") | Some("-h") | Some("--help") => {
+            usage();
+            0
+        }
+        Some("add") => cmd_add(&args[1..]),
+        Some("ls") | Some("list") | Some("ps") => cmd_ls(),
+        Some("start") => cmd_start(&args[1..]),
+        Some("up") => cmd_up(&args[1..]),
+        Some("stop") => cmd_stop(&args[1..]),
+        Some("down") => cmd_down(&args[1..]),
+        Some("restart") => cmd_restart(&args[1..]),
+        Some("logs") => cmd_logs(&args[1..]),
+        Some("rm") | Some("remove") => cmd_rm(&args[1..]),
+        Some("unlock") => cmd_unlock(&args[1..]),
+        Some("doctor") => cmd_doctor(),
+        Some("discover") => cmd_discover(&args[1..]),
+        Some("projects") => cmd_projects(&args[1..]),
+        Some("panel") | Some("serve") => cmd_panel(&args[1..]),
+        Some("agent") => cmd_agent(&args[1..]),
+        Some("files") => cmd_files(&args[1..]),
+        Some("net") | Some("network") => cmd_net(&args[1..]),
+        Some("job") | Some("jobs") => cmd_job(&args[1..]),
+        Some("label") => cmd_label(&args[1..]),
+        Some("health") => cmd_health(),
+        Some("migrate") => cmd_migrate(&args[1..]),
+        Some("recap") => cmd_recap(&args[1..]),
+        Some("bench") => cmd_bench(),
+        Some(other) => {
+            eprintln!("unknown command: {}\n", other);
+            usage();
+            2
+        }
+    }
+}
+
+fn usage() {
+    println!(
+        "fbx - run several isolated Freebuff instances from one machine
+
+Usage:
+  fbx add <name> [--label \"text\"]   create a profile (one account)
+  fbx ls                             list profiles and their state
+  fbx start <name> [--timeout N]     start one copy and wait for ready
+  fbx up [name...] [--timeout N] [--force]
+                                     start several profiles at once
+  fbx stop <name>                    stop one copy and its child processes
+  fbx down [name...]                 stop several profiles at once
+  fbx bench                          time the hot paths
+  fbx restart <name>                 stop then start
+  fbx logs <name> [-n N]             show the tail of the log
+  fbx rm <name> [--force]            delete a stopped profile
+  fbx unlock <name>                  clear folder locks in a profile's state
+  fbx unlock main [--all] [--project <path>]
+                                     clear folder locks in the main app's state
+                                     (default: this project folder only)
+  fbx doctor                         show paths, exe, limits
+  fbx discover [--json] [--dry-run]  read the PC, accounts, projects and locks
+  fbx projects [--json]              list projects with policy, account, copies and home PC
+  fbx panel [--port 8787] [--lan] [--bind 127.0.0.1 --token T] [--tags rust,node]
+                                     start the rich web panel + coordinator (local worker)
+                                     --lan binds 0.0.0.0 and reuses/creates a saved token
+  fbx agent [--coord http://PC:8787] [--id NAME] [--tags rust,node] [--token T] [--scan]
+                                     join another PC's panel as a worker
+  fbx files scan [folder...]         map files on this PC (default: its projects)
+  fbx files find <text>              search files across all mapped PCs
+  fbx net [--scan] [--json] [--ping IP]
+                                     show PCs and phones on this network
+  fbx job add <command> [--title T] [--target auto|PC] [--require rust] [--root DIR]
+              [--send-files] [--url http://127.0.0.1:8787] [--token T]
+                                     queue a human-started job on the panel
+  fbx migrate [--json]               show what is left to move the Freebuff workflow into Bufferx
+  fbx recap [--json] [--md FILE|-] [--html FILE|-] [--note TEXT [--tag TAG]]
+                                     show today, last session and this week; add a note; export a share page
+  fbx label <name> <text>            rename a profile label
+  fbx health                         profile health check in one screen
+
+Notes:
+  fbx up with no names starts every profile, in parallel.
+  fbx start clears folder locks in that profile's state before launch.
+  If you switch accounts inside a running window, run: fbx restart <name>
+
+Env:
+  FBX_PROFILES   folder for profiles (default ./profiles)
+  FBX_MAX        max running copies (default {})
+  FREEBUFF_EXE   full path to Freebuff.exe
+  FBX_TIMEOUT    ready timeout in seconds (default 180)",
+        DEFAULT_MAX
+    );
+}
+
+fn max_copies() -> usize {
+    std::env::var("FBX_MAX")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(DEFAULT_MAX)
+}
+
+fn timeout_secs() -> u64 {
+    std::env::var("FBX_TIMEOUT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(180)
+}
+
+fn cmd_add(args: &[String]) -> i32 {
+    let mut name: Option<String> = None;
+    let mut label = String::new();
+    let mut email = String::new();
+    let mut person = String::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--label" | "-l" => {
+                i += 1;
+                if i < args.len() {
+                    label = args[i].clone();
+                }
+            }
+            "--email" => {
+                i += 1;
+                if i < args.len() {
+                    email = args[i].clone();
+                }
+            }
+            "--person" => {
+                i += 1;
+                if i < args.len() {
+                    person = args[i].clone();
+                }
+            }
+            other if name.is_none() => name = Some(other.to_string()),
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+
+    let id = match name {
+        Some(v) => v,
+        None => {
+            eprintln!("usage: fbx add <name> [--label \"text\"]");
+            return 2;
+        }
+    };
+    if !store::valid_id(&id) {
+        eprintln!("name must be letters, digits, dot, dash or underscore: {}", id);
+        return 2;
+    }
+    if store::exists(&id) {
+        eprintln!("profile already exists: {}", id);
+        return 1;
+    }
+
+    let profile = store::Profile {
+        id: id.clone(),
+        label: if label.is_empty() { id.clone() } else { label },
+        note: String::new(),
+        created: store::now(),
+        args: Vec::new(),
+        last_started: 0,
+        email,
+        person,
+    };
+    if let Err(e) = store::save(&profile) {
+        eprintln!("{}", e);
+        return 1;
+    }
+    println!("created profile {}", id);
+    println!("folder: {}", store::dir(&id).display());
+    println!("next:   fbx start {}", id);
+    0
+}
+
+fn cmd_ls() -> i32 {
+    let list = match store::list() {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    if list.is_empty() {
+        println!("no profiles yet. create one: fbx add work");
+        return 0;
+    }
+
+    // One process table scan for every running profile.
+    let mut rows: Vec<(store::Profile, Option<store::RunState>)> = Vec::new();
+    for p in list {
+        let rs = match store::read_run(&p.id) {
+            Some(rs) if proc::alive(rs.pid) => Some(rs),
+            _ => {
+                store::clear_run(&p.id);
+                None
+            }
+        };
+        rows.push((p, rs));
+    }
+    let pids: Vec<u32> = rows
+        .iter()
+        .filter_map(|(_, rs)| rs.as_ref().map(|r| r.pid))
+        .collect();
+    let mems = proc::tree_memory_many(&pids);
+
+    println!(
+        "{:<14} {:<9} {:<7} {:<6} {:<9} {}",
+        "NAME", "STATE", "PID", "PORT", "UPTIME", "MEM"
+    );
+    let mut mi = 0;
+    for (p, rs) in rows {
+        match rs {
+            Some(rs) => {
+                println!(
+                    "{:<14} {:<9} {:<7} {:<6} {:<9} {}",
+                    p.id,
+                    "running",
+                    rs.pid,
+                    rs.port.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
+                    uptime(rs.started),
+                    mb(mems[mi])
+                );
+                mi += 1;
+            }
+            None => println!(
+                "{:<14} {:<9} {:<7} {:<6} {:<9} {}",
+                p.id, "stopped", "-", "-", "-", "-"
+            ),
+        }
+    }
+    0
+}
+
+fn cmd_start(args: &[String]) -> i32 {
+    let mut name: Option<String> = None;
+    let mut timeout = timeout_secs();
+    let mut force = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--timeout" | "-t" => {
+                i += 1;
+                if i < args.len() {
+                    timeout = args[i].parse().unwrap_or(timeout);
+                }
+            }
+            "--force" | "-f" => force = true,
+            other if name.is_none() => name = Some(other.to_string()),
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+
+    let id = match name {
+        Some(v) => v,
+        None => {
+            eprintln!("usage: fbx start <name> [--timeout N]");
+            return 2;
+        }
+    };
+    let profile = match store::load(&id) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+
+    if let Some(rs) = store::read_run(&id) {
+        if proc::alive(rs.pid) {
+            println!("{} is already running (pid {})", id, rs.pid);
+            return 0;
+        }
+    }
+
+    let running = launch::running().len();
+    let cap = max_copies();
+    if running >= cap && !force {
+        eprintln!(
+            "already {} copies running (cap {}). stop one or use --force.",
+            running, cap
+        );
+        return 1;
+    }
+
+    println!("starting {} ...", id);
+    match launch::start(&profile, timeout) {
+        Ok(rs) => {
+            println!(
+                "{} is ready: pid {}, port {}, folders under {}",
+                id,
+                rs.pid,
+                rs.port.map(|v| v.to_string()).unwrap_or_else(|| "?".into()),
+                store::dir(&id).display()
+            );
+            0
+        }
+        Err(e) => {
+            eprintln!("{}", e);
+            1
+        }
+    }
+}
+
+fn cmd_up(args: &[String]) -> i32 {
+    let mut names: Vec<String> = Vec::new();
+    let mut timeout = timeout_secs();
+    let mut force = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--timeout" | "-t" => {
+                i += 1;
+                if i < args.len() {
+                    timeout = args[i].parse().unwrap_or(timeout);
+                }
+            }
+            "--force" | "-f" => force = true,
+            other if !other.starts_with('-') => {
+                if !names.iter().any(|n| n == other) {
+                    names.push(other.to_string());
+                }
+            }
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+
+    let list = if names.is_empty() {
+        match store::list() {
+            Ok(l) => l,
+            Err(e) => {
+                eprintln!("{}", e);
+                return 1;
+            }
+        }
+    } else {
+        let mut out = Vec::new();
+        for n in &names {
+            match store::load(n) {
+                Ok(p) => out.push(p),
+                Err(e) => {
+                    eprintln!("{}", e);
+                    return 1;
+                }
+            }
+        }
+        out
+    };
+    if list.is_empty() {
+        eprintln!("no profiles yet. create one: fbx add work");
+        return 1;
+    }
+
+    let running_ids: Vec<String> = launch::running().into_iter().map(|(id, _)| id).collect();
+    let mut to_start = Vec::new();
+    let mut already = Vec::new();
+    for p in list {
+        if running_ids.contains(&p.id) {
+            already.push(p.id);
+        } else {
+            to_start.push(p);
+        }
+    }
+    for id in &already {
+        println!("{:<14} already running", id);
+    }
+    if to_start.is_empty() {
+        println!("nothing to start");
+        return 0;
+    }
+
+    let cap = max_copies();
+    if running_ids.len() + to_start.len() > cap && !force {
+        eprintln!(
+            "{} running + {} to start is over the cap of {}. stop one or use --force.",
+            running_ids.len(),
+            to_start.len(),
+            cap
+        );
+        return 1;
+    }
+
+    let t0 = Instant::now();
+    let mut handles = Vec::new();
+    for p in to_start {
+        let id = p.id.clone();
+        handles.push(std::thread::spawn(move || {
+            let t = Instant::now();
+            let r = launch::start_with(&p, timeout, false);
+            (id, r, t.elapsed())
+        }));
+    }
+    let mut ok = 0;
+    let mut fail = 0;
+    for h in handles {
+        match h.join() {
+            Ok((id, Ok(rs), d)) => {
+                ok += 1;
+                println!(
+                    "{:<14} ready   pid {:<7} port {:<6} {:.1}s",
+                    id,
+                    rs.pid,
+                    rs.port.map(|v| v.to_string()).unwrap_or_else(|| "?".into()),
+                    d.as_secs_f32()
+                );
+            }
+            Ok((id, Err(e), d)) => {
+                fail += 1;
+                println!("{:<14} FAILED  {:.1}s", id, d.as_secs_f32());
+                eprintln!("{}", e);
+            }
+            Err(_) => {
+                fail += 1;
+                eprintln!("a start thread panicked");
+            }
+        }
+    }
+    println!(
+        "{} ready, {} failed in {:.1}s",
+        ok,
+        fail,
+        t0.elapsed().as_secs_f32()
+    );
+    if fail > 0 { 1 } else { 0 }
+}
+
+fn cmd_down(args: &[String]) -> i32 {
+    let names: Vec<String> = args
+        .iter()
+        .filter(|a| !a.starts_with('-'))
+        .cloned()
+        .collect();
+    let ids: Vec<String> = if names.is_empty() {
+        launch::running().into_iter().map(|(id, _)| id).collect()
+    } else {
+        names
+    };
+    if ids.is_empty() {
+        println!("nothing is running");
+        return 0;
+    }
+
+    let t0 = Instant::now();
+    let mut handles = Vec::new();
+    for id in ids {
+        handles.push(std::thread::spawn(move || {
+            let r = launch::stop(&id);
+            (id, r)
+        }));
+    }
+    let mut fail = 0;
+    for h in handles {
+        match h.join() {
+            Ok((id, Ok(msg))) => println!("{:<14} {}", id, msg),
+            Ok((id, Err(e))) => {
+                fail += 1;
+                eprintln!("{}: {}", id, e);
+            }
+            Err(_) => {
+                fail += 1;
+                eprintln!("a stop thread panicked");
+            }
+        }
+    }
+    println!("done in {:.1}s", t0.elapsed().as_secs_f32());
+    if fail > 0 { 1 } else { 0 }
+}
+
+fn cmd_stop(args: &[String]) -> i32 {
+    let id = match args.first() {
+        Some(v) => v.clone(),
+        None => {
+            eprintln!("usage: fbx stop <name>");
+            return 2;
+        }
+    };
+    match launch::stop(&id) {
+        Ok(msg) => {
+            println!("{}: {}", id, msg);
+            0
+        }
+        Err(e) => {
+            eprintln!("{}", e);
+            1
+        }
+    }
+}
+
+fn cmd_restart(args: &[String]) -> i32 {
+    let id = match args.first() {
+        Some(v) => v.clone(),
+        None => {
+            eprintln!("usage: fbx restart <name>");
+            return 2;
+        }
+    };
+    if let Err(e) = launch::stop(&id) {
+        eprintln!("{}", e);
+        return 1;
+    }
+    println!("{}: stopped, starting again", id);
+    cmd_start(&[id])
+}
+
+fn cmd_logs(args: &[String]) -> i32 {
+    let mut id: Option<String> = None;
+    let mut n = 40usize;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-n" | "--lines" => {
+                i += 1;
+                if i < args.len() {
+                    n = args[i].parse().unwrap_or(n);
+                }
+            }
+            other if id.is_none() => id = Some(other.to_string()),
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    let id = match id {
+        Some(v) => v,
+        None => {
+            eprintln!("usage: fbx logs <name> [-n N]");
+            return 2;
+        }
+    };
+    let text = launch::tail(&id, n);
+    if text.is_empty() {
+        println!("{}: no log yet", id);
+    } else {
+        println!("{}", text);
+    }
+    0
+}
+
+fn cmd_rm(args: &[String]) -> i32 {
+    let mut id: Option<String> = None;
+    let mut force = false;
+    for a in args {
+        match a.as_str() {
+            "--force" | "-f" => force = true,
+            other if id.is_none() => id = Some(other.to_string()),
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+    }
+    let id = match id {
+        Some(v) => v,
+        None => {
+            eprintln!("usage: fbx rm <name> [--force]");
+            return 2;
+        }
+    };
+    if !store::exists(&id) {
+        eprintln!("no such profile: {}", id);
+        return 1;
+    }
+    if let Some(rs) = store::read_run(&id) {
+        if proc::alive(rs.pid) {
+            if !force {
+                eprintln!("{} is running (pid {}). stop it first or use --force.", id, rs.pid);
+                return 1;
+            }
+            let _ = launch::stop(&id);
+        }
+    }
+    match std::fs::remove_dir_all(store::dir(&id)) {
+        Ok(_) => {
+            println!("removed {}", id);
+            0
+        }
+        Err(e) => {
+            eprintln!("cannot remove {}: {}", store::dir(&id).display(), e);
+            1
+        }
+    }
+}
+
+fn cmd_unlock(args: &[String]) -> i32 {
+    let target = match args.first() {
+        Some(t) => t.as_str(),
+        None => {
+            eprintln!("usage: fbx unlock <profile>\n       fbx unlock main [--all] [--project <path>]");
+            return 2;
+        }
+    };
+
+    if target == "main" {
+        let mut all = false;
+        let mut projects: Vec<String> = Vec::new();
+        let mut i = 1;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--all" => all = true,
+                "--project" | "-p" => {
+                    i += 1;
+                    if i < args.len() {
+                        projects.push(args[i].clone());
+                    } else {
+                        eprintln!("--project needs a path");
+                        return 2;
+                    }
+                }
+                other => {
+                    eprintln!("unexpected argument: {}", other);
+                    return 2;
+                }
+            }
+            i += 1;
+        }
+        let path = match lock::main_state_path() {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("{}", e);
+                return 1;
+            }
+        };
+        let only: Option<Vec<String>> = if all {
+            None
+        } else {
+            if projects.is_empty() {
+                match std::env::current_dir() {
+                    Ok(d) => projects.push(d.display().to_string()),
+                    Err(e) => {
+                        eprintln!("cannot read the current folder: {}", e);
+                        return 1;
+                    }
+                }
+            }
+            Some(projects)
+        };
+        return run_unlock(&path, only.as_deref(), true);
+    }
+
+    if !store::exists(target) {
+        eprintln!(
+            "no such profile: {}\n(for the main app use: fbx unlock main)",
+            target
+        );
+        return 1;
+    }
+    let path = store::state_file(target);
+    run_unlock(&path, None, false)
+}
+
+fn run_unlock(path: &std::path::Path, only: Option<&[String]>, main_app: bool) -> i32 {
+    println!("state file: {}", path.display());
+    match lock::unlock_state_file(path, only) {
+        Ok(rep) => {
+            if rep.wrote {
+                println!("folders unlocked : {}", rep.entries_cleared);
+                println!("fields removed   : {}", rep.fields_removed);
+                if rep.removed_cleared > 0 {
+                    println!("folders re-opened : {}", rep.removed_cleared);
+                }
+                if let Some(b) = rep.backup {
+                    println!("backup           : {}", b.display());
+                }
+                if main_app {
+                    println!("note: if the main Freebuff app is open, it can write the lock back.");
+                    println!("      Run this again after the app is closed, or right before you sign in");
+                    println!("      with another account.");
+                }
+            } else {
+                println!("no folder lock found; nothing to change");
+            }
+            0
+        }
+        Err(e) => {
+            eprintln!("{}", e);
+            1
+        }
+    }
+}
+
+fn cmd_projects(args: &[String]) -> i32 {
+    let mut json_out = false;
+    for a in args {
+        match a.as_str() {
+            "--json" => json_out = true,
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+    }
+    let d = discover::run();
+    if json_out {
+        let out = serde_json::json!({
+            "pc": d.pc.name,
+            "generated": d.generated,
+            "projects": d.projects,
+            "warnings": d.warnings,
+        });
+        match serde_json::to_string_pretty(&out) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format projects: {}", e);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    let exclusive = d.projects.iter().filter(|p| p.policy == "exclusive").count();
+    let shared = d.projects.iter().filter(|p| p.policy == "shared").count();
+    println!(
+        "Projects on {}: {} ({} exclusive, {} shared)",
+        d.pc.name,
+        d.projects.len(),
+        exclusive,
+        shared
+    );
+    for p in &d.projects {
+        let account = p
+            .account_id
+            .as_deref()
+            .map(|s| s.chars().take(8).collect::<String>())
+            .unwrap_or_else(|| "-".to_string());
+        let copies = if p.copies.is_empty() {
+            "-".to_string()
+        } else {
+            p.copies.join(",")
+        };
+        let home = if p.home_pc.is_empty() { "-" } else { &p.home_pc };
+        let missing = if p.exists { "" } else { "  [missing]" };
+        println!(
+            "  {:<24} {:<9} acct {:<9} copies {:<10} home {:<12} {}{}",
+            p.name, p.policy, account, copies, home, p.path, missing
+        );
+    }
+    for w in &d.warnings {
+        eprintln!("warning: {}", w);
+    }
+    0
+}
+
+fn cmd_discover(args: &[String]) -> i32 {
+    let mut json = false;
+    let mut dry = false;
+    for a in args {
+        match a.as_str() {
+            "--json" => json = true,
+            "--dry-run" | "--no-write" => dry = true,
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+    }
+
+    let d = discover::run();
+    if json {
+        match serde_json::to_string_pretty(&d) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("{}", e);
+                return 1;
+            }
+        }
+    } else {
+        print_discovery(&d);
+    }
+
+    if !dry {
+        match discover::save(&d) {
+            Ok(p) => {
+                if !json {
+                    println!("registry: {}", p.display());
+                }
+            }
+            Err(e) => {
+                eprintln!("cannot write registry: {}", e);
+                return 1;
+            }
+        }
+        match discover::save_accounts(&d) {
+            Ok(p) => {
+                if !json {
+                    println!("accounts: {}", p.display());
+                }
+            }
+            Err(e) => {
+                eprintln!("cannot write accounts: {}", e);
+                return 1;
+            }
+        }
+    }
+    for w in &d.warnings {
+        eprintln!("warning: {}", w);
+    }
+    0
+}
+
+fn print_discovery(d: &discover::Discovery) {
+    println!(
+        "PC        {}  {} {}  {}  {:.1} GB  user {}",
+        d.pc.name, d.pc.os, d.pc.arch, d.pc.cpu, d.pc.ram_gb, d.pc.user
+    );
+    let running = d.profiles.iter().filter(|p| p.running).count();
+    println!("profiles  {} ({} running)", d.profiles.len(), running);
+    for p in &d.profiles {
+        println!(
+            "  {:<14} {:<8} {}",
+            p.id,
+            if p.running { "running" } else { "stopped" },
+            p.account_ids.join(", ")
+        );
+    }
+    println!("accounts  {}", d.accounts.len());
+    for a in &d.accounts {
+        println!(
+            "  {:<36} {:>3} projects  {} profile(s)",
+            a.id,
+            a.projects,
+            a.profiles.len()
+        );
+    }
+    let exclusive = d.projects.iter().filter(|p| p.policy == "exclusive").count();
+    let shared = d.projects.iter().filter(|p| p.policy == "shared").count();
+    println!(
+        "projects  {} ({} exclusive, {} shared)",
+        d.projects.len(),
+        exclusive,
+        shared
+    );
+    for p in &d.projects {
+        let mut note = String::new();
+        if !p.exists {
+            note.push_str(" [missing]");
+        }
+        if p.git_remote.is_some() {
+            note.push_str(" [git]");
+        }
+        println!(
+            "  {:<24} {:<10} {:<36} {}{}",
+            truncate(&p.name, 24),
+            p.policy,
+            p.account_id.as_deref().unwrap_or("-"),
+            p.path,
+            note
+        );
+    }
+}
+
+fn truncate(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        s.to_string()
+    } else {
+        let mut out: String = s.chars().take(n.saturating_sub(1)).collect();
+        out.push('…');
+        out
+    }
+}
+
+fn cmd_recap(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut md: Option<String> = None;
+    let mut html: Option<String> = None;
+    let mut note: Option<String> = None;
+    let mut tag = String::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--json" => json_out = true,
+            "--md" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => md = Some(v.clone()),
+                    None => {
+                        eprintln!("--md needs a file name, or - for stdout");
+                        return 2;
+                    }
+                }
+            }
+            "--html" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => html = Some(v.clone()),
+                    None => {
+                        eprintln!("--html needs a file name, or - for stdout");
+                        return 2;
+                    }
+                }
+            }
+            "--note" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => note = Some(v.clone()),
+                    None => {
+                        eprintln!("--note needs text");
+                        return 2;
+                    }
+                }
+            }
+            "--tag" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    tag = v.clone();
+                }
+            }
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    if let Some(text) = note {
+        match recap::add_note(&text, &tag) {
+            Ok(n) => {
+                if !json_out && md.is_none() && html.is_none() {
+                    println!("Note saved: {}", n.text);
+                    return 0;
+                }
+                println!("Note saved.");
+            }
+            Err(e) => {
+                eprintln!("{}", e);
+                return 1;
+            }
+        }
+    }
+    let r = recap::current();
+    if json_out {
+        match serde_json::to_string_pretty(&r) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format recap: {}", e);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    if let Some(path) = md {
+        let text = recap::to_markdown(&r);
+        if path == "-" {
+            print!("{}", text);
+        } else if let Err(e) = std::fs::write(&path, text) {
+            eprintln!("cannot write {}: {}", path, e);
+            return 1;
+        } else {
+            println!("Wrote {}", path);
+        }
+        return 0;
+    }
+    if let Some(path) = html {
+        let text = recap::to_html(&r);
+        if path == "-" {
+            print!("{}", text);
+        } else if let Err(e) = std::fs::write(&path, text) {
+            eprintln!("cannot write {}: {}", path, e);
+            return 1;
+        } else {
+            println!("Wrote {}", path);
+        }
+        return 0;
+    }
+    print!("{}", recap::render_text(&r));
+    0
+}
+
+fn cmd_migrate(args: &[String]) -> i32 {
+    let json_out = args.iter().any(|a| a == "--json");
+    let local_id = files::local_pc_id();
+    let st = jobs::load_state(&local_id);
+    let now = store::now();
+    let pcs_total = st.pcs.len();
+    let pcs_online = st.pcs.iter().filter(|p| p.online(now)).count();
+    let plan = migrate::plan_cli(pcs_total, pcs_online);
+    if json_out {
+        match serde_json::to_string_pretty(&plan) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format plan: {}", e);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    let s = &plan.summary;
+    println!("Bufferx: move workflow");
+    println!(
+        "  accounts    {} found, {} linked to profiles",
+        s.accounts_found, s.accounts_linked
+    );
+    println!(
+        "  profiles    {} total, {} signed in",
+        s.profiles_total, s.profiles_signed_in
+    );
+    println!(
+        "  projects    {} total ({} exclusive, {} shared, {} missing on disk)",
+        s.projects_total, s.projects_exclusive, s.projects_shared, s.projects_missing
+    );
+    println!(
+        "  files       {} mapped in {} folder(s)",
+        s.files_mapped, s.filemap_roots
+    );
+    println!("Steps:");
+    for step in &plan.steps {
+        println!(
+            "  [{}] {} - {}{}",
+            if step.done { "x" } else { " " },
+            step.title,
+            step.detail,
+            if step.required { "" } else { " (optional)" }
+        );
+    }
+    println!(
+        "Ready to retire old workflow: {}",
+        if s.ready { "yes" } else { "no" }
+    );
+    if s.ready {
+        println!("Stop using the old workflow and run your day in Bufferx.");
+    } else if let Some(next) = plan.steps.iter().find(|st| st.required && !st.done) {
+        println!("Next: {} - {}", next.title, next.detail);
+    }
+    println!("Open the panel Move workflow tab to create profiles, sign in, and scan files.");
+    0
+}
+
+fn cmd_bench() -> i32 {
+    let t = Instant::now();
+    let count = proc::process_count();
+    let scan = t.elapsed();
+
+    let t = Instant::now();
+    let mem = proc::tree_memory(std::process::id());
+    let mem_t = t.elapsed();
+
+    let t = Instant::now();
+    let profiles = store::list().map(|l| l.len()).unwrap_or(0);
+    let store_t = t.elapsed();
+
+    let t = Instant::now();
+    let exe = launch::exe();
+    let exe_t = t.elapsed();
+
+    let t = Instant::now();
+    let events = metrics::load_events();
+    let events_t = t.elapsed();
+
+    let t = Instant::now();
+    let r = recap::current();
+    let recap_t = t.elapsed();
+
+    let t = Instant::now();
+    let d = discover::run();
+    let discover_t = t.elapsed();
+
+    let self_size = std::env::current_exe()
+        .ok()
+        .and_then(|p| std::fs::metadata(p).ok())
+        .map(|m| m.len())
+        .unwrap_or(0);
+    let app_size = exe
+        .as_ref()
+        .ok()
+        .and_then(|p| std::fs::metadata(p).ok())
+        .map(|m| m.len())
+        .unwrap_or(0);
+
+    println!("process table : {:>7.2} ms  ({} processes)", ms(scan), count);
+    println!(
+        "tree memory   : {:>7.2} ms  ({} MB for this process tree)",
+        ms(mem_t),
+        mem / (1024 * 1024)
+    );
+    println!("profile list  : {:>7.2} ms  ({} profiles)", ms(store_t), profiles);
+    println!(
+        "app lookup    : {:>7.2} ms  ({})",
+        ms(exe_t),
+        if exe.is_ok() { "found" } else { "missing" }
+    );
+    println!(
+        "metrics log   : {:>7.2} ms  ({} events)",
+        ms(events_t),
+        events.len()
+    );
+    println!(
+        "recap (warm)  : {:>7.2} ms  ({} active days)",
+        ms(recap_t),
+        r.days.len()
+    );
+    println!(
+        "project scan  : {:>7.2} ms  ({} projects)",
+        ms(discover_t),
+        d.projects.len()
+    );
+    println!("fbx binary    : {} KB", self_size / 1024);
+    println!("app binary    : {} MB", app_size / (1024 * 1024));
+    0
+}
+
+fn ms(d: std::time::Duration) -> f64 {
+    d.as_secs_f64() * 1000.0
+}
+
+fn cmd_panel(args: &[String]) -> i32 {
+    let mut opts = server::ServeOptions::default();
+    let mut lan = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--lan" => lan = true,
+            "--port" | "-p" => {
+                i += 1;
+                match args.get(i).and_then(|v| v.parse::<u16>().ok()) {
+                    Some(v) => opts.port = v,
+                    None => {
+                        eprintln!("--port needs a number");
+                        return 2;
+                    }
+                }
+            }
+            "--bind" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    opts.bind = v.clone();
+                }
+            }
+            "--token" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    opts.token = v.clone();
+                }
+            }
+            "--tags" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    opts.tags = fbx::jobs::parse_tags(v);
+                }
+            }
+            "--quiet" => opts.quiet = true,
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    if lan {
+        opts.bind = "0.0.0.0".into();
+    }
+    // Every panel mode needs a shared token, including loopback.
+    if opts.token.trim().is_empty() {
+        match server::load_or_create_lan_token() {
+            Ok(t) => opts.token = t,
+            Err(e) => {
+                eprintln!("cannot prepare the panel token: {}", e);
+                return 1;
+            }
+        }
+    }
+    match server::serve(opts) {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("{}", e);
+            1
+        }
+    }
+}
+
+fn cmd_net(args: &[String]) -> i32 {
+    let mut scan = false;
+    let mut as_json = false;
+    let mut ping = String::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--scan" => scan = true,
+            "--json" => as_json = true,
+            "--ping" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    ping = v.clone();
+                }
+            }
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    let (local, devices, scan_ms) = if scan {
+        let (l, d, ms) = network::scan_lan();
+        (l, d, Some(ms))
+    } else {
+        let (l, d) = network::passive_snapshot();
+        (l, d, None)
+    };
+    if as_json {
+        let v = serde_json::json!({
+            "hostname": local.hostname,
+            "local_ip": local.local_ip,
+            "prefix": local.prefix,
+            "subnet": local.subnet,
+            "gateway": local.gateway,
+            "interface": local.interface,
+            "scan_ms": scan_ms,
+            "devices": devices,
+            "ping": if ping.is_empty() { serde_json::Value::Null } else { serde_json::to_value(network::probe(&ping)).unwrap_or(serde_json::Value::Null) }
+        });
+        println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+        return 0;
+    }
+    println!("This PC   {}  ({})", local.local_ip, local.hostname);
+    println!("Network   {}  gateway {}", local.subnet, if local.gateway.is_empty() { "-" } else { &local.gateway });
+    if !local.interface.is_empty() {
+        println!("Adapter   {}", local.interface);
+    }
+    if !ping.is_empty() {
+        let r = network::probe(&ping);
+        if r.reachable {
+            println!(
+                "Ping      {}  {} ms{}{}",
+                r.ip,
+                r.latency_ms.map(|v| v.to_string()).unwrap_or_else(|| "?".into()),
+                r.ttl.map(|v| format!("  TTL {}", v)).unwrap_or_default(),
+                if r.hostname.is_empty() { String::new() } else { format!("  ({})", r.hostname) }
+            );
+        } else {
+            println!("Ping      {}  no reply ({})", r.ip, r.error);
+        }
+    }
+    println!();
+    if devices.is_empty() {
+        println!("No devices seen yet. Run: fbx net --scan");
+        return 0;
+    }
+    println!("{:<16} {:<18} {:<56} {}", "IP", "MAC", "LABEL", "STATE");
+    for d in &devices {
+        let label = if d.pc_name.is_some() {
+            format!("{} ({})", d.pc_name.clone().unwrap_or_default(), d.kind_label)
+        } else if d.vendor == "Unknown device" {
+            "Unknown device".to_string()
+        } else {
+            format!("{} · {}", d.vendor, d.kind_label)
+        };
+        let mut state = d.state.clone();
+        if d.is_gateway {
+            state.push_str(" · gateway");
+        }
+        if d.is_local {
+            state.push_str(" · this PC");
+        }
+        println!(
+            "{:<16} {:<18} {:<56} {}",
+            d.ip,
+            if d.mac.is_empty() { "-" } else { &d.mac },
+            label,
+            state
+        );
+    }
+    println!();
+    if scan {
+        println!("Scanned in {:.1}s.", scan_ms.unwrap_or(0) as f64 / 1000.0);
+    } else {
+        println!("Passive view from the neighbor table. Run fbx net --scan to wake ARP and find phones.");
+    }
+    0
+}
+
+fn cmd_agent(args: &[String]) -> i32 {
+    let mut opts = agent::AgentOptions {
+        coord: std::env::var("FBX_URL").unwrap_or_else(|_| "http://127.0.0.1:8787".into()),
+        id: files::local_pc_id(),
+        name: String::new(),
+        token: std::env::var("FBX_TOKEN").unwrap_or_default(),
+        tags: Vec::new(),
+        scan: false,
+        roots: Vec::new(),
+    };
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--coord" | "-c" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    opts.coord = v.clone();
+                }
+            }
+            "--id" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    opts.id = v.clone();
+                }
+            }
+            "--name" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    opts.name = v.clone();
+                }
+            }
+            "--token" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    opts.token = v.clone();
+                }
+            }
+            "--tags" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    opts.tags = fbx::jobs::parse_tags(v);
+                }
+            }
+            "--scan" => opts.scan = true,
+            "--root" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    opts.roots.push(v.clone());
+                    opts.scan = true;
+                }
+            }
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    match agent::run_agent(opts) {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("{}", e);
+            1
+        }
+    }
+}
+
+fn cmd_files(args: &[String]) -> i32 {
+    match args.first().map(|s| s.as_str()) {
+        Some("scan") => {
+            let roots: Vec<String> = args[1..].iter().filter(|a| !a.starts_with('-')).cloned().collect();
+            match files::scan_local(&roots) {
+                Ok(map) => {
+                    let bytes: u64 = map.files.iter().map(|f| f.size).sum();
+                    println!("pc        {}", map.pc);
+                    println!("folders   {}", map.roots.len());
+                    println!("files     {} ({:.1} MB)", map.files.len(), bytes as f64 / (1024.0 * 1024.0));
+                    for r in &map.roots {
+                        println!(
+                            "  {:<24} {:>5} files  {:>7.1} MB  {}{}",
+                            truncate(&r.project, 24),
+                            r.files,
+                            r.bytes as f64 / (1024.0 * 1024.0),
+                            r.root,
+                            if r.truncated { "  [cap reached]" } else { "" }
+                        );
+                    }
+                    println!("map       {}", files::map_path().display());
+                    0
+                }
+                Err(e) => {
+                    eprintln!("{}", e);
+                    1
+                }
+            }
+        }
+        Some("find") => {
+            let q = args[1..].join(" ");
+            let hits = files::search(40, &q, None, None);
+            if hits.is_empty() {
+                println!("no files match \"{}\" (run: fbx files scan)", q);
+                return 0;
+            }
+            println!("{:<34} {:<18} {:<14} {:>9}", "FILE", "PROJECT", "PC", "SIZE");
+            for h in hits {
+                let name = h.rel.rsplit('/').next().unwrap_or(&h.rel);
+                println!(
+                    "{:<34} {:<18} {:<14} {:>9}",
+                    truncate(name, 34),
+                    truncate(&h.project, 18),
+                    truncate(&h.pc, 14),
+                    human_bytes(h.size)
+                );
+                println!("    {}", h.rel);
+            }
+            0
+        }
+        _ => {
+            let s = files::summary();
+            println!("files     {} on {} PC(s), {:.1} MB, {} folder(s)", s.total_files, s.pcs.len(), s.total_bytes as f64 / (1024.0 * 1024.0), s.roots.len());
+            for r in &s.roots {
+                println!("  {:<14} {:<24} {:>5} files  {}", r.pc, truncate(&r.project, 24), r.files, r.root);
+            }
+            if s.roots.is_empty() {
+                println!("no file map yet. run: fbx files scan");
+            }
+            0
+        }
+    }
+}
+
+fn human_bytes(n: u64) -> String {
+    if n < 1024 {
+        format!("{} B", n)
+    } else if n < 1024 * 1024 {
+        format!("{:.1} KB", n as f64 / 1024.0)
+    } else if n < 1024 * 1024 * 1024 {
+        format!("{:.1} MB", n as f64 / (1024.0 * 1024.0))
+    } else {
+        format!("{:.2} GB", n as f64 / (1024.0 * 1024.0 * 1024.0))
+    }
+}
+
+fn cmd_job(args: &[String]) -> i32 {
+    if args.first().map(|s| s.as_str()) != Some("add") {
+        eprintln!("usage: fbx job add <command> [--title T] [--target auto|PC] [--require rust,node] [--root DIR] [--send-files] [--url URL] [--token T]");
+        return 2;
+    }
+    let mut command = String::new();
+    let mut title = String::new();
+    let mut target = "auto".to_string();
+    let mut require = String::new();
+    let mut root = String::new();
+    let mut send_files = false;
+    let mut url = std::env::var("FBX_URL").unwrap_or_else(|_| "http://127.0.0.1:8787".into());
+    let mut token = std::env::var("FBX_TOKEN").unwrap_or_default();
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--title" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    title = v.clone();
+                }
+            }
+            "--target" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    target = v.clone();
+                }
+            }
+            "--require" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    require = v.clone();
+                }
+            }
+            "--root" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    root = v.clone();
+                }
+            }
+            "--send-files" => send_files = true,
+            "--url" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    url = v.clone();
+                }
+            }
+            "--token" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    token = v.clone();
+                }
+            }
+            other if !other.starts_with('-') && command.is_empty() => command = other.to_string(),
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    if command.is_empty() {
+        eprintln!("job add needs a command, for example: fbx job add \"cargo test\" --title \"Tests\"");
+        return 2;
+    }
+    let req = &require;
+    let tags: Vec<String> = fbx::jobs::parse_tags(req);
+    let body = serde_json::json!({
+        "confirm_human": true,
+        "title": title,
+        "command": command,
+        "target": target,
+        "require": tags,
+        "root": root,
+        "send_files": send_files
+    });
+    let tok = if token.is_empty() { None } else { Some(token.as_str()) };
+    match server::http_post(&format!("{}/api/jobs", url.trim_end_matches('/')), &body, tok) {
+        Ok((200, v)) => {
+            println!("{}", v.get("message").and_then(|x| x.as_str()).unwrap_or("queued"));
+            println!("tip: open {} to watch the queue and see the wait estimate.", url);
+            0
+        }
+        Ok((s, v)) => {
+            eprintln!("job refused ({}): {}", s, v.get("error").and_then(|x| x.as_str()).unwrap_or("unknown error"));
+            1
+        }
+        Err(e) => {
+            eprintln!("cannot reach panel at {}: {}\nstart it first: fbx panel", url, e);
+            1
+        }
+    }
+}
+
+fn cmd_label(args: &[String]) -> i32 {
+    if args.len() < 2 {
+        eprintln!("usage: fbx label <name> <text>");
+        return 2;
+    }
+    let id = &args[0];
+    let mut p = match store::load(id) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    p.label = args[1..].join(" ");
+    match store::save(&p) {
+        Ok(_) => {
+            println!("{} is now called {}", id, p.label);
+            0
+        }
+        Err(e) => {
+            eprintln!("{}", e);
+            1
+        }
+    }
+}
+
+fn cmd_health() -> i32 {
+    println!("Bufferx health check");
+    match launch::exe() {
+        Ok(p) => println!("  app        ok    {}", p.display()),
+        Err(e) => println!("  app        FAIL  {}", e),
+    }
+    let list = store::list().unwrap_or_default();
+    println!("  profiles   {} saved", list.len());
+    let mut issues = 0;
+    let now = store::now();
+    for p in list {
+        let rs = store::read_run(&p.id).filter(|r| proc::alive(r.pid));
+        let label = if p.label.is_empty() { p.id.clone() } else { p.label.clone() };
+        match rs {
+            Some(r) => {
+                let tag = if r.port.is_some() { "ok   " } else { "WARN " };
+                if r.port.is_none() {
+                    issues += 1;
+                }
+                let log = store::log_path(&p.id);
+                let age = std::fs::metadata(&log)
+                    .ok()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| now.saturating_sub(d.as_secs()))
+                    .unwrap_or(0);
+                println!(
+                    "  {:<10} {:<12} {} running  pid {:<7} port {:<6} log age {}s  mem {}",
+                    p.id,
+                    truncate(&label, 12),
+                    tag,
+                    r.pid,
+                    r.port.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
+                    age,
+                    mb(proc::tree_memory(r.pid))
+                );
+            }
+            None => {
+                let state_exists = store::state_file(&p.id).exists();
+                println!(
+                    "  {:<10} {:<12} idle  stopped  {}",
+                    p.id,
+                    truncate(&label, 12),
+                    if state_exists { "profile used before" } else { "never started" }
+                );
+            }
+        }
+    }
+    if issues > 0 {
+        println!("  {} profile(s) need a look", issues);
+        1
+    } else {
+        println!("  all clear");
+        0
+    }
+}
+
+fn cmd_doctor() -> i32 {
+    println!("profiles root : {}", store::root().display());
+    match lock::main_state_path() {
+        Ok(p) => println!("main state    : {} ({})", p.display(), if p.exists() { "found" } else { "missing" }),
+        Err(e) => println!("main state    : unknown ({})", e),
+    }
+    match launch::exe() {
+        Ok(p) => println!("app exe       : {}", p.display()),
+        Err(e) => println!("app exe       : MISSING ({})", e),
+    }
+    println!("max copies    : {}", max_copies());
+    println!("ready timeout : {}s", timeout_secs());
+    let profiles = store::list().map(|l| l.len()).unwrap_or(0);
+    println!("profiles      : {}", profiles);
+    println!("running       : {}", launch::running().len());
+    0
+}
+
+fn uptime(started: u64) -> String {
+    let now = store::now();
+    let secs = now.saturating_sub(started);
+    if secs < 60 {
+        format!("{}s", secs)
+    } else if secs < 3600 {
+        format!("{}m{:02}s", secs / 60, secs % 60)
+    } else {
+        format!("{}h{:02}m", secs / 3600, (secs % 3600) / 60)
+    }
+}
+
+fn mb(bytes: u64) -> String {
+    if bytes == 0 {
+        "-".into()
+    } else {
+        format!("{}M", bytes / (1024 * 1024))
+    }
+}

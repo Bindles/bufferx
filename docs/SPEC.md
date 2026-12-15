@@ -1,0 +1,886 @@
+# Bufferx spec
+
+Version 2.12 - Dec 15, 2026. Status: living. This file is the product truth.
+Task truth is `board/board.json`. It renders to [TASKS.md](TASKS.md) (agent view) and [board.html](board.html) (human view). The board rules are in [BOARD.md](BOARD.md).
+
+**In one minute.** Bufferx is the control room for Freebuff work across your own accounts and PCs.
+One login per profile, no extra Windows users. For different people; one free account per person (5.1).
+The default **Drive view** is small: 2 to 4 accounts, state, project, last line, one main action. Steering 4 accounts should feel better than steering one.
+The opt-in **Tiles view** shows the real Freebuff windows for each account, tiled with tabs, like opening them by hand.
+Projects belong to accounts, not PCs. A **Where** engine picks the PC that has the tools for a job. Edits happen on the PC that holds the live copy.
+The phone uses the official Freebuff mobile app for chat. Bufferx's phone view shows state and starts or stops sessions.
+Bufferx drives the official Freebuff apps only. Every session and every prompt is started by a human. No bots, no custom clients, no limit bypass (5.1).
+A **Command center** (5.7, built) is the local dashboard and coordinator: `fbx panel` shows every account, job, file map, PC and metric; `fbx agent` joins other PCs; a human queues a shell/tool command, a free PC runs it, and file changes come back for Apply or Discard. The local PC is also a worker. A **Network** tab (5.8, built) shows PCs and phones on the local network with basic diagnostics, finds other Bufferx panels by name, pairs another PC with a join link, and moves clipboard text and files between any two joined PCs. A **Move workflow** tab (5.9, built) imports the accounts and projects already on this PC, guides one sign-in per profile and a project scan, and shows when the old workflow can be retired. A **Recap & journal** tab (5.10, built) shows what got done today, last session and this week from local sessions, jobs and your notes; it exports Markdown or one self-contained HTML page for your website or a friend. Every PC now sends **live stats** (CPU, RAM, disk, uptime, tools) on register and heartbeat, so Fleet and Network show the other PCs, not just their names. The **Drive view** (5.11, built) is the default tab: account lanes, a needs-you strip, a details drawer and keyboard control; Tiles view, phone, Where and hub capsules remain planned.
+A **Tool Hub** (Workshop mode, 5.6) lets one PC lend its open-source tools to the other PCs on the home LAN: remote jobs, thin CLI wrappers and a remote desktop for GUI tools. Freebuff stays on each PC; the hub never holds accounts.
+
+## 0. How this file stays alive
+
+1. This file is the single truth for what the product is. `board/board.json` is the single truth for what remains.
+2. Every requirement has an id, one acceptance test, and a status: `Built`, `In progress`, `Next`, `Later`, `Decision`, `Dropped`. `Later` means planned, not dropped.
+3. Every task names requirement ids (FR-*) and a milestone. A task is done only when its "Done when" line is true. Setup and decision tasks name a question (Q*) or a decision (D*).
+4. Estimate = focused days. One focused day = 6 hours. The board adds a 25% buffer and shows calendar weeks and finish dates.
+5. Change a decision only in section 9, with a date. Do not rewrite history silently.
+6. SETUP.md holds the real machines, emails and project rules. Link to it; do not copy it.
+7. The board has one source: `board/board.json`. `docs/TASKS.md` and `docs/board.html` are generated; never edit them by hand. Run `cargo run --release --bin fbx-board` after a board change.
+
+## 1. What Bufferx is
+
+A control room for Freebuff work across your own PCs and the accounts of different people.
+It launches one real Freebuff desktop copy per profile, checks project rules before a start, shows the state of every account, and moves projects between PCs when that is worth the cost.
+Two views share one core:
+- **Drive view (default).** The minimum needed to run 2 to 4 accounts. One lane per account. State, project, last line, main action. Details on demand. Keyboard first.
+- **Tiles view (opt-in full view).** The real Freebuff windows, moved into a tile grid or tabs by Bufferx. You see and use the same app you would open by hand. Bufferx does not embed, redraw or inject into it.
+
+A project has needs (tools, versions, GPU, OS). A PC has tools. The **Where** engine matches them, explains the choice, and steers you to the right PC for start, edit, build or run.
+Editing follows the files: one live copy on one home PC. You edit there through a remote editor; Freebuff does the code edits. Copies do not drift.
+The phone is a remote. Chat goes through Freebuff's official mobile app. Bufferx shows state and starts or stops sessions on a human tap.
+All of this runs inside Freebuff's rules (5.1). Bufferx never replaces Freebuff, never calls its inference, and never operates it by script.
+One PC can be a **Tool Hub**: it lends open-source tools, GPU time and a remote desktop to the other PCs on the home LAN. The hub lends tools, not accounts (5.6).
+
+## 2. Who it serves
+
+The real setup is in [SETUP.md](SETUP.md). Jobs:
+
+| Job | Success looks like |
+|---|---|
+| J1 Two people, one PC | Two real windows, two logins, no extra Windows users, no lock errors. Three is the stretch test (5.1) |
+| J2 Keep exclusive projects exclusive | A project owned by one account refuses other profiles with a clear message and a fix |
+| J3 Work from the phone | Read state, start or stop a session, and continue chat in the official Freebuff app; files and tokens stay home |
+| J4 Change the PC | "Bring this project here" with cost, progress, verify, rollback |
+| J5 Know what needs me | One queue across accounts and PCs: login expired, stopped, blocked, disk low, offline |
+| J6 Add a person or a PC | Guide plus wizard; 20 minutes to two accounts |
+| J7 Use another person's PC | With the PC owner's grant, a person runs their own project with their own account; ownership stays with the project |
+| J8 Steer 4 accounts | Start, see, switch and stop 4 accounts from Drive view with no terminal and no clutter |
+| J9 Full view | Opt in to Tiles view; the 4 real Freebuff windows sit in a grid with tabs; typing goes to the real app |
+| J10 Right PC for the job | Ask for a task; Bufferx names the PC with the tools, why, and one button to go there |
+| J11 Edit on the right PC | Edit a project on its home PC through a remote editor; no stale copies |
+| J12 Improve Freebuff | Work upstream in the open repo; request Desktop features in writing; never patch closed binaries |
+| J13 Share the hub's tools | The 3060 PC holds the open-source tools; other PCs run builds, tests, GPU jobs and CLI commands there and use a remote desktop for GUI tools; Freebuff stays on each PC |
+
+## 3. Words
+
+| Word | Meaning |
+|---|---|
+| Account | One Freebuff login (an email) |
+| Profile | One account on one PC: own data folder, own login, own copy |
+| Project | A folder you work on. Identity = `.freebuff/project-id`, not the path |
+| Copy | One project's files on one PC |
+| Live copy / home PC | The one writable copy of a project and the PC that holds it (5.2) |
+| Session | A running Freebuff copy working on a project |
+| Policy | Which accounts may open a project: `exclusive` (one) or `shared` (many) |
+| Drive view | The default panel: small lanes per account, keyboard first |
+| Tiles view | The opt-in full panel: real Freebuff windows in a grid or tabs |
+| Tile | One real Freebuff top-level window moved into a rectangle by Bufferx |
+| Need | What a project or action requires: tool, version, GPU, OS, RAM, disk |
+| Tool scan | The list of tools and versions on a PC, with GPU and resources |
+| Where engine | Matches needs to tools on each PC and suggests the best PC |
+| Where bar | The small panel strip that shows the suggested PC, the reason and Change |
+| Share | A PC owner's grant that lets a named person run their own project on that PC |
+| Task | A work item: project, account, action, suggested PC. Started by a human (5.1) |
+| Transfer | Moving or copying a project between PCs |
+| Panel | Desktop window, the control room |
+| Phone | Responsive web UI over the same data; chat hands off to the official app |
+| Co-driver | The pane that explains state and offers the next action |
+| Board | `board/board.json`: the Kanban source for agents and humans |
+| Tool Hub / Workshop | The PC with role hub that hosts tool capsules, jobs and a remote desktop |
+| Capsule | A versioned, open-source-only tool environment: a Linux container for CLI/GPU tools, or the Omarchy desktop session for GUI tools |
+| Tool manifest | The list of tools, versions and licenses a project or capsule needs |
+| Hub job | A human-started command or batch job that runs in a capsule on the hub and returns logs, artifacts or a patch |
+| Thin tool | An opt-in local wrapper named like a CLI tool (`cargo`, `node`) that forwards one command to the hub capsule |
+| Hub desk | A remote desktop session to the hub for GUI tools, on a locked snapshot of the project |
+| Command center | The local dashboard plus coordinator started by `fbx panel`; the local PC is also a worker |
+| Job | A human-started shell/tool command with a target PC, tags, project folder, timeout and returned files |
+| Worker | The local worker thread or a remote agent that claims one job at a time |
+| File map | Per-PC list of project roots and files: pc, project, root, relative path, size, modified, extension |
+| Wait estimate | Estimate with basis: average job time, samples, busy worker time, jobs ahead, eligible workers |
+| Metrics event | One local line: time, kind, profile, PC, job, title, duration, detail; never a secret or file body |
+
+## 4. Data model
+
+| Entity | Fields that matter |
+|---|---|
+| PC | id, name, os, cpu, gpu, ram, free disk, role (main/work/server/hub), online, agent version, cap, last seen, tools (5.3), tool scan time; for a hub: capsules, OS/container runtime, queue, hub address |
+| Tool | name, version, path, ok (probe result); for GPU: model, VRAM, CUDA |
+| Account | id (Freebuff account id), email/label, person, colour; never a password |
+| Profile | id (PC + account), data folder, login state (ok / expired), last started |
+| Project | id, name, policy, allowed accounts, needs, home PC, notes, preferred PC |
+| Copy | project id, PC, path, bytes, git status, last synced, state (home / archived) |
+| Session | id, profile, project, state, port, pid, attention, started at |
+| Task | id, project, account, action (start/edit/build/run), suggested PC, note, state, created by, started by (human), log link |
+| Transfer | id, project, from PC, to PC, mode, bytes, method, state, verify result |
+| Share | id, PC, person, allowed project ids, limits (sessions, days, window, disk), state, granted by, revoked at |
+| Approval | id, kind, target, requested at, device, decision. Bufferx does not approve things inside Freebuff |
+| Device | id, name, public key, last seen, revoked |
+| Policy store | `<project>/.freebuff/fbx-policy.json`: project id, policy, allowed account ids, updated at, updated by |
+| Needs store | `<project>/.freebuff/fbx-needs.json`: tools, versions, gpu, os, min ram/disk, notes |
+| Account map | `%APPDATA%\fbx\accounts.json` (Windows) or `~/.config/fbx/accounts.json` (Linux): account id, label/email, person, profile |
+| Registry | `%APPDATA%\fbx\registry.json` (Linux: `~/.config/fbx/registry.json`): PCs, tools, profiles, accounts, projects, copies, shares |
+| Board | `board/board.json`: epics, milestones, tasks, estimates; rendered to TASKS.md and board.html |
+| Tool capsule | id, name, version hash, kind (cli / gpu / gui), base image or desktop, tools (name, version, license), warm state, size, owner |
+| Tool manifest | project id, tools (name, min version), license rule (open source only), capsule hint, updated at |
+| Hub job | id, project, person, mode (snapshot / thin tool / gui desk), command, capsule, state, queued, started, ended, exit, bytes synced, log, artifacts, quota used |
+| Hub quota | person, max CPU cores, RAM, GPU minutes, disk GB, concurrent jobs; used now |
+| Command center state | `%APPDATA%\fbx\coordinator.json`: PCs, jobs, next job id, updated; local only |
+| Job result | `%APPDATA%\fbx\job_results\<jobId>\snapshot.json`: returned files, base64 bodies, paths; deleted on Discard |
+| File map store | `%APPDATA%\fbx\filemap.json` for this PC; `%APPDATA%\fbx\filemaps\<pc>.json` for agents |
+| Metrics store | `%APPDATA%\fbx\metrics.jsonl`: append-only events; 14-day summaries in the panel |
+
+Rules:
+- A project id does not change when the folder moves or the PC changes.
+- A profile belongs to exactly one account and one PC. A copy belongs to exactly one PC.
+- A project has one home PC and one live copy (5.2).
+- Account ids are not emails. The map is filled once; nothing asks for what discovery already knows.
+
+## 5. Core rules
+
+### 5.1 Honest use and account limits (read before M1)
+
+Freebuff's Terms of Service and the open repository set hard limits. Two texts exist: the Sept 2, 2026 text (in force on Dec 15, 2026) and the November 25, 2026 text (effective Dec 26, 2026). We read the November text on Dec 15, 2026 and apply the stricter reading now; verify exact wording against the text in force before relying on a clause. The register and quotes are in [FREEBUFF.md](FREEBUFF.md). These are facts, not choices:
+
+| Fact | Source |
+|---|---|
+| Free limits apply to each person, not each account. "Each person may hold one free account... Duplicate, alternate, secondary, or shared accounts are not allowed, and you may not let another person use your account." | Terms, Free Access and Human Use |
+| No resale, rent, proxy, relay, or other provision of access to the Service or its free access, to other people or applications, paid or not. | Terms |
+| Free AI inference only through normal use of an official Freebuff product. No direct calls to servers or endpoints, scripts, custom clients, wrappers, integrations, or third-party software. | Terms |
+| No bot, script, macro, headless browser, autonomous agent or similar automation to operate the products or submit requests. "A human must initiate each session and remain actively present while it runs." Automation performed by Freebuff's own product after a human starts a session is allowed. | Terms |
+| Identity lock: identity verification is one person, one account. A false or duplicate identity can suspend every associated account, including accounts on the same device. | Terms, Identity Verification |
+| Device and network signals detect duplicate, shared and automated accounts. Free accounts on one device share the daily pool. | Terms; FAQ; 5.1 facts from Dec 14 |
+| The desktop app is single-instance by default. The lock is per data folder, so separate `--user-data-dir` folders run separate copies. An account switch retires the old device session. | App code (Dec 14) |
+| No reverse engineering, decompiling or deriving source or components, except where law permits. | Terms, Prohibited Uses |
+| Open source: `github.com/CodebuffAI/freebuff`, Apache-2.0 at the root; CLI folder says MIT. It contains the CLI, agents, runtime and SDK. As of Dec 15, 2026 the Desktop app source is not in that repository. | GitHub, read Dec 15, 2026 |
+| Freebuff's own mobile apps (iOS and Android) can follow and continue chats running on your PC. Freebuff Desktop runs parallel agents in git worktrees. | Repo README, read Dec 15, 2026 |
+| Paid plans add usage on top of free. They do not change the one-person, one-account rule or allow sharing. | Terms, Subscriptions |
+
+What this means for Bufferx:
+1. **Official app only.** Bufferx launches, stops, finds and arranges the real Freebuff desktop app. It never calls Freebuff inference or local inference endpoints, and never builds a custom Freebuff client or headless agent.
+2. **No synthetic input.** Bufferx does not type into, inject scripts into, or post prompts for you. No macros, no UI automation, no prompt box that submits to Freebuff. A human types in the real app or in Freebuff's official mobile app.
+3. **Human in the loop.** A human starts every session and stays present while it runs. Bufferx may start the app on a click or tap, focus its window, and show state and logs. It does not schedule starts, auto-start a queue, auto-retry prompts, or start a session on its own. "Waiting list" means a list a human starts.
+4. **One person, one account.** Bufferx never creates, rotates, shares or operates accounts. D7 = A: the 4 groups belong to different people (girlfriend and roommates), two per PC. One PC shares its free daily pool.
+5. **Phone chat goes through the official Freebuff mobile app.** Bufferx's phone view shows state and starts or stops sessions on a human tap. "Continue in Freebuff" opens the official app. A remote-desktop link to the real PC window is the fallback. Bufferx does not submit prompts.
+6. **Cross-person shares are gated.** A share lends a PC, not an account: each person uses their own account, with both people's consent. Ask Freebuff in writing first (Q12). The device-sharing signals apply; a PC owner can see files on their own disk. Share stays off until that answer is recorded (D14, FR-F14).
+7. **Paid plan is fine for your own account.** It does not buy extra accounts, account lending, or automation.
+8. **Freebuff changes go upstream.** Work in the open Apache-2.0 repo, send Desktop feature requests in writing, use documented hooks only. Never patch, decompile or inject the closed desktop app (5.4).
+9. **Editing is done by Freebuff's agents.** Bufferx never runs its own AI. It opens the right project on the right PC and arranges the window.
+10. **Rules change.** Re-read the Terms each month. If a rule blocks a feature, the feature is gated or dropped, not worked around.
+11. **Confirmation is pending.** The multi-profile launch pattern and cross-person use are our reading of the rules, not Freebuff's written confirmation. We asked in writing (T118, T122). Keep both opt-in and change the spec if the answer says otherwise.
+12. **The hub lends tools only.** Freebuff profiles, logins, tokens and accounts never run on or move to the Tool Hub. A hub job is a tool job, not an AI session (5.6).
+
+### 5.2 Files, live copy and editing
+
+1. Every project has one **home PC** and one live copy: the writable copy. Other copies are archived read-only copies.
+2. You edit on the home PC. The editor goes to the files: VS Code Remote-SSH over the private network (Tailscale), or a browser editor on the home PC. On the home PC itself, the normal editor opens.
+3. Freebuff does the code edits. Bufferx opens the right folder, window or editor, and shows logs and state. It is not an AI editor and does not replace Freebuff.
+4. While a session, edit or transfer holds the live copy, no second writer and no move starts. The lock is a file in the project; stale locks expire.
+5. Moving the live copy = a transfer with plan, verify and rollback (6.7). The old copy becomes archived after verify. No silent two-way sync.
+6. Editing on another PC without moving the home is "local edit": a guarded, explicit checkout that must sync back before a build or run. Later phase (FR-X6).
+7. Small changes from the phone happen in the official Freebuff mobile app; files stay on the PC.
+
+### 5.3 Needs, tools and the Where engine
+
+1. **Needs** come from the project (auto-detected from `package.json`, `Cargo.toml`, `.nvmrc`, `pyproject.toml`, `Dockerfile`, `rust-toolchain.toml`, and `.freebuff/fbx-needs.json`) plus the action: start, edit, build/test, render.
+2. **Tools** come from a tool scan on each PC: name, version, path; GPU model and CUDA; OS, RAM, free disk, online state, load. The scan is cached in the registry with its age.
+3. **Match.** Hard filters first: OS, required tool present, minimum version, GPU, RAM, disk, allowed account on that PC, cap. Then score by: project already home there, PC warm, free capacity, transfer cost, last used. Explain with two short reasons.
+4. **Probe before you go.** On the target PC run a real check: `node --version`, `rustc --version`, `nvidia-smi`. "Installed" is not "works".
+5. **No match.** Show the missing list and three actions: install it on a PC (guide or command), move the project to a PC that has it, or pick another PC anyway with a warning.
+6. **Where bar.** In Drive and Tiles views, the selected project or action shows the suggested PC, the reason, Change, and one primary button. It never starts anything on its own.
+7. **Actions.** Start goes to a PC with an allowed account, capacity and tools. Edit goes to the home PC. Build/test/run go to the PC with the tools. A new task or project suggests the PC before files are created.
+8. **Rules.** Policy and the human-in-the-loop rule always win over the score. A blocked profile is never suggested. Nothing is auto-started.
+
+### 5.4 Freebuff source and extension policy
+
+| Level | What | State |
+|---|---|---|
+| L0 | Launch the installed app, isolate profiles, read state and logs, arrange windows, use documented flags | Allowed; current design |
+| L1 | Contribute to the open repo (Apache-2.0) and send Desktop feature requests in writing | Allowed; do this |
+| L2 | Build a fork of source we have a license for, with written permission where needed | Gated: Desktop source is not public (Dec 15, 2026); revisit only on a written yes (D9) |
+| L3 | Patch, decompile, inject or automate the installed closed Desktop app | Never. Breaks Terms and risks every account |
+
+The live register, quotes, allowed and forbidden actions, upstream asks and a draft email are in [FREEBUFF.md](FREEBUFF.md).
+
+Rules:
+- No auth bypass, no limit or identity bypass, no hiding Bufferx or another process from Freebuff, no telemetry tampering, no credential extraction.
+- Use only documented hooks: official flags, the official mobile app, documented state files. Check each after an app update.
+- Upstream asks, in order: supported multi-window/multi-account mode; account label in the window title; open-project deep link; Linux desktop build; a documented local API for state and launch; option to disable auto-update per profile.
+- Any contribution follows the repo: Bun, tests, small pull requests, license headers.
+- `fbx` code must not contain endpoint calls, input synthesis, or bypass logic. A guard test checks this (FR-E9).
+
+### 5.5 Two views (D10)
+
+- **Drive view is the default.** Minimal information, 2 to 4 accounts, keyboard first. No project list or PC rail unless needed. It opens in under 2 s.
+- Drive view is a launcher, status and focus surface. Work input (prompts, approvals) happens in the real app or the official mobile app (5.1). Its edge over steering one account is: every account visible, one key to cycle lanes and focus any real window, batch start/stop, and one needs-you strip.
+- **Tiles view is opt-in.** One click or Ctrl+2. Shows the real Freebuff windows tiled with tabs. It is remembered per user and per PC.
+- Both views share the same state, the same actions and the same core. Switching views never stops a session.
+- Tiles view moves and resizes real top-level windows with the operating system. It does not embed, capture or redraw them, and it does not send input. Typing goes straight to the real app.
+- **Tiles dock (D18).** Real Freebuff windows are normal top-level windows, so on one monitor they would cover the Bufferx panel. In Tiles view the Bufferx window becomes a slim dock pinned to the top edge and kept above the tiles: title, Drive/Tiles toggle, layout buttons, tab strip and Where bar. The tile work area is the screen area below the dock. Tiles never overlap the dock. On two monitors the full panel can stay on one screen and the tiles fill the other (FR-G8). Leaving Tiles restores the full panel.
+
+### 5.6 Tool Hub: lend the tools, not the account (D19-D27)
+
+Decided Dec 15, 2026 from the user's answers:
+- **Freebuff stays on each PC (D23).** The hub never runs Freebuff profiles, logins or accounts. A hub job is a tool job, not an AI session. Freebuff's daily pool and identity stay per PC.
+- **Hub PC (D21 revised, Dec 15, 2026):** the 3060 PC (i5-12400, RTX 3060, 500 GB disk, Killer Wi-Fi 6E AX1675x = Intel AX210, Killer E3100G Ethernet). **Omarchy only:** Windows 11 and the Dell recovery partition are wiped by an agent on the hub PC; no dual boot. Omarchy (Arch-based) runs native Linux containers for CLI/GPU tools and a Wayland desktop session for GUI tools. Use wired Ethernet for the install; daily networking is Wi-Fi. This supersedes the earlier Windows 11 + WSL2 and Linux dual-boot plan.
+- **Scope (D20):** remote tool use (builds, tests, GPU batch jobs, CLI tools) and a remote desktop for GUI tools. Cache mirrors are optional later (FR-H9).
+- **Open-source tools only (D22):** user-facing tools and libraries must be open source (for example Rust, Node, Python, Git, Docker, PyTorch, Blender, Godot). The platform layer is a base prerequisite, listed separately in the manifest: Omarchy/Linux, the NVIDIA driver, the CUDA runtime and the Docker or Podman engine. Model weights must be open or free for shared use. No licensed or per-seat tools (Unity, JetBrains, Visual Studio, Epic/UEFN) on the shared hub. Each capsule manifest records every tool and its license; a non-open-source user-facing tool is refused.
+- **Network (D25):** same home LAN for v1; the hub can stay on. No internet exposure. Tailscale or Wake-on-LAN can come later.
+- **Fallback (D24):** each PC keeps a small local toolbelt (git, editor, Node, Rust). If the hub is off, local tools still work and a hub job says "hub offline"; nothing loops and waits.
+- **Budget (D26):** existing PCs only for the pilot; no new hardware.
+- **Hub power, input and encryption (D27):** the hub stays on with the monitor auto-off and shares the Z760 host's keyboard and mouse. Mouse Without Borders is Windows-only, so Deskflow (open-source, Windows host + Linux/Wayland client) replaces it; fallback is a USB keyboard/mouse or hardware KVM. Skip LUKS on this home-LAN hub at install (no dedicated keyboard at the boot prompt), or keep a USB keyboard and use LUKS/TPM unlock. Measure idle watts, use power-saver and monitor DPMS off, and add an overnight suspend/wake plan only after wake is tested (Wake-on-LAN over Ethernet is reliable; Wake-on-WLAN is not). See `docs/HUB-OMARCHY-HANDOFF.md`.
+- **Private repo (D19):** keep the Bufferx repo, docs and email draft private for now. Revisit a public release in a few months only after Freebuff answers Q12 and Q13 in writing. A private repo does not change Freebuff's Terms: 5.1 applies to use, not only to public release.
+
+How it works:
+1. **Capsules.** A capsule is a versioned tool environment on the hub: a Linux container image (Docker or Podman) for CLI/GPU jobs, or the Omarchy Wayland desktop session for GUI tools. The hub keeps warm copies. A project's tool manifest names tools and versions; Where resolves it to a capsule id.
+2. **Snapshot job.** The project stays on its home PC. Bufferx sends a snapshot (git bundle plus working tree, excludes, archive fallback) to a hub workspace, runs one command in a capsule, streams logs back with local path mapping, and brings back artifacts or a patch. The home copy changes only when the human accepts.
+3. **Thin tools.** On an opted-in project, a wrapper named `cargo`, `node` or `python` sits before the local tool in PATH. It sends the command and changed files to the hub capsule, streams the real output, and brings changed files back. Local Freebuff can run `cargo test` as usual and use hub tools while Freebuff stays local. Rules: never intercept `freebuff`; one-shot CLI only (no GUI or interactive TTY); kill switch; explicit "hub offline" message; open, audited wrapper source. It is a tool wrapper (like sccache), not a change to Freebuff.
+4. **Dev server port forward.** A hub job that listens on a port gets a local port on the PC over the LAN; the local browser opens it. Stopping the job frees the port.
+5. **Hub desk.** For GUI tools (Blender, Godot): snapshot the project to the hub, lock the home live copy, open the graphical session on the Omarchy hub desktop, and connect with Moonlight/Sunshine or another Linux remote desktop. One person at a time per GPU. Results return through the snapshot; the home copy changes on confirm. Freebuff is not running on the hub during a desk session.
+6. **Queue and quotas.** One queue. A human starts each job. Per-person caps: CPU, RAM, GPU minutes, disk, concurrency. Show wait time and sync size. No scheduler, no unattended farm.
+7. **Safety.** No Freebuff profiles or tokens on the hub. Separate project workspaces; containers are non-root; no admin for guests; firewall accepts LAN only; every hub call needs a per-person paired key (SSH tunnel or signed request), while the local Freebuff control API stays loopback-only (FR-S6, FR-H10); audit lines for job start, stop, sync and apply; the hub owner can see files on the hub disk and the UI says so. Guest access stays behind FR-F14.
+8. **Where engine.** A hub is a PC with tool capsules. Where lists local and hub providers, prefers local when the tool exists and the job is small, and names the hub when the tool is missing or a GPU is needed. It never starts anything without a human click.
+9. **Transport, auth and paths.** The hub API answers only paired keys over SSH or signed requests; there is no anonymous LAN access. Inside the capsule paths are POSIX; the path map turns hub paths back to local paths in logs and patches. Line endings follow the project's `.gitattributes` and git config; executable bits come from the git index; symlinks that point outside the project are refused; returned files are owned by the local user. Non-git folders use a deterministic tar archive with the same excludes (`.git`, `target`, `node_modules`, build caches, secrets).
+
+#### 5.6.1 Components and trust boundaries
+
+| Component | Runs on | Holds | Never holds |
+|---|---|---|---|
+| Local Freebuff | Each PC | The account, profile, prompts, chat | Hub credentials |
+| Local Bufferx panel/coordinator | Main PC | Profiles, jobs, file map, metrics | Freebuff passwords |
+| Hub service | 3060 PC | Capsules, workspaces, queue, logs, quotas | Freebuff profiles, logins or tokens |
+| Capsule | Hub, Linux container or Omarchy desktop | Open-source tools, project snapshot | Host home folder, Docker socket, Freebuff data |
+| Thin tool wrapper | Each opted-in PC | One command's args and changed files | Freebuff prompts or inference calls |
+| Remote desk | Hub Omarchy desktop | The GUI tool and snapshot | A second simultaneous GPU user |
+
+Trust rules: the hub owner can read files on the hub disk, and the UI says so; a guest sees only their own workspace; the local Freebuff control API stays loopback-only; the hub listener is LAN-only and needs a paired key; a capsule cannot reach the host home folder or the Docker socket; no component submits a Freebuff prompt.
+
+#### 5.6.2 Protocol v1 (hub)
+
+1. **Pair.** The hub owner creates a one-time code; each person pairs a device key. The key is stored in the OS credential store or a 0600 file; revoke removes it. Every request carries the key id, a timestamp and a nonce; the hub rejects a timestamp older than 60 s or a reused nonce.
+2. **Register.** A PC sends id, name, OS, CPU, RAM, GPU, free disk, tool scan, agent version and capsules it can use. The hub stores last seen and marks a PC offline after 20 s without a poll.
+3. **Submit.** A human clicks Send. The request names project id, snapshot ref, command, capsule id, timeout, person, quota class and whether files return. The hub refuses without a human confirmation token from the panel.
+4. **Snapshot.** The home PC packs a git bundle plus working tree, or a deterministic tar for non-git folders. Excludes: `.git` internals beyond the bundle, `target`, `node_modules`, `dist`, `build`, `.next`, caches, profiles, secrets, `.env*` unless the project explicitly allows it. The pack has a manifest of paths, sizes and SHA-256 hashes; the hub verifies it before running.
+5. **Run.** The hub creates a fresh workspace, unpacks the snapshot, mounts it read-write in a non-root capsule, sets an allowlisted environment, applies CPU/RAM/GPU/disk limits and runs one command. Output streams as lines with a sequence number; the hub caps stored logs at 2 MB and truncates the middle, not the end.
+6. **Return.** The capsule computes changed and new files against the manifest. The hub returns a patch plus artifacts, exit code, duration and a path map. Deletions are listed but never applied automatically. The home copy changes only when the human clicks Apply; Discard deletes the result.
+7. **Cancel and timeout.** A human cancel sends a stop to the capsule process tree; the hub waits 5 s, then kills it. A timeout does the same and marks the job `timed_out`. A job that loses its worker is requeued once, then failed.
+8. **Thin tool.** The wrapper resolves the hub, sends the command and a delta snapshot, streams real output, returns changed files, and exits with the real exit code. It bypasses `freebuff` and any interactive TTY. A kill switch restores the plain local tool. If the hub is offline, it prints one line and runs locally when the local tool exists.
+9. **Desk.** The hub snapshots the project, takes the live-copy lock, opens the GUI tool on the Omarchy desktop, and grants one GPU lease. The human connects with Moonlight/Sunshine or another Linux remote desktop. Save returns through the snapshot and applies on confirm; the lock is released on stop or after the lease expires.
+10. **Port forward.** A hub job that listens on a port gets a local loopback port on the requesting PC through an authenticated tunnel. Stopping the job closes the tunnel and frees the port. No inbound internet port is opened.
+
+#### 5.6.3 Failure cases (must be handled)
+
+| Case | Behavior |
+|---|---|
+| Hub offline | One clear message; local toolbelt runs; no retry loop |
+| Hub queue full or quota exceeded | Refuse with numbers (CPU, RAM, GPU minutes, disk, concurrency) and the wait estimate |
+| Snapshot too large | Refuse before upload with size and limit; offer a smaller folder or local run |
+| Tool missing in capsule | Refuse with the missing tool and version; offer a capsule build or local run |
+| GPU busy | Wait for the single GPU lease; show the holder and estimated release |
+| Job timeout or cancel | Kill the process tree; mark timed_out or canceled; keep logs |
+| Worker crash | Requeue once; fail after two attempts; never loop |
+| Partial transfer | Resume from the manifest; verify hashes; never apply a partial result |
+| Home copy changed during the job | Refuse Apply; show the changed paths; offer a fresh snapshot or manual merge |
+| Path escape or unsafe symlink | Refuse the file and the job; log the path |
+| Auth failure or replay | 401; no retry with the same nonce; the panel says to re-pair |
+| Disk low on hub or home | Refuse before writing; show free space and the needed size |
+| Hub restart | Running jobs are marked interrupted; requeue once if the worker is gone; no duplicate apply |
+
+#### 5.6.4 Staging (build order)
+
+| Stage | Scope | Acceptance | State |
+|---|---|---|---|
+| S0 | Local command center: panel, local worker, remote agent, file map, snapshot jobs, ETA, metrics | One PC runs a job; a second agent on the same PC runs a job; Apply/Discard works | **Built (5.7)** |
+| S1 | Hub contracts, scan, capsules, queue, quotas, safety | Hub appears in Fleet; a capsule runs one command; no Freebuff data on hub | In progress: hub joins as a normal agent with live stats/tools and a systemd user service (5.10); capsules and Where routing next (T144-T150, T155-T156) |
+| S2 | Snapshot jobs to hub with logs, path map and Apply | A real `cargo test` runs on the hub; home copy unchanged until Apply | Next (T147-T148) |
+| S3 | Thin tools for cargo, node, python; kill switch; local fallback | A local Freebuff session runs `cargo test` through the hub wrapper | Next (T151-T152, T159) |
+| S4 | Hub desk for GUI tools with one GPU lease | Blender or Godot opens the snapshot; save returns on confirm | Next (T154) |
+| S5 | Cache mirrors | Optional; only after S1-S4 pass | Later (T160) |
+
+Non-goals for every stage: no Freebuff account, profile or token on the hub; no prompt submission; no licensed or per-seat tool; no internet exposure; no unattended scheduler; no silent home edit.
+
+### 5.7 Command center: one panel, many PCs (built)
+
+`fbx panel` starts a local dashboard and coordinator. The local PC is also a worker, so one PC works with no second machine. `fbx agent` joins another PC to the same coordinator. The panel is the human surface; the coordinator is the queue and state store.
+
+1. **Local first.** The default bind is `127.0.0.1:8787`. `fbx panel --lan` is the short LAN mode: binds `0.0.0.0`, reuses or creates a 48-hex token in `%APPDATA%\fbx\panel_token`, and saves the panel and join links in `panel-link.txt` and `join-link.txt`. A non-loopback bind with `--bind` also needs a token and loads or creates the same saved token if `--token` is not given. Every panel mode loads the saved token or creates one if no `--token` is given; loopback mode reuses `panel_token` too. Every `/api/*` call needs `X-FBX-Token`; POST `/api/*` calls also need `Content-Type: application/json` and a same-origin `Origin` header when one is sent (missing JSON type gets 415, cross-origin gets 403). The dashboard accepts `?token=...` once and keeps it in sessionStorage; a wrong token shows a clear message and never reloads into a broken loop.
+2. **Profiles.** One account = one profile = one data folder. Add, edit label/email/person/note, start, stop, restart, open folder and read the log from the panel. Sign in opens the real Freebuff window; the human types the password there. Bufferx never stores a password and never submits a prompt.
+3. **Jobs are tools, not prompts.** A job is a shell/tool command with a title, target PC (`auto` or an id), required tags, optional project folder, optional send-files, and a timeout (default 300 s, clamp 5 to 3600 s). `POST /api/jobs` requires `confirm_human:true`; the panel sends it only from the Queue job button. There is no scheduler, no auto-start and no auto-retry loop.
+4. **Workers.** The local worker thread and every remote agent claim one job at a time. A PC is online when it is local or its last heartbeat is at most 20 s old. An agent sends a heartbeat every 5 s while a long job runs, so the coordinator does not requeue a running job. A job whose PC really goes offline is requeued once, then failed after two attempts. An agent that re-registers after a network blip does not requeue the job it is still running; a fresh agent process does. A failed result send is retried with backoff.
+5. **File map.** `fbx files scan` maps project roots and files on this PC; an agent with `--scan` pushes its map every 5 minutes. Explicit roots replace discovery roots. Skips: `.git`, `node_modules`, `target`, `dist`, `build`, `.next`, `.nuxt`, `.venv`, `venv`, `__pycache__`, `.cache`, `.turbo`, `.parcel-cache`, `.fbx`, `profiles`. Caps: 2500 files per root, 10,000 total, depth 10; symlinks are skipped; a truncated root is marked. Search ranks exact name, prefix, name contains, path contains, project contains.
+6. **Send a copy.** With send-files on, the coordinator packs the project root (up to 5 MB and 1200 files), skipping secret files (`.env*`, private keys, `.npmrc`, `.pypirc`, credential stores), sends it to the worker, runs the command in a temp copy, and returns only changed and new files. A project folder that exists only on another PC can run there without send-files; auto routes it to the PC whose file map holds it. The home copy stays untouched until a human clicks Apply. Apply is refused if a home file changed since the job started. Discard deletes the result. Deletions are listed but not applied. Unsafe paths and symlinks outside the root are refused.
+7. **Wait estimate.** The estimate uses the last 50 finished jobs: a target-specific average when the job names a PC, otherwise all jobs. It adds the busy worker's remaining time and the jobs ahead, divides by eligible online workers, and shows the basis and sample count. With no history it says so instead of inventing a number. With a free worker it says `now`.
+8. **Metrics.** `metrics.jsonl` records launches, ready time, stops, failures, job outcomes and durations. The panel shows a 14-day window: active accounts, focus time, sessions, success rate, average start, streak, active days, job outcomes and per-account time. No secrets, prompts or file bodies are recorded.
+9. **Attention.** One line per real issue: not signed in, cap reached, failed job, offline PC, stale file scan, queued work. Each line names the next action; no dead ends. A stopped profile with a saved login is not an alert by itself.
+10. **Performance.** State lives in memory; the dashboard refreshes every 3.5 s and pauses when the tab is hidden; file search is debounced; output is capped at 64 KB; the hot path starts no external process except the job itself. The panel caches passive network devices for 15 s and caches local network data with its own 15 s expiry (even after a Scan), caches parsed metrics events by file size and modified time, and reads only the last 512 KB of a log, widening the window only when it has fewer than the requested lines (one read per profile per refresh). The panel is one self-contained HTML file embedded in the binary.
+11. **Limits.** Jobs run as the OS user with that user's tools and permissions. Queue only commands you trust. The shared token is trusted: anyone who has it can queue commands, register an agent id and update that id's file map. Cancel works for queued jobs; a running job ends at its timeout or when its worker stops. The command center never runs a Freebuff prompt, never pools accounts and never bypasses a limit.
+12. **Pair a PC join flow.** When LAN mode is on (non-loopback bind), `GET /api/network` includes a `join` object with the LAN base URL, port and token-bearing join link. The Network tab shows a **Pair a PC** card: copy or open the link, plus **Copy join link** on the local PC card. When LAN mode is off, the card shows the `fbx panel --lan --port <port>` command instead. `GET /join?token=...` is token-checked and serves a self-contained join page with a Windows `Join-Bufferx.cmd` download, a PowerShell one-liner, a Linux static binary download and a Linux `curl` one-liner. `GET /join/join.cmd?token=...` returns a batch script that downloads the panel's own `fbx.exe` from `/join/fbx.exe` into `%TEMP%`, then runs `agent --coord <url> --token <token>` in the foreground; it needs no admin and the window must stay open. `GET /join/fbx-linux?token=...` serves `target/x86_64-unknown-linux-musl/release/fbx`. Every join route refuses a missing or wrong token. The agent registers its peer IP; the local PC IP is refreshed when it changes. On Windows, allow inbound TCP on the panel port for `LocalSubnet` only; home LAN plain HTTP, never expose the port to the internet.
+
+### 5.8 Network view, pair a PC, clipboard and files (built)
+
+The Network tab answers "what PCs and phones are on this network?" before deeper hub work, gives basic diagnostics, finds other Bufferx panels by name, pairs another PC with the join link, and moves clipboard text and files between joined PCs.
+
+1. **Discovery.** A passive view reads the OS neighbor table (ARP on Windows, `ip neigh` on Linux), filtered to the default-route adapter so VPN, Hyper-V, Docker or WSL entries do not leak in. Pressing Scan sends one tiny UDP datagram to each address in the local subnet (hosts .1 to .254 for a /24; smaller prefixes are exact; capped to /24), waits about 0.85 s for ARP replies, then reads the neighbor table again. It then asks only Bufferx's own ports (8787, 8788 and this panel's port) for `GET /hello`; a panel answers with the app name and hostname (no token or user data). Another Bufferx panel shows by name as `Bufferx panel · not paired`, with a Copy join link button. The Network tab runs this scan once by itself the first time it opens after a panel start; later opens use the cached result. Phones and other devices answer ARP without running Bufferx. No other ports are probed and no login is used.
+2. **Info and guesses.** Each device shows IP, MAC, state, gateway/local flags and a best-effort vendor and type guess from the MAC prefix. Unknown prefixes stay `Unknown device`. A locally administered (random) MAC is marked `Private address · phone, tablet or laptop (guess)` instead of being forced into a vendor bucket; most modern phones use private MACs. Bufferx PCs are merged into the list and marked. The local PC, subnet, interface, default gateway and counts are shown in four simple summary cards.
+3. **Diagnostics.** Ping sends one ICMP echo to a chosen device and shows reply or no reply, latency, TTL and hostname when the OS returns it. `fbx net [--scan] [--json] [--ping IP]` gives the same diagnostics and panel names in the terminal.
+4. **Clipboard between PCs.** `POST /api/clipboard/transfer` with `{from, to, text?}` moves clipboard text between any two joined PCs; `POST /api/clipboard/send` with `{target}` still works as panel-to-target. From the panel PC, the server reads its clipboard (or uses explicit `text`), checks the target is registered and online, and queues the text in memory for that PC. From a remote PC, the server queues a `clipboard_get`; the source agent reads its clipboard on the next poll and posts to `POST /api/agent/clipboard/data`. When `to` is the panel PC, the coordinator sets its clipboard; when `to` is another remote PC, the text is queued for that target. Delivery results come from `POST /api/agent/clipboard/result` and show on the PC card as `Clipboard delivered` or `Clipboard copied from this PC`, with failures shown. Text limit is 512 KB; same-PC and offline targets are refused. Clipboard uses PowerShell (`Get-Clipboard`/`Set-Clipboard`) on Windows, `wl-copy`/`wl-paste` or `xclip`/`xsel` on Linux, and `pbcopy`/`pbpaste` on macOS. Queued clipboard items and requests expire after 10 minutes; they are memory-only and lost on restart. A failed agent reply is retried up to 4 times with short pauses, a request stays queued until its data arrives, and a repeated reply for a saved status succeeds.
+5. **Files between PCs.** `POST /api/transfers` handles three paths with one file per request, from 0 bytes up to 16 MB: panel to remote (`from` is the panel PC; body has `name` and base64 `data`) pushes a file, which the agent saves in `Downloads/Bufferx` with a non-overwriting name and reports `saved_path`; remote to panel (`from` is a remote PC, `to` is the panel PC, body has `path`) pulls a file into the panel inbox and offers a Download button through `GET /api/transfers/download?id=...`; remote to remote relays the file through the panel. The agent reads the path the user types (or `~/...`) and posts base64 data to `POST /api/agent/transfer/data`; the target receives it on its next poll and posts to `POST /api/agent/transfer/result`. Names are stripped to safe file names, existing files are never overwritten, and the queue/payloads/inbox live under `%APPDATA%\fbx\transfers` (or `~/.config/fbx/transfers`). `POST /api/transfers/clear` removes finished items and inbox files; finished items are also pruned. A failed result or data reply is retried by the agent up to 4 times with short pauses, and repeated result or data posts for an applied item succeed. The Network tab shows From/To file controls (changing one select moves the other PC away from a same-PC pair), status (`waiting`, `sending`, `reading`, `done`, `failed`), saved path and Download for inbox files. Finished items and inbox files are cleaned on Clear and pruned after 40 finished items.
+6. **Limits.** The scan is local-subnet only (IPv4 /24 cap), and panel detection needs the other panel to listen on the LAN (`--lan`). Wi-Fi client isolation can hide phones; asleep phones may not answer. Private MACs and unknown vendors stay labeled as guesses; the device list can miss or mislabel phones. Clipboard and file transfers work only between joined Bufferx PCs; phones and other LAN devices can be seen and pinged, not sent clipboard or files. A remote pull can read any file the agent user can read, so share the token only with trusted people on your home network. Clipboard text, files and tokens cross the home LAN over plain HTTP, not HTTPS. The shared token protects every `/api/*` endpoint except the read-only `/hello` name answer.
+7. **Pair a PC and firewall.** The join flow in 5.7 item 12 gives one link to open on the other PC. The panel PC must listen on the LAN (`fbx panel --lan`) and Windows Firewall must allow inbound TCP on the panel port from `LocalSubnet` (private/public profile as active). If the other PC cannot open the link, check the firewall first, then that both PCs are on the same Wi-Fi. Pairing is done when the other PC appears with a green online dot; clipboard needs that online agent. The real two-PC check is still T174/T182.
+
+### 5.9 Move workflow into Bufferx (built)
+
+The Move workflow tab moves the user's daily Freebuff work into Bufferx. It reads existing discovery (accounts, project folders, policies, profile state) and the file-map summary. It never reads passwords or login tokens, never copies logins, never deletes project files and never changes the main Freebuff app.
+
+1. **Plan and API.** `GET /api/migrate` (token-checked like every `/api/*` call) returns `accounts` (`id`, `short`, `projects`, `exclusive`, `project_names`, `linked_profiles`, `pending_profiles`, `suggested_id`, `suggested_label`), `projects` (`name`, `path`, `account_id`, `policy`, `exists`), `profiles` (`id`, `label`, `signed_in`, `running`, `account_ids`), `steps`, `summary` (`accounts_found`, `accounts_linked`, `profiles_total`, `profiles_signed_in`, project counts, `projects_on_disk`, `projects_mapped`, `projects_truncated`, `files_mapped`, `filemap_roots`, PC counts, `lan_enabled`, `ready`) and `warnings`. Accounts sort by project count, then id. Suggested profile ids are the lowest unused `acctN`, skipping existing profile ids; labels are `Account N` for the same number. `accounts_linked` counts discovered accounts whose id appears in at least one signed-in profile. `pending_profiles` are unsigned profiles whose note is `Move workflow: Freebuff account <short>` for that account; a signed-in profile with a different account is ignored. The steps are: `profiles` (every discovered account has a linked or pending profile; when no accounts exist, at least one profile exists); `signin` (`profiles_total >= need`, `profiles_signed_in >= need`, and every discovered account linked to a signed-in profile, when any account exists); `files` (every distinct existing discovered project folder appears in the file-map roots, or at least one mapped file when no project folder exists; folders cut off by the 10,000-file cap are counted in `projects_truncated` and flagged, not treated as fully searchable); and optional `pair` (at least two PCs known and two online). `summary.ready` is true when the three required steps are done. `fbx migrate [--json]` prints the same plan and changes nothing; its pair hint follows the saved panel link host (`lan_enabled=true` for a LAN link).
+2. **Move workflow tab.** Overview links to **Move workflow** and **Accounts**. The tab shows the plan summary and progress, a **Create profile** form only for accounts with neither a linked nor a pending profile, with editable suggested id and label plus optional email and person (`POST /api/profile/add`, note `Move workflow: Freebuff account <short>`). A linked account shows its linked profile; a pending account shows `Profile acctN created · sign in below` and no second form, so one account row cannot create duplicate profiles by mistake. The tab also has **Sign in / Start** on each stopped unsigned profile (`POST /api/profile/start`, one real Freebuff window), **Scan project files** (`POST /api/files/scan`), project folders grouped by account short id and policy, links to Accounts/Work/Files/Network, and the optional pair hint. When `summary.ready` is true it shows **Ready to retire the old workflow**; if `projects_truncated > 0`, the ready card, step details, chips and Notes say the file-map cap cut folders off and Files search may miss files in them. The tab loads when opened, on manual refresh, and after its actions; the 3.5 s auto refresh does not re-render it, so typed profile fields stay. Guide: `docs/MOVE-WORKFLOW.md`.
+3. **Batch controls.** Accounts has **Start all** (`POST /api/profiles/start-all`) and **Stop all** (`POST /api/profiles/stop-all`, confirmed in the panel). Start all skips running profiles and sends each stopped profile through the normal start path in order, so the copy cap and per-profile errors still apply. A process-wide batch lock serializes overlapping Start all requests so two clicks cannot both pass the copy-cap check; each profile can wait up to the 180 s readiness timeout, so a large batch can take time. Stop all stops each running profile through the normal stop path. Both return `{ok, started|stopped, failed:[{id, error}], message}` and keep going after a profile fails; `failed` is empty on full success.
+4. **Safety and limits.** The plan is read-only. Creating a profile only creates its profile record and data folder; sign-in stays in the real Freebuff window, and Bufferx never stores passwords. One account per profile; one account per person; never copy `profiles\` between PCs. The old main Freebuff app and project files stay untouched, so the old workflow is the rollback until the user retires it. Pairing the 3060 hub is optional for one-PC work; see 5.8 and `docs/HUB-OMARCHY-HANDOFF.md`. The file map still caps at 10,000 files total; after a multi-project scan every project folder is listed, but folders past the cap are counted in `projects_truncated`, marked `cut off by file-map cap` in the tab and Notes, and may miss files in Files search. Ready means every project folder was scanned, not that every file is searchable.
+
+### 5.10 Recap, journal and live PC stats (built)
+
+The Recap tab answers "what did I do?" without reading prompts or file bodies. It uses the local metrics log (profile sessions, jobs, failures, added profiles), the running-profile list and a small manual journal. All data stays on the panel PC until the human exports it.
+
+1. **Periods.** `GET /api/recap` (token-checked like every `/api/*` call) returns `today`, `last_session` (the most recent active day before today, or null), `week` (7 local days including today), `days` (active days plus today, newest first, at most 31), `totals` and `generated`. A day has `focus_secs`, `live_secs`, `sessions`, `jobs_done`, `jobs_failed`, `notes`, `active`, per-profile time and a newest-first timeline. A session that crosses midnight is split by local day; a session counts once, on its start day. Running profiles add live focus time split by day. Dates use local day buckets; metrics timestamps stay UTC.
+2. **Journal notes.** `POST /api/recap/note` takes `{text, tag}`; text is trimmed, required and capped at 500 characters; a tag is lowercased to letters, digits, `_` and `-`, capped at 24. Notes append to `journal.jsonl` in the config folder (`%APPDATA%\fbx` on Windows, `~/.config/fbx` on Linux). The CLI is `fbx recap --note "text" [--tag hub]`.
+3. **CLI and export.** `fbx recap` prints Today, Last session, This week, recent days and the timeline; `--json` prints the same data. `--md FILE` writes Markdown and `--html FILE` writes one self-contained HTML page (both accept `-` for stdout). The panel's **Copy recap**, **Download Markdown** and **Download HTML share page** use `GET /api/recap/export?format=md|html`, which returns `{ok, format, filename, content}`. Sharing is opt-in: upload the HTML file to a website or send it; Bufferx never uploads it for you. No passwords, tokens, prompts or file bodies are included.
+4. **Live PC stats.** Every agent sends `stats` on register and every 5 s heartbeat: `cpu_pct`, `load1` (Linux), `mem_total_gb`, `mem_used_gb`, `mem_used_pct`, `disk_total_gb`, `disk_free_gb`, `disk_used_pct`, `uptime_secs`, `tools` and `updated`. The panel samples its own PC the same way. The coordinator stores the latest stats on the PC record, merges detected tools into its tags, and includes `stats` in `/api/state` and `/api/network`. Fleet, Network and the Overview fleet pulse show CPU, RAM, disk, uptime and tool tags; an older agent without stats shows `Waiting for stats`. Stats are read-only and never include file contents.
+5. **Omarchy hub bootstrap.** The join page serves a token-checked `GET /join/hub-install.sh?token=...` one-liner. It downloads the static Linux binary to `~/.local/bin/fbx`, writes `~/.config/systemd/user/fbx-agent.service` with `Restart=always`, `--tags hub`, Wayland environment variables and a PATH that includes `~/.local/bin`, `~/.cargo/bin` and `~/.bun/bin`, then runs `systemctl --user enable` and `systemctl --user restart fbx-agent.service` with no sudo. The agent auto-merges detected tools with `hub`, so the hub appears in Fleet with live stats and tool tags. Capsules, Where routing and the hub desk remain 5.6 work; the hub is a normal Bufferx worker today. Guide: `docs/HUB-TOOLS.md`.
+6. **Limits.** Recap history comes from the local metrics window and only covers activity after Bufferx started tracking. Notes are manual; sessions and jobs are automatic. The file map and job output are not copied into the recap. The HTML export is a static snapshot, not a live page.
+
+### 5.11 Drive view and release hardening (built)
+
+1. **Drive is the default tab.** It opens as the first tab and the default view when no hash is set. It shows one lane per account (first 4 fit as a 4-column grid on a wide window; extras fold into an **N more** row), a **Needs you** strip only when `attention` is not empty, **Start all**, **Stop all** and **Add account**. Each lane shows state text and dot, account label, last log line, today's time, signed-in state, and one primary action (**Sign in / Start** when stopped, **Open window** when running) plus **Details** and **Stop** when running.
+2. **Details drawer.** Clicking a lane or **Details** opens a right-side drawer with state, port, pid, memory, uptime, last used, person, email, folder, note, start/restart/stop, open folder, edit and the recent log tail. It updates with state refresh and preserves scroll and focus. **Esc** or the backdrop closes it. On narrow screens it fills the width.
+3. **Keyboard.** On the Drive tab, keys `1` to `4` select a lane, **Enter** starts the selected stopped lane or opens the running lane's real window, and **Esc** closes details. Keys do not fire while typing in an input, select, text area or focused button. Ctrl+1/2 view switching and the Ctrl+K palette are not built.
+4. **Open window.** `POST /api/profile/focus` finds a visible top-level window of the profile's process tree, restores it if minimized, and brings it to the front with Win32 calls. It sends no input. It returns a clear error when the profile is stopped or no visible window exists. Linux returns a clear "not available yet" error.
+5. **Agent update check.** New agents send `caps: ["transfers"]` on register. The coordinator stores only known capability words, exposes `caps` and `can_transfer` on every PC, and refuses file transfers and remote clipboard pull from an old agent with a 409 update message. An old agent still receives panel clipboard text. Network cards mark an old agent **Old agent** and offer **Copy join link**; transfer selects leave old agents out until they update.
+6. **Security hardening.** See `docs/SECURITY.md`. Every panel mode, including loopback, loads or creates a shared token; every `/api/*` path needs the token header; `/hello` is the only unauthenticated API-adjacent route. POST `/api/*` needs `Content-Type: application/json` (415 otherwise) and refuses a cross-origin `Origin` (403); same-origin browser POSTs work. Inbox downloads canonicalize and contain the path inside the inbox. Token files are `0600` on Unix. Responses add `nosniff`, `DENY` framing and `no-referrer` headers. Join script and token inputs keep their existing escaping and token checks.
+7. **Limits.** Tiles view is not built. Drive refresh uses the panel's 3.5 s timer and does not yet remember the last PC. Open window is a best-effort Windows call and was not clicked on a real Freebuff window in this pass. Controls inside Tiles/shift focus remain 5.5/6.4 work.
+
+## 6. Requirements
+
+Status legend: `Built` (works and tested), `In progress` (code exists, not yet proven), `Next` (next up), `Later` (planned), `Decision` (needs an answer), `Dropped`. Some rows overlap on purpose for traceability; the stricter row wins and ids do not change.
+
+### 6.1 Accounts and profiles
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| FR-A1 | One account = one profile per PC, own data folder and login | Two profiles run at once; logins never mix | Built |
+| FR-A2 | Start, stop, restart; stop kills the full process tree | Stop leaves no Freebuff child process | Built |
+| FR-A3 | Ready detection, port, uptime, memory per profile | `fbx ls` shows all fields | Built |
+| FR-A4 | Default cap 4 copies, configurable | 5th start refuses with a clear message | Built |
+| FR-A5 | Account list: label, email, person, colour, PC, login state; add and edit in the panel | Panel shows every account and where it runs | Next |
+| FR-A6 | Map account ids to profiles and labels (4 groups exist today) | Saved in accounts.json; labels can be edited; policy uses it | Next |
+| FR-A7 | Login expiry: detect and offer "Sign in again" (opens the real window) | One click opens the profile's sign-in; state updates after human sign-in | Next |
+| FR-A8 | fbx never stores a password | No password field anywhere | Built |
+| FR-A9 | The CLI builds and runs on Linux (Omarchy) as well as Windows | Static Linux binary builds; `fbx doctor`, `ls`, `up` run on Omarchy | Next (binary built; Omarchy run pending) |
+| FR-A10 | Window identity: each profile's real window can be found by pid/process tree and labelled in Bufferx | Tile shows the right window after restart; helper windows ignored | Next |
+
+### 6.2 Projects, policy and registry
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| FR-R1 | Stable project id from `.freebuff/project-id`, not the path | Move the folder; the project keeps its id and history | Next |
+| FR-R2 | Policy per project: exclusive or shared, with allow-list | Saved in `.freebuff/fbx-policy.json`; file wins over cache | Next (D1) |
+| FR-R3 | Enforcement before start, with a clear message and a fix button | Blocked start explains the next action | Next |
+| FR-R4 | Scoped unlock: only allowed folders, never a blanket wipe | A blocked project's lock stays in place | Next |
+| FR-R5 | One-screen policy change with warning and audit line | Toggle account; lock fields updated; log entry | Later |
+| FR-R6 | Project registry on this PC: name, policy, needs, copies, home PC | One list shows every project and its rule | In progress (`fbx projects` lists id, policy, account, copies and home PC for all 37 projects; needs are later FR-R11) |
+| FR-R7 | "Open here" or "Bring here" suggestion per project | One primary action per project card | Later |
+| FR-R8 | Blocked cases suggest: add account, change policy, move PC | The message always contains one of the three | Next |
+| FR-R9 | Live registry across PCs: copies, sizes, last sync | One list shows every copy on every PC | Later |
+| FR-R10 | Auto-discovery: read the PC, profiles, accounts, projects, locks, git remotes | `fbx discover` finds every project and account on this PC | Built (37 projects, 4 accounts) |
+| FR-R11 | Project needs file `.freebuff/fbx-needs.json` plus auto-detection | Needs shown per project; user can edit and it sticks | Later (C2) |
+| FR-R12 | Home PC and live copy recorded per project; archived copies marked | Only the home copy opens for edit; stale copy warns | Later (5.2) |
+
+### 6.3 Panel: general and Drive view (default)
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| FR-P1 | One window: header, main area, co-driver/needs strip; rail only in Tiles | All daily jobs reachable in 2 clicks or 1 key | Next (first version: profiles only) |
+| FR-P2 | Drive home shows Needs you and Running; the full panel adds Projects and PCs | Needs you and running visible without scrolling; Projects and PCs one click away in Tiles | Next |
+| FR-P3 | One primary action per card; destructive actions confirm | No card has two equal buttons | Next |
+| FR-P4 | Command palette (Ctrl+K): start, stop, open, move, switch view, switch account, Where | Every panel action exists in the palette | Later |
+| FR-P5 | Live log tail and progress per session | See the last lines without a terminal | Next (log tail built) |
+| FR-P6 | Co-driver pane explains state and offers the next action | Shows the action before it runs | Later |
+| FR-P7 | Needs-you queue across accounts and PCs: login, stopped, blocked, cap, disk, offline | One list; one click jumps to the lane or PC | Later |
+| FR-P8 | Keyboard: arrows, 1-4, Enter, Esc, Ctrl+K; no trap | Full daily use without a mouse | Later |
+| FR-P9 | Status shown by text plus colour, never colour alone | Grayscale screenshot stays readable | Next |
+| FR-P10 | Open in Explorer, editor or terminal per project, remembered | One action per project | Later |
+| FR-P11 | Smooth: 60 fps, no blocking I/O on the UI thread | Resize and scroll stay fluid with 4 sessions | Next |
+| FR-P12 | Empty and error states always name the next action | No dead end screens | Next |
+| FR-P13 | Panel MVP: profile list, state, port, memory; start, stop, restart, open folder; live log | Run the panel; a profile starts and stops, log updates, folder opens | In progress (builds and opens; actions not clicked yet) |
+| FR-V1 | Drive view is the default view. Shows only: accounts on the current PC, state, project, last line, main action; Details opens on demand | New user starts and stops without another screen | Built (Drive default tab, lanes, last line, primary action, details drawer; preview checked) |
+| FR-V2 | 2 to 4 account lanes visible at 1040x720 without scrolling; more collapse into an "N more" row | 4 lanes fit; 5th shows a counter | Built (4 lanes plus 1-more row fit at 1100x800 in preview; 4-column CSS applies down to 900 px; 1040x720 not measured separately) |
+| FR-V3 | A "Needs you" strip appears only when something needs a human; one click focuses that lane | No strip when all is well; focus in one click | Built (horizontal needs strip; click opens lane details; hidden when attention is empty) |
+| FR-V4 | Keyboard drive: 1-4 select lane, Enter does the main action, Esc closes details, Ctrl+1/2 switch view, Ctrl+K palette | Drive 4 accounts with the keyboard only | Built in part (1-4, Enter, Esc; Ctrl+1/2 and Ctrl+K palette not built) |
+| FR-V5 | Batch Start all and Stop all with confirm, cap check and per-account result | 4 accounts start in one action; one failure does not hide the rest | Built (Drive and Accounts headers; batch routes tested earlier in T188) |
+| FR-V6 | "Open" brings that profile's real Freebuff window to the front; from Tiles it focuses its tile | The real window receives the next key press | In progress (POST /api/profile/focus with Win32 window focus; real Freebuff window not clicked in this pass; Tiles not built) |
+| FR-V7 | Details drawer: port, pid, memory, uptime, path, policy, log tail; hidden by default | Data matches `fbx ls` | Built in part (all fields shown from /api/state; policy store not built yet) |
+| FR-V8 | Works from discovery alone: no project setup, no PC setup needed for one PC | Fresh install with 2 profiles shows both lanes | Built |
+| FR-V9 | Remembers last PC and last selected lane; refresh every 800 ms | Reopen returns to the same lane | Built in part (selected lane saved in localStorage; refresh is 3.5 s; single-PC only) |
+| FR-V10 | Empty and error states offer Add account, Discover, Open folder | No dead ends | Built (empty state offers Add account and Move workflow; attention strip names each issue; folder and edit in details) |
+| FR-V11 | Drive is a launcher, status and focus surface: all lanes visible, one key cycles accounts and focuses the real window, one activity line; no work input in Bufferx | With 4 accounts, switch lanes and focus any real window with one key; no prompt box | Built (lanes, 1-4 select and Enter start/focus; no prompt box) |
+
+### 6.4 Tiles view (opt-in full view)
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| FR-G1 | Opt-in toggle; off by default; remembered per user; Ctrl+2 | Switch in under 150 ms with 4 windows | Next |
+| FR-G2 | Layouts: tabs (one at a time), 2-up, 2x2, 3+1, auto; reflow when the panel resizes | 2 and 4 real windows fill the grid with no overlap | Next |
+| FR-G3 | Tab strip: every profile with label, state text plus dot, active marker | Click or hotkey switches tile in one action | Next |
+| FR-G4 | Real windows only: Bufferx moves and resizes the actual top-level Freebuff windows by pid/process tree; no embedding, capture or injected input | Typing and clicking in a tile go to the real app | Next |
+| FR-G5 | Focus mode: one window fills the tile area; others hide; restore layout | Toggle focus and back with no window lost | Next |
+| FR-G6 | Switching to Drive hides tile windows; switching back restores them; a setting says what happens when the panel closes | No orphan hidden windows | Next |
+| FR-G7 | Window not found or minimized: placeholder tile with "Open window" action | Placeholder names the profile and the fix | Next |
+| FR-G8 | Multi-monitor: tile on the panel's monitor; option to send tiles to another monitor; layout remembered per PC and monitor | Restart restores the same layout | Next |
+| FR-G9 | Cap: 4 tiles by default; a 5th profile stays in the tab strip with a memory warning | 5th never breaks the grid | Next |
+| FR-G10 | Tiles view on Linux (X11/Wayland window rules) | Later; Windows first | Later (optional) |
+| FR-G11 | Keyboard-only use and grayscale check for the tab strip and tiles | Focus visible; state not by colour alone | Next |
+| FR-G12 | Tiles dock: on one monitor the Bufferx window becomes a slim always-on-top dock at the top edge; tiles use the work area below it and never overlap; leaving Tiles restores the full panel | Dock stays visible above tiles; no overlap at 100%, 125% and 150% scaling | Next |
+
+### 6.5 Co-driver and needs-you
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| FR-P14 | Action preview: Bufferx shows what it will do before it does it (launch, focus, stop, move); no synthetic input | Preview text names the exact window or action | Next |
+| FR-P15 | Co-driver states use plain words and one next action per state | Every state has a sentence and a button | Later |
+| FR-P16 | Needs-you items across accounts and PCs merge into one queue with jump-to-lane | One list covers all PCs; click jumps there | Later (with FR-P7) |
+
+### 6.6 Phone and remote (first class)
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| FR-M1 | Responsive web UI, one column; targets 44 px or more | Usable one-handed on a 6 inch screen | Later |
+| FR-M2 | Tabs: Now, PCs, Projects, Activity | Reach any session in 2 taps | Later |
+| FR-M3 | Pick the PC to drive; switch any time | Header shows "Driving: <PC>" | Later |
+| FR-M4 | Session card: project, account, PC, state, last line; Start, Stop, Focus | A human starts and stops from the card | Later |
+| FR-M5 | "Continue in Freebuff": links to the official Freebuff mobile app for chat; Bufferx never submits prompts | The official app opens; no input is synthesized by Bufferx | Later |
+| FR-M6 | Pair by QR and one-time code; device key; device list and revoke | Pair in under a minute; revoke any device | Later |
+| FR-M7 | Remote over your private network (Tailscale Serve) or LAN | Works from another network; no router port | Later (D3) |
+| FR-M8 | Phone never receives account tokens or file contents | Network trace shows no secrets; no downloads | Later |
+| FR-M9 | In-app alert when something needs you | Badge plus banner within 2 s | Later |
+| FR-M10 | Read-only until a per-session "Drive" toggle | Accidental taps cannot start or stop work | Later |
+| FR-M11 | Tested on iPhone (Safari and installed PWA), portrait and landscape | Passes the J3 demo | Later |
+| FR-M12 | The phone never carries big files | Transfers go PC to PC | Later |
+| FR-M13 | Push alert to a closed phone (PWA web push) | Installed PWA gets the alert in under 5 s; fallback is the badge | Later |
+| FR-M14 | Remote desktop fallback: a link and guide to reach the real PC window (RDP/VNC over the private network); human drives | The real window receives human input; Bufferx does not inject | Later |
+| FR-M15 | No prompt submission from Bufferx: no synthetic input, no endpoint calls, no prompt box | Guard test finds no input synthesis or inference endpoint in fbx | Next (guard test in M9) |
+
+### 6.7 Transfers and live copy
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| FR-T1 | Copy inventory per project: PC, path, size, git state, home or archived | List matches disk | Later |
+| FR-T2 | "Bring here" plan: method, bytes, time, disk, sessions or editor to stop | Plan shown before any byte moves | Later |
+| FR-T3 | Cost line: GB, minutes, disk, power and attention note; one confirm | No hidden step | Later |
+| FR-T4 | Git mode: bundle for history + working tree sync, excludes caches | Same commit and same dirty files on target | Later |
+| FR-T5 | Verify: file count, checksums, `git fsck`, open test | Mismatch stops and reports | Later |
+| FR-T6 | Keep the source until verified; one-click rollback | Delete source only after the user says so | Later |
+| FR-T7 | PC-to-PC transfer over LAN or tailnet, resumable, progress and stop | Phone approves; bytes never go through the phone | Later |
+| FR-T8 | Move vs copy, stated in plain words | Each mode explains what happens to the source | Later |
+| FR-T9 | Estimate before, measure after; learn the real speed | Show both | Later |
+| FR-T10 | Never move profiles, logins or secrets | Transfer list excludes them | Later |
+| FR-T11 | Archive mode for folders without git (assets, UEFN) | Zip/7z with an exclude list; checksums match | Later |
+| FR-T12 | Large folders: copy once, then move only changed files | A second transfer sends only deltas | Later |
+| FR-T13 | Live copy lock: no transfer, second writer or session move while a session or editor holds the copy | Second writer gets a clear message and the holder's name | Later |
+| FR-T14 | Old copy becomes archived after verify; opening it warns and offers "move home here" | A stale copy cannot be edited by accident | Later |
+| FR-X1 | One home PC and one live copy per project, recorded in the registry | Only the home copy opens in edit mode | Later |
+| FR-X2 | Edit routes to the home PC (Where engine) | Edit suggestion names the home PC | Later |
+| FR-X3 | Open editor on the home PC: VS Code Remote-SSH over the private network, or local editor when already there | Editor opens the project folder on the home PC | Later |
+| FR-X4 | "Open folder" and "Open terminal" on the home PC; Freebuff window can be focused there | One click; remembered per project | Later |
+| FR-X5 | Clear message when the home PC is offline: wait, move the live copy, or open another copy read-only | No silent fork of the project | Later |
+| FR-X6 | Local edit mode: explicit checkout, clear "sync back before run" state, guarded sync | Two writers never overlap; sync is visible | Later (optional) |
+| FR-X7 | Freebuff does the code edits; Bufferx never runs its own AI and never replaces Freebuff's editor | No model or API keys in fbx | Built (design) |
+| FR-X8 | Remote editor access: OpenSSH server and key setup on the home PC (or a documented browser editor), tested from a second PC; no password on the command line | Second PC opens the home project over the private network | Later |
+
+### 6.8 Capability routing (Where engine)
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| FR-C1 | Tool scan: rust, cargo, node, npm, pnpm, python, pip, uv, git, docker, editors, GPU/CUDA, dotnet, java, plus OS, RAM, free disk | Tool list matches the PC; scan stored with time | Later |
+| FR-C2 | Project needs auto-detected from manifests plus `.freebuff/fbx-needs.json`; editable | Needs shown; edit sticks; nothing hidden | Later (FR-R11) |
+| FR-C3 | Action needs: start, edit, build/test, run; rules visible and editable | "Render" adds GPU need; visible in the Where bar | Later |
+| FR-C4 | Match and score: hard filters then fit score; top two reasons | A GPU job goes to the PC with the GPU; reasons shown | Later |
+| FR-C5 | Real probe on the target PC before a suggestion is trusted | "Installed" but broken tool is caught | Later |
+| FR-C6 | No match: missing list plus install guide, move project, or pick another PC with a warning | Every no-match screen has a next action | Later |
+| FR-C7 | Where bar in Drive and Tiles: suggested PC, reason, Change, one primary action | Never starts anything automatically | Later |
+| FR-C8 | Edit action goes to the home PC; offline handling per FR-X5 | Home PC named | Later |
+| FR-C9 | Start action requires allowed account, capacity and tools; blocked profiles never suggested | Policy wins over score | Later |
+| FR-C10 | New task or project: suggests the PC before files are created | "Add feature" shows Where first | Later |
+| FR-C11 | Routing log: suggestion, human choice, outcome; last-used preference | Choice visible in Activity | Later |
+| FR-C12 | Human decides: Where only suggests; no auto-start, no auto-submit | Guard test; no auto-start code path | Next |
+| FR-C13 | Suggested PC does not hold a project copy: Where shows the transfer estimate (bytes, time) and asks before any move, or offers a PC that already has it | No byte moves without confirm | Later |
+
+### 6.9 Fleet, shares and tasks
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| FR-F1 | One binary: `fbx serve` runs agent or coordinator; no extra server | Start either mode from the same exe | Later |
+| FR-F2 | PC registers: name, spec, tools, capacity, version; join token; revoke | Panel lists every PC and its state | Later |
+| FR-F3 | Task object: project, account, action, suggested PC, note; created and started by a human | Task visible before it runs; no prompt text submitted by Bufferx | Later |
+| FR-F4 | Router suggests a PC with an allowed account, tools and capacity; else waiting list or transfer offer | Never suggests a blocked profile or missing tool | Later |
+| FR-F5 | Capacity and waiting list: cap per PC, one list across PCs; a human starts each item | 5th task waits; nothing auto-starts | Later |
+| FR-F6 | Task states and logs on panel and phone | Waiting, started, running, failed, done | Later |
+| FR-F7 | Failure handling with log link and one human retry button | No auto-retry loop | Later |
+| FR-F8 | Linux agent for Omarchy (conditional D5); no headless Freebuff automation | Omarchy PC joins and takes a human-started task | Later (D5, optional) |
+| FR-F9 | Cross-person compute: with the PC owner's grant, a named person runs their own project on that PC with their own account; ownership stays with the project | Grant lets a named person start their project; either side revokes | Next (D8, D14, FR-F14) |
+| FR-F10 | Share grant: allowed project ids, max sessions, time window, disk cap; owner and guest can revoke | Limits enforced; revoke stops guest sessions | Later |
+| FR-F11 | Guest view: guest sees only their own projects, sessions and shares; never the host's projects or accounts | Guest login lists own items only | Later |
+| FR-F12 | Share audit on both sides: grant, start, stop, transfer, revoke | Both audit logs match | Later |
+| FR-F13 | Share privacy screen: PC owner can see files on their disk; guest sees own only; confirm before first transfer | Plain-words confirm shown | Later |
+| FR-F14 | Legal gate: no cross-person share ships until Freebuff answers Q12 in writing; share default off; own account only | Answer recorded in SETUP; share disabled until then | Next (D14, 5.1) |
+| FR-F15 | Share never lends an account and never adds free hours; one PC pool is stated | UI text and test | Next |
+| FR-F16 | Guest identity: guest signs in with their own Freebuff account in their own profile on the host PC; host never sees or uses guest credentials; guest view stays scoped | Guest signs in themselves; host cannot open the guest profile | Later |
+
+### 6.10 Freebuff upstream and extension
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| FR-E1 | Source and license register: open repo, licenses, what is not included (Desktop); recheck monthly | Register in docs updated; linked here | Built (Dec 15, 2026 register; recheck monthly) |
+| FR-E2 | Upstream ask: send the feature list to support@freebuff.com; save the reply | Reply recorded; features confirmed or dropped | Next |
+| FR-E3 | Contributing workflow: fork, Bun build, tests, small pull requests in the open repo | One real upstream PR opened or merged | Later |
+| FR-E4 | No reverse engineering, no patch of the installed closed Desktop app, no injection, no UI automation | Guard test and review checklist | Next |
+| FR-E5 | Supported-hook registry: documented flags, official mobile app, documented state; no undocumented automation | Hooks list with source and date | Next |
+| FR-E6 | If Freebuff shares Desktop source or gives written permission (D9): fork or build plan, version pin, parity tests | Plan exists only after a written yes | Later (D9) |
+| FR-E7 | Never bypass auth, limits, identity or telemetry; no spoofing | Review checklist; no code path | Next |
+| FR-E8 | Upstream ask list: multi-window/account mode, window title label, open-project deep link, Linux desktop build, documented local API, disable auto-update per profile | List sent; each item tracked | Next |
+| FR-E9 | ToS guard test: fbx code has no inference endpoint calls, no input synthesis, no account/limit bypass strings, no auto-start path | Test fails on any match | Next |
+
+### 6.11 Safety, secrets, reliability
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| FR-S1 | Login tokens stay in profile folders; never logged or sent | Grep logs and network: no token | Built |
+| FR-S2 | State edits: backup first, refuse if the file changed mid-edit | `.fbx-backup` exists; conflict aborts | Built |
+| FR-S3 | Every destructive action confirms and writes an audit line | Stop all, move, delete, policy change, revoke, share logged | Next |
+| FR-S4 | Limits: copy cap, free disk floor, memory warning | Soft-block with numbers | Next |
+| FR-S5 | Uninstall never deletes projects | Uninstall keeps project folders | Later |
+| FR-S6 | Local control API on loopback only; remote only over the approved transport; every call signed by a paired device. The Tool Hub service is the only LAN listener and needs per-person paired keys (FR-H10) | Unpaired call gets 401; LAN scan shows no anonymous service | Later |
+| FR-S7 | Audit log: who, what, when for starts, stops, unlocks, transfers, shares; readable, exportable | Log matches actions | Later |
+| FR-S8 | No admin rights, no drivers, no kernel service | Runs as the normal user | Built |
+| FR-S9 | LAN mode works without internet | Phone on the same Wi-Fi controls the PC | Later |
+| FR-S10 | Kill switch: "Stop all" and "Revoke all devices" accessible from panel and phone | One confirm; all sessions stop; devices revoked | Later |
+| FR-S11 | Policy and needs files: fail closed; unreadable file blocks start, offers repair | Never opens a project by accident | Next |
+| FR-S12 | Backoff and clear errors when Freebuff or a PC is offline; no retry loops | Error names the next action | Later |
+| FR-S13 | Update safety: after a Freebuff update, hooks are rechecked; a broken hook disables only that feature | App update test | Later |
+| FR-S14 | Honest-use guard: no inference endpoint calls, no synthetic input, no auto-start, no account or limit bypass | Guard test fails on any match | Next |
+
+### 6.12 Onboarding
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| FR-N1 | NEW-USER guide for a clean Windows PC, including the C++ linker | Dry run by another person, no questions | Built (dry run pending) |
+| FR-N2 | First-run wizard: find app, discover, label accounts, pick folder, test | 5 steps, no terminal needed | Later |
+| FR-N3 | `doctor` checks exe, state file, profiles, ports, later the tunnel and tools | One screen, all green or a fix line | Built |
+| FR-N4 | Every error names the next action | No bare error codes | Next |
+| FR-N5 | Packaging: zip plus startup shortcut; installer later | New PC ready in 20 minutes | Later |
+| FR-N6 | View tour on first run: Drive is the default; Tiles is one click; never open Tiles unasked | First run stays in Drive; Tiles off | Later |
+| FR-N7 | Windows and Linux docs stay current (SETUP, NEW-USER, LINUX, BOARD) | Dry run passes using docs only | Next |
+
+### 6.13 Non-functional
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| NFR-1 | Panel opens under 2 s; actions react under 200 ms | Stopwatch with 4 sessions open | Later |
+| NFR-2 | Start to ready under 30 s | `fbx start` timing (2.3 to 3.7 s today; 3 copies in 3.0 s with `fbx up`) | Built |
+| NFR-3 | 4 copies default; memory warning before the cap | 5th start refuses; warning shows free RAM | Built (cap), Later (warning) |
+| NFR-4 | No admin rights, no kernel driver | Runs as the normal user | Built |
+| NFR-5 | Works offline on the LAN | Unplug the internet; phone still controls the PC | Later |
+| NFR-6 | Every long action shows progress and can be stopped | Transfer and batch start | Later |
+| NFR-7 | Secrets never leave the PC; the phone sees state and prompts only where official | No token in logs or on the wire | Built (logs), Later (remote) |
+| NFR-8 | Same commands and output on Windows and Linux | `ls`, `up`, `down`, `bench` behave the same | Next (Windows tested; Linux cross-checked) |
+| NFR-9 | fbx's own work per command under 50 ms; 3 copies ready under 5 s | `fbx bench` and `fbx up` | Built (17 to 31 ms; 2.96 s) |
+| NFR-10 | View switch Drive to Tiles under 150 ms with 4 windows | Timed test | Later |
+| NFR-11 | Panel refresh with 4 sessions keeps 60 fps and under 5% idle CPU | Trace for 10 minutes | Later |
+| NFR-12 | Tile reflow under 200 ms after resize or layout change | Timed test | Later |
+| NFR-13 | Where suggestion under 500 ms local and 1.5 s over LAN with cached scan | Timed test | Later |
+| NFR-14 | Panel memory under 250 MB with 4 sessions and Tiles off | Measured | Later |
+| NFR-15 | No synthetic input or inference calls anywhere in fbx | Guard test passes | Next |
+
+### 6.14 Tool Hub (Workshop mode)
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| FR-H1 | Hub role: one PC marked hub; registry shows capsules, tools, GPU, OS/container runtime, free disk, queue, last seen; panel Hub card | Hub appears in panel and Where; values match `fbx hub status` | Next |
+| FR-H2 | Capsules: versioned environments (Linux container for CLI/GPU; Omarchy desktop session for GUI); manifest lists each user-facing tool, version and license, and the platform layer separately; non-open-source user-facing tools refused | Project tool manifest resolves to a capsule id; a licensed tool is refused; Omarchy/Linux, CUDA and the container engine listed as platform, not as tools | Next |
+| FR-H3 | Hub tool scan in registry; Hub provider in Where with sync size, wait time, queue and local fallback | Where lists local and hub; hub picked only when it fits | Next |
+| FR-H4 | Snapshot job: source stays on home PC; git bundle + working tree + excludes (deterministic tar archive for non-git folders) to a hub workspace; run command; stream logs with path map back; CRLF/LF by `.gitattributes`, modes from git index, outside-project symlinks refused; return artifacts or patch; home copy changes only on accept | Real `cargo test` and `npm test` run on hub; log paths map to local; no silent home edit; non-git folder snapshots with excludes | Next |
+| FR-H5 | Thin tools: opt-in wrappers for cargo, node, python; one-shot CLI to hub capsule; delta sync; stream output; return changed files; bypass list (never freebuff); kill switch; offline message | Local Freebuff runs `cargo test` through the wrapper and sees real output; wrapper off means the plain local tool | Next |
+| FR-H6 | Dev server port forward over LAN; stop frees the port | Local browser opens the forwarded URL; stop ends the hub process | Next |
+| FR-H7 | Hub desk: snapshot to hub, lock home copy with the live-copy lock (FR-X1), open GUI tool on the Omarchy desktop, connect by Moonlight/Sunshine or another Linux remote desktop; one desk session per GPU lease; results return on confirm | Blender or Godot opens the snapshot on the hub; save returns and applies on confirm; second GPU use waits for the lease | Next |
+| FR-H8 | Queue and quotas: one queue, human starts, CPU/RAM/GPU/disk/concurrency caps, wait time shown, no auto-run; one GPU lease shared by container batch jobs and the GUI desk | Second job waits; over-quota refused with numbers; one GPU job or desk session at a time | Next |
+| FR-H9 | Cache mirrors (npm, pip, cargo, Docker layers, model weights) on the hub; optional later | Second PC pulls from the hub; works offline on LAN | Later (optional) |
+| FR-H10 | LAN only in v1: hub reachable on the home LAN with per-person paired keys (SSH tunnel or signed requests); firewall scoped; no internet exposure; Tailscale or Wake-on-LAN later | LAN PC with a paired key reaches the hub; unpaired call is refused; internet scan finds nothing | Next |
+| FR-H11 | Local fallback: small toolbelt (git, editor, Node, Rust) stays; hub offline shows one clear message; local tool runs | Unplug the hub: local cargo and node run; hub job says offline; no retry loop | Next |
+| FR-H12 | Safety: no Freebuff profiles or tokens on the hub; separate workspaces; non-root containers; LAN firewall; audit job lines; hub owner sees files notice; guest access gated by FR-F14 | Hub has no Freebuff login; audit lines match jobs; notice shown | Next |
+| FR-H13 | Hub OS plan: Omarchy only on the 3060 PC (Windows 11 and Dell recovery wiped by the hub-side agent; no dual boot); native Linux containers for CLI capsules; Omarchy desktop for GUI tools; Wi-Fi AX1675x daily; wired Ethernet for install | `lsblk` shows only Linux partitions; `nvidia-smi` shows the RTX 3060; a Linux container runs cargo test; Wi-Fi and Deskflow work; dual-boot plan retired | Next |
+| FR-H14 | Human in the loop: hub jobs, thin tools and desk sessions trigger only from a human action or from Freebuff's own command in a human-started session; no scheduler, no auto-start | Guard test; no schedule or auto-start code path | Next |
+| FR-H15 | Hub agent bootstrap: token-checked `/join/hub-install.sh` installs the static Linux binary and a systemd user service with `--tags hub`, Wayland env and no sudo; the hub sends live stats and tools | One line on Omarchy starts the service; Fleet shows the hub online with stats and tool tags; service restarts after a reboot; no Freebuff account or token on the hub | Built (script and docs; real Omarchy hub run is the user's next step) |
+
+### 6.15 Speed budget (measured Dec 14, 2026; targets for new work)
+
+| Path | Measured or target | Budget |
+|---|---|---|
+| fbx own work per command | 17 to 31 ms | under 50 ms |
+| Windows process start (cmd.exe baseline) | 130 ms | not ours; the panel avoids it |
+| One copy, cold start | 2.3 to 3.7 s | under 30 s |
+| Three copies `fbx up` / `fbx down` | 2.96 s / 2.5 to 2.9 s | under 5 s |
+| fbx binary | 772 KB (release CLI) | under 2 MB |
+| Panel binary | 9.7 MB | under 20 MB |
+| View switch Drive to Tiles, 4 windows | target | under 150 ms |
+| Tile reflow on resize | target | under 200 ms |
+| Where suggestion, cached | target | under 500 ms local, 1.5 s LAN |
+| Panel idle CPU, 4 sessions, Drive | target | under 5% |
+
+Rules that keep it fast: no external process in a hot path; Win32 on Windows and `/proc` on Linux; one process table scan; 100 ms ready poll; slow scan only when a lock file says a copy may be live; I/O off the UI thread; LTO, one codegen unit, stripped binary.
+
+### 6.16 Command center (built)
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| FR-K1 | `fbx panel` runs a local dashboard and coordinator on loopback; every panel mode uses a shared token; every API call is token-checked | Panel opens with the token link; `/api/state` returns 200 with the token and 401 without it; no `--token` loads or creates the saved token | Built |
+| FR-K2 | Profile store in the panel: add, edit label/email/person/note, start, stop, restart, open folder, log; sign-in opens the real window | Add and edit save; a stopped profile shows its state; sign-in opens the real Freebuff window; no password field | In progress (add/edit tested; start/stop/sign-in click test pending) |
+| FR-K3 | Overview shows human metrics: active accounts, focus time, job success, streak, queue, 14-day rhythm, time by account, job outcomes, attention | Every card has a plain-words label and a number; empty states explain the next action | Built |
+| FR-K4 | Human-confirmed job queue: title, command, target PC or auto, required tags, project folder, send-files, timeout; local worker | A queued job runs on the local PC; a job without `confirm_human:true` is refused | Built |
+| FR-K5 | Remote agent: register, heartbeat, poll, claim one job, run, return result; tags and PC identity | An agent on another PC registers, takes a tagged job and returns output | In progress (same-PC agent test passed; real second PC pending) |
+| FR-K6 | File map across PCs: scan, store, search, roots and counts; agent push every 5 minutes | Search finds a file on the right PC; a rescan updates counts; skipped folders stay out | Built |
+| FR-K7 | Send a copy: snapshot limits, temp run, changed/new files only, Apply or Discard, unsafe paths refused | Home file unchanged before Apply; Apply writes the change; Discard leaves it unchanged; 5 MB/1200 file cap enforced | Built |
+| FR-K8 | Wait estimate with basis: history average, samples, busy time, jobs ahead, eligible workers; no fake number | A queued job shows an estimate and basis; no history shows `unknown`; a free worker shows `now` | Built |
+| FR-K9 | Metrics log and insights: launches, ready time, stops, failures, job outcomes, durations, streak, active days | Panel numbers match `metrics.jsonl`; no secret or file body is stored | Built |
+| FR-K10 | Fleet view: every PC, online state, tags, jobs done/failed, average job time, copyable agent command, LAN guidance | Fleet card matches the coordinator; the agent command works when copied | Built |
+| FR-K11 | Token gate and secret hygiene: wrong token message, no token in logs, no password storage | Wrong token shows a clear message; logs contain no token or password | Built (every panel mode token-gated; POST JSON/Origin guard; review in docs/SECURITY.md; terminal prints own link with token by design) |
+| FR-K12 | Real two-PC LAN test: one coordinator, one agent on another PC, one job and one file-map push | Job runs on the second PC; file map shows both PCs; no anonymous API | Next |
+| FR-K13 | Soak: 8 hours, 100 jobs, 4 profiles, no memory or disk leak; state refresh stays under 100 ms | Long run passes with stable memory and no stuck jobs | Next |
+| FR-K14 | Responsive panel for phone and narrow windows; keyboard focus and grayscale check | One column on a 6 inch screen; every action reachable without a mouse | Later |
+| FR-K15 | Network view: local PC, gateway, PCs and phones on the local network; scan, vendor/type/private-MAC guess, ping diagnostics, Bufferx panel name probe and `fbx net` | Network tab lists local PC, gateway, devices and Bufferx PCs; scan finds LAN devices and names other Bufferx panels; probe returns latency/TTL or no reply; CLI matches API | Built (same-PC scan, private-MAC label, gateway reply, timeout probe and live `/hello` panel probe test passed; real second PC pending) |
+| FR-K16 | Clipboard between joined PCs: send panel to PC, pull PC to panel, relay PC to PC; agent reads or writes clipboard and reports delivered/failed; clear offline/empty errors | UTF-8 text with newlines moves between any two joined PCs; offline/unknown/same-PC refused; failure shows on the source card | Built (41 lib tests; temp panel protocol tests for panel→remote, remote→local failure path and remote→remote passed; real second PC and real clipboard pull are unverified) |
+| FR-K17 | LAN pairing: `fbx panel --lan` with saved token and links, Pair a PC card, token-checked `/join` page, one-click Windows join script/downloads, PowerShell/Linux one-liners | `/join` and downloads refuse a wrong token; join script registers an agent in a test; Network tab shows Pair a PC link; LAN-off card shows the command | Built (join endpoint, downloads, join.cmd end-to-end with a local agent and job passed; real second PC pending) |
+| FR-K18 | Move workflow into Bufferx: token-checked `GET /api/migrate` plan from discovery, profiles and file map; CLI `fbx migrate [--json]`; Move workflow tab with Create profile (only where no linked/pending profile exists), pending-profile chip, Sign in / Start, Scan project files, project list, cap warning and ready banner; Accounts Start all / Stop all; guide `docs/MOVE-WORKFLOW.md` | Live plan lists accounts, projects, profiles, pending created profiles and steps, with the profile step covering linked or created profiles; tab shows a created-but-unsigned profile without a second Create form, Create and Scan buttons work, and Ready appears only when every discovered account is linked to a signed-in profile and existing project folders are mapped; file-map cap cut-offs are flagged in the step, chips and Notes; Start all/Stop all report partial failures; `fbx migrate` matches the API | Built (34 lib tests, CLI, token-checked API, temp-browser Create and Scan clicks with cap warning, empty and cap-failure batch checks passed; real sign-in, real multi-window Start all and retirement are user actions; second-PC pair stays T174/T182) |
+| FR-K19 | Recap and journal: `GET /api/recap`, `POST /api/recap/note`, `GET /api/recap/export?format=md|html`, `fbx recap [--json] [--md FILE|-] [--html FILE|-] [--note TEXT [--tag TAG]]`; Recap tab with Today, Last session, This week, notes, copy/download and timeline | Today/last session/week match the metrics and notes; a note appears in the timeline and export; Markdown and HTML downloads open and escape note text; no prompts, tokens or file bodies in the output | Built (34 lib tests, CLI, token-checked API, temp panel and browser checks; real website upload is a user action) |
+| FR-K20 | Live PC stats: agents send CPU, RAM, disk, uptime and tools on register and heartbeat; panel samples its own PC; Fleet, Network and Overview show them | A remote agent's stats appear within one heartbeat; tools merge into tags; an old agent shows Waiting for stats; no NaN or undefined in the panel | Built (temp agent stats and panel checks; real second PC remains T174/T182) |
+| FR-K21 | Unified PC transfers: file send (panel to PC), fetch (PC to panel inbox with Download), and relay (PC to PC), up to 16 MB each, status list and clear; Network tab From/To clipboard and file controls | A real agent saves an uploaded file in `Downloads/Bufferx`; fetch returns exact bytes in the inbox and downloads; relay reaches the target; names are safe, files never overwrite, offline/unknown/same-PC and missing data are refused | Built (41 lib tests; temp panel + real agent push/fetch and simulated relay; browser Network tab rendered with no console errors; real second PC unverified) |
+
+## 7. Screens
+
+### 7.1 Drive view (default)
+
+```
++------------------------------------------------------------------+
+| Bufferx   [LEGIONPC v]   [Drive] Tiles     Where: Typex [3060 v] |
++------------------------------------------------------------------+
+| ! Needs you: alex login expired                          [Open]  |
++------------------------------------------------------------------+
+| 1  bindlez    running  Typex      2m   last: tests passed [Open] |
+|                                         :64746 1.2 GB   [Stop]   |
+| 2  bindles2   running  ironruby   5m   last: editing...   [Open] |
+|                                         :63009 1.1 GB   [Stop]   |
+| 3  alex       login    -               expired            [Open] |
+| 4  roommate   stopped  -               -                [Start] |
++------------------------------------------------------------------+
+| Selected: bindlez   Details v  (port, pid, memory, log tail...)  |
++------------------------------------------------------------------+
+```
+Rules: one lane per account; main action only; details closed by default; needs strip only when needed; Where bar shows the suggested PC for the selected project or task; no prompt box (the real app takes input). Drive is the launcher, status and focus surface; one key switches lanes and brings the real window forward.
+
+### 7.2 Tiles view (opt-in full view)
+
+```
++------------------------------------------------------------------+
+| Bufferx dock (always on top, top edge): [Drive] [Tiles]          |
+| [Tabs][2-up][2x2][3+1][Focus]   Where: Typex [LEGIONPC v]        |
+| [1 bindlez *] [2 bindles2] [3 alex] [4 roommate]                 |
++------------------------------------------------------------------+
+| REAL Freebuff window 1         | REAL Freebuff window 2          |
+| bindlez - Typex                | bindles2 - ironruby             |
+| (the app itself; no copy)      | (the app itself; no copy)       |
++--------------------------------+---------------------------------+
+| REAL Freebuff window 3         | REAL Freebuff window 4          |
+| alex                           | roommate                        |
++--------------------------------+---------------------------------+
+```
+Rules: on one monitor the Bufferx window shrinks to this always-on-top dock; tiles fill the work area below it and never overlap the dock. With two monitors, keep the full panel on one screen and send tiles to the other. Clicks and keys go to the real app; a missing window shows a placeholder with Open; tabs switch in one click; Drive hides tiles and closes the dock back to the full panel; layouts are remembered.
+
+### 7.3 Phone
+
+```
+[ Driving: LEGIONPC v ]   Now | PCs | Projects | Activity
+-------------------------------------------------------
+NEEDS YOU (1)
+  alex - login expired                          [Open]
+-------------------------------------------------------
+bindlez . Typex . LEGIONPC
+  running 4m . :64746 . 1.2 GB       [Continue in Freebuff]
+  last: tests passed                  [Focus] [Stop]
+-------------------------------------------------------
+```
+Rules: one column; 44 px targets; read-only until Drive is on; "Continue in Freebuff" opens the official app; Bufferx sends no prompts; no tokens or file bodies; transfers go PC to PC.
+
+### 7.4 Where bar and share card
+
+```
+Where: Typex needs GPU (CUDA) and Node 22.
+       LEGIONPC (this PC)  RTX 3050, Node 22, warm, 1 session
+       [Start here]  [Change PC]  Why?  (3050 PC offline 3h)
+```
+Share card: "Jens grants Steve: 2 sessions max, 7 days, 20 GB disk, own account only. Jens can see files on this PC. Either side can revoke. [Grant] [Cancel]." Share stays off until Freebuff answers Q12.
+
+### 7.5 Hub card and job plan
+
+```
++------------------------------------------------------------------+
+| Hub: 3060-PC  online   RTX 3060   12 GB free   queue 1           |
+| Capsules: rust-1.9 (warm)  node-22 (warm)  py-cuda (cold)        |
+| Job: Typex - cargo test - hub rust-1.9 - sync 12 MB - ~40 s      |
+| [Send to hub]  [Run local instead]  [Cancel]                     |
++------------------------------------------------------------------+
+```
+Rules: shows hub, capsule, sync size and wait; a human starts it; local fallback sits beside it; a thin tool shows "via hub" in plain words; nothing auto-starts.
+
+## 8. Remote access and pairing
+
+- The command center binds `127.0.0.1:8787` by default. For the home LAN, use `fbx panel --lan` (binds `0.0.0.0`, saves a token and links) or `fbx panel --bind 0.0.0.0 --token <secret>`; a non-loopback bind without an explicit token loads or creates the saved token, and every API call is checked. Open the join link from the Network tab on the other PC and run the join script or one-liner; allow inbound TCP on the panel port for `LocalSubnet` only in Windows Firewall. The phone path stays Tailscale Serve on the PC, which exposes the local port on your own private network with HTTPS; no router port, no public link. Tailscale Personal is free for personal use.
+- Pairing: the panel shows a QR with a one-time code. The phone stores a device key. The panel lists devices and can revoke one.
+- Every action records the device and time in the audit log.
+- LAN fallback: same pairing, local address, opt-in per PC.
+- Chat: the official Freebuff mobile app follows and continues chats on the PC. Bufferx does not proxy prompts. Remote desktop (RDP/VNC over the private network) is the fallback for driving the real window.
+- If work Wi-Fi blocks the tunnel, use the phone hotspot. The app says which case it is in.
+
+## 9. Decisions
+
+| ID | Decision | Options | Recommendation | State |
+|---|---|---|---|---|
+| D1 | Project ownership default | A: locked = exclusive, cleared = shared. B: everything exclusive. C: everything shared | A | **Decided (Dec 14, 2026): A** |
+| D2 | Architecture | A: one local service owns state; panel and phone are clients. B: panel-first | A. Phone, moves and PCs need the same service | Open (gates T077; T046) |
+| D3 | Phone transport | A: Tailscale Serve. B: public tunnel. C: LAN only | A | Open (gates T086; T046) |
+| D4 | Phone scope | A: state and start/stop; chat via official app. B: full editor | A | Open (see D13) |
+| D5 | Omarchy PC as worker | A: build a Linux agent later. B: leave it out | A, after other work | Open |
+| D6 | Co-driver depth | A: explains, previews, one action. B: autonomous | A. Autonomous operation breaks 5.1 | Open |
+| D7 | Whose accounts are the 4 groups? | A: different people. B: one person. C: paid accounts | A | **Decided (Dec 14, 2026): A. Girlfriend and roommates, two per PC.** |
+| D8 | Cross-person share model | A: PC owner grants a person. B: project owner invites a PC. C: both | C as full goal, A first; either side revokes | Open (D14) |
+| D9 | Freebuff extension level | A: upstream only until Desktop source or written permission. B: fork open components. C: no changes | A | **Decided (Dec 15, 2026): A. No binary patches, no reverse engineering.** |
+| D10 | Views | A: Drive default, Tiles opt-in. B: Tiles default. C: one dense view | A | **Decided (Dec 15, 2026): A, by user request.** |
+| D11 | Editing model | A: one live copy on home PC, remote editor. B: local edit + sync. C: two-way sync | A first, B later as FR-X6 | Open (gates T102; T046) |
+| D12 | Where behavior | A: suggest, human clicks. B: auto-start. C: always ask | A. B breaks 5.1 | **Decided (Dec 15, 2026): A** |
+| D13 | Phone prompt path | A: official Freebuff mobile app. B: remote desktop. C: Bufferx submits prompts | A + B fallback; C is dropped | **Decided (Dec 15, 2026): A/B, C dropped (5.1)** |
+| D14 | Cross-person sharing gate | A: off until Freebuff answers in writing. B: ship without asking | A (5.1, FR-F14) | **Decided (Dec 15, 2026): A** |
+| D15 | "New feature" meaning (Where engine) | A: both new projects and tasks in a project. B: tasks only. C: new projects only | A | Open (design default A; T046 confirms) |
+| D16 | Tiles implementation | A: move and resize real windows. B: embed or capture windows. C: synthetic input | A only. B/C break 5.1 and add risk | **Decided (Dec 15, 2026): A** |
+| D17 | Board source | A: `board/board.json` with generated Markdown and HTML. B: hand-kept Markdown + separate site | A | **Decided (Dec 15, 2026): A** |
+| D18 | Tiles view on one monitor | A: Bufferx becomes a slim top dock strip; tiles use the area below. B: panel hides, hotkey shows it. C: panel stays a separate window | A; full panel on the other monitor when there are two screens | **Decided (Dec 15, 2026): A (design default; change if you prefer B or C)** |
+| D19 | Repo visibility and release | A: keep repo, docs and email draft private for now; revisit public release later. B: public now | A | **Decided (Dec 15, 2026): A. Private for now; revisit in a few months after Freebuff answers Q12/Q13. Private does not change the Terms.** |
+| D20 | Tool Hub scope | A: remote tool use (builds, tests, GPU jobs, CLI tools) + remote desktop for GUI tools. B: caches first. C: all | A; caches optional later (FR-H9) | **Decided (Dec 15, 2026): A** |
+| D21 | Hub PC and OS | A: 3060 PC, Windows 11 + WSL2 now, Linux dual boot later. B: main PC. C: new server. Revised: 3060 PC, Omarchy only on the whole 500 GB disk; Windows and Dell recovery wiped; no dual boot | A, revised | **Decided (Dec 15, 2026; revised same day): 3060 PC, Omarchy only. The hub-side agent owns the wipe/install; no dual boot. Wi-Fi AX1675x; wired Ethernet for install.** |
+| D22 | Tools allowed on the hub | A: open-source user-facing tools only; platform layer (Omarchy/Linux, NVIDIA driver, CUDA runtime, Docker/Podman) allowed as base prerequisite. B: also licensed tools, one user at a time | A | **Decided (Dec 15, 2026): A** |
+| D23 | Where Freebuff runs | A: on each PC; hub never runs accounts. B: on the hub | A | **Decided (Dec 15, 2026): A. Lend the tools, not the account.** |
+| D24 | Hub fallback | A: small local toolbelt stays. B: hub only | A | **Decided (Dec 15, 2026): A** |
+| D25 | Hub network | A: same home LAN, hub can stay on. B: remote over Tailscale | A for v1; remote later | **Decided (Dec 15, 2026): A** |
+| D26 | Hub budget | A: existing PCs only. B: add SSD/RAM. C: new server | A for the pilot | **Decided (Dec 15, 2026): A** |
+| D27 | Hub power, input and encryption | A: always-on hub, monitor auto-off, Deskflow for cross-OS keyboard/mouse, skip LUKS on the home LAN (or USB keyboard/TPM), measure idle and add tested overnight suspend/WoL; B: keep Windows input tools; C: full encryption without a boot keyboard | A | **Decided (Dec 15, 2026): A. Mouse Without Borders is Windows-only; Deskflow replaces it. Wake-on-LAN needs Ethernet; Wi-Fi wake is not trusted.** |
+
+## 10. Milestones
+
+| ID | Goal | Done when |
+|---|---|---|
+| M0 | Core, CLI, docs, board (done) | CLI works; discovery; spec, board, site exist |
+| M1 | Ownership and registry | 2 accounts from panel; locked project refuses wrong profile; one-screen allow |
+| M2 | Drive view (default) | 2 accounts can run a real session from Drive view with no terminal; 4 lanes fit; keyboard works |
+| M3 | Tiles view (opt-in full view) | 2 and 4 real windows tile, take input, switch tabs; Drive hides and restores them |
+| M4 | Co-driver and needs-you | Panel says what needs you; action previews; 2 clicks |
+| M5 | Where engine | A project with a GPU need routes to the 3060 PC; missing tool shows a fix; edit names the home PC |
+| M6 | Phone and remote | Phone pairs; starts and stops; continues chat in the official app; no token or prompt leaves Bufferx |
+| M7 | Transfers and live copy | Move Typex with plan, verify, rollback; edit through remote editor on home PC |
+| M8 | Fleet and shares | Human-started task on a free PC visible on phone; share works only with grant and a written Freebuff answer |
+| M9 | Freebuff upstream | Source register, upstream asks recorded, guard tests pass, one contribution path ready |
+| M10 | Linux agent (conditional D5) | Omarchy PC joins and takes a human-started task |
+| M11 | Release | New person reaches 1 account; two people reach 2; all demos recorded; every FR Built or Dropped |
+| M12 | Tool Hub (Workshop mode) | On the 3060 hub: one real build/test via snapshot job, one CLI command via thin tool, one GUI desk session; fallback works; no Freebuff accounts on the hub |
+| M13 | Command center (built) | One panel shows accounts, jobs, file map, fleet, network devices, Pair a PC join link, Move workflow (accounts imported, sign-in checklist, project scan, ready banner, Start all / Stop all) and metrics; a local job and an agent job run; Apply/Discard works; wait estimate and token gate pass; clipboard reaches an agent; real two-PC LAN test is the remaining gate |
+
+## 11. Open questions
+
+| ID | Question | Why it matters |
+|---|---|---|
+| Q1 | Is Z760 this PC or another PC? (Measured: LEGIONPC, i5-11400, 15.7 GB) | Correct machine record |
+| Q2 | Did "3gb RAM" mean 32 GB? | Capacity planning |
+| Q3 | What is "murpyette.mamagmail.com"? | A PC, an email, or both |
+| Q4 | Which email owns which project? | Fills allow-lists and labels |
+| Q5 | Which projects are exclusive, shared? | Fills SETUP section 6 |
+| Q6 | iPhone, Android, or both? | Answered: iPhone only (Dec 14, 2026) |
+| Q7 | Does the official Freebuff mobile app show your PC chats on your iPhone today? | Confirms the D13 chat path |
+| Q8 | Does work Wi-Fi allow a personal VPN? | Remote plan |
+| Q9 | What projects live on the 3060 PC? | Answered in part (Dec 15, 2026): another agent on the 3060 PC handles backup and the wipe; not the Bufferx agent |
+| Q10 | D5: Linux worker, yes or no? | M10 in or out |
+| Q11 | Which editor should remote edit open by default: VS Code Remote-SSH, a browser editor, or just Explorer/terminal? | FR-X3 |
+| Q12 | Written answer from Freebuff: is cross-person PC sharing (own account, own project, owner grants) allowed? | Gates M8 shares (FR-F14) |
+| Q13 | Is the Desktop source available, or will Freebuff allow a fork in writing? | Gates D9 L2 (FR-E6) |
+| Q14 | Which PC is the home for Typex, ironruby and the UEFN projects? | Fills home PC records |
+| Q15 | What tools are on the 3060 PC now, and on its Omarchy hub (languages, GPU, Docker)? | First tool scan (FR-C1) and hub capsules |
+| Q16 | Which monitor and how many tiles by default for Tiles view? | FR-G8, FR-G9 |
+| Q17 | Which paid plan do you plan to buy, and for which account? | Shows plan state; honest use (5.1) |
+| Q18 | What are the 3060 PC specs (RAM, free disk, Windows edition, LAN)? | Partly answered: i5-12400, RTX 3060, 500 GB disk, Killer Wi-Fi 6E AX1675x (Intel AX210), Killer E3100G Ethernet, Wi-Fi-only daily. RAM and disk health still open. |
+| Q19 | Which open-source tools and versions must the first capsule have (Rust, Node, Python, PyTorch)? | First capsule manifest |
+| Q20 | Where is the USB drive for the Linux dual boot, and when? | Answered (Dec 15, 2026): no dual boot; hub wiped to Omarchy only. USB is used only for the Omarchy installer. |
+| Q21 | Which project is the pilot for snapshot jobs, thin tools and the hub desk? | T158 pilot demo |
+| Q22 | Which people use the hub, and may each have their own account on it? | Quotas, separation and guest gate |
+
+## 12. Definition of finished
+
+Tick every line. Then the product is finished.
+
+- [ ] 2 real accounts (one per person) run at once on the main PC; 3 as a stretch; 4 lanes fit in Drive view.
+- [ ] A shared project opens in every allowed profile without a lock error.
+- [ ] An exclusive project refuses every other profile, with a clear fix.
+- [ ] Policy change works in one screen and writes an audit line.
+- [ ] Drive view is the default: 4 accounts start, switch and stop with the keyboard, no terminal, details closed.
+- [ ] Tiles view is opt-in: 4 real Freebuff windows tile with tabs; typing goes to the real app; Drive hides and restores them.
+- [ ] Co-driver explains each state and previews every action it offers.
+- [ ] Where engine picks a PC with the tools, explains why, probes it, and shows the fix when no PC fits.
+- [ ] Edit opens the home PC's live copy through a remote editor; stale copies are archived and warn.
+- [ ] Phone pairs by QR; from another network it shows state, starts and stops sessions, and hands chat to the official Freebuff app; no token or prompt leaves Bufferx.
+- [ ] A project moves between PCs with plan, cost, verification and rollback.
+- [ ] A human-started task runs on a free PC in the fleet and shows on the phone; nothing auto-starts.
+- [ ] Cross-person share works with a grant, own account only, limits and revoke, after a written Freebuff answer.
+- [ ] A new person reaches 1 account; two people reach 2, with the guide and the wizard.
+- [ ] fbx builds and runs on Windows and on Linux (Omarchy), same commands.
+- [ ] Freebuff source and license register is current; upstream asks are recorded; guard tests pass; no binary patch, no synthetic input, no inference calls.
+- [ ] Every required FR in this spec is `Built` or `Dropped` with a reason in the change log; optional FRs (FR-X6, FR-G10, FR-F8) are `Built`, `Dropped`, or marked `Optional - not in v1`; no P0 or P1 bug is open.
+- [ ] Board totals are current; every milestone demo is recorded; SETUP.md has no unanswered question.
+- [ ] Hub runs one real build/test via a snapshot job and returns logs and artifacts; the home copy changes only on accept.
+- [ ] A thin CLI tool (`cargo` or `node`) works inside a local Freebuff session, with a kill switch and local fallback.
+- [ ] One open-source GUI tool opens on the hub via remote desktop; one person at a time per GPU.
+- [ ] The hub holds no Freebuff profiles or tokens; open-source tools only; LAN only; a human starts every job.
+- [ ] Hub offline: the local toolbelt works and hub jobs say offline.
+- [ ] Command center: one panel shows accounts, jobs, file map, fleet and metrics; a local job and an agent job run; Apply/Discard works; wait estimate and token gate pass.
+- [ ] Real two-PC LAN test passes; no anonymous API; an 8-hour soak leaves no stuck job or memory leak.
+
+## 13. Change log
+
+| Date | Change |
+|---|---|
+| Dec 14, 2026 | v1.0. Phone, project mobility, co-driver and fleet added as first-class scope. D1 raised. Scoped unlock replaces blanket unlock. Task list added. |
+| Dec 14, 2026 | D1 decided: A. Phone target: iPhone only. |
+| Dec 14, 2026 | Speed pass: parallel up/down, one scan for ls, 100 ms poll, LTO/strip. Linux backend and musl binary. 3 copies 8.9 s serial vs 2.96 s parallel. |
+| Dec 14, 2026 | Account limits recorded (5.1). D7 raised and decided: A, different people, two per PC. |
+| Dec 14, 2026 | Auto-discovery added (FR-R10): 37 projects, 4 accounts, 36 exclusive, 1 shared. |
+| Dec 14, 2026 | GPUI panel first version code (FR-P13): builds and opens; actions not clicked yet. FR-F9 and D8 added. |
+| Dec 15, 2026 | **v2.0.** Drive view (default) and Tiles view (opt-in) added as the core panel. Where engine, live-copy editing, honest-use rules from the Freebuff Terms (Dec 26, 2026), Freebuff upstream-only extension policy, cross-person share gate. Board system: `board/board.json` renders to TASKS.md and board.html. |
+| Dec 15, 2026 | **v2.1.** Tool Hub (Workshop mode) added after user answers: 3060 PC hub with Windows 11 + WSL2 now and Linux dual boot later; remote tool use plus remote desktop for GUI tools; open-source tools only; Freebuff stays on each PC; small local fallback; home LAN; existing PCs only; repo private for now. Decisions D19-D26, requirements FR-H1..H14, milestone M12, tasks T143..T162. |
+| Dec 15, 2026 | **v2.2.** Command center built: `fbx panel` local dashboard and coordinator, `fbx agent` remote worker, human-confirmed job queue, file map across PCs, snapshot send/return with Apply/Discard, wait estimate with basis, metrics and insights, token gate. New section 5.7, requirements FR-K1..K14, milestone M13, epic E14. Tool Hub protocol, failure cases and staging added to 5.6. |
+| Dec 15, 2026 | **v2.3.** Network view and clipboard send built: Network tab and `fbx net` scan PCs/phones on the local subnet, show basic diagnostics and ping; clipboard from the panel PC reaches a selected Bufferx PC. New section 5.8, requirements FR-K15..K16, tasks T179..T182. |
+| Dec 15, 2026 | **v2.4.** Hub OS decision revised (D21): 3060 hub becomes Omarchy-only; Windows 11 and Dell recovery wiped by the hub-side agent; no dual boot. D27 adds hub power/input/encryption: Deskflow replaces Mouse Without Borders, skip LUKS or use USB keyboard/TPM, measure idle and add tested suspend/WoL. Wi-Fi AX1675x (Intel AX210) and E3100G Ethernet recorded. Tool Hub text updated from WSL2/Windows to Omarchy/Linux; tasks T143, T145, T146, T154, T161, T182 updated; T183-T185 added (T183 depends on T045 backup); handoff in `docs/HUB-OMARCHY-HANDOFF.md`. |
+| Dec 15, 2026 | **v2.5.** LAN join flow: `fbx panel --lan` opens the panel on the home LAN, loads or creates a saved token and saves panel/join links. Network tab adds a Pair a PC card; token-checked `/join` page serves `Join-Bufferx.cmd`, `fbx.exe`, the static Linux binary and PowerShell/Linux one-liners; local PC IP refreshes. New FR-K17 and T186; setup, handoff and firewall notes updated. |
+| Dec 15, 2026 | **v2.12.** Drive view and release hardening: Drive is the default tab with account lanes (4 fit, extra accounts fold into an N-more row), horizontal needs-you strip, details drawer (state, port, pid, memory, uptime, folder, note, log, actions, Esc close), batch controls, empty state and keyboard 1-4 / Enter / Esc; `POST /api/profile/focus` brings a running profile's visible window to the front on Windows; agents report a `transfers` capability, old agents get an Old agent badge, Copy join link and 409 update errors, while still receiving panel clipboard; security review in `docs/SECURITY.md` (token required in every panel mode including loopback, JSON Content-Type and same-origin Origin guard on POST, canonical inbox check, token file permissions, security headers, no-token tests for all 37 API routes). 43 lib tests. |
+| Dec 15, 2026 | **v2.11.** Unified PC network pass: `/hello` lets LAN Scan name other Bufferx panels; clipboard moves between any two joined PCs (`/api/clipboard/transfer`, `clipboard_get` poll, agent read reply, panel inbox or target delivery, direction-aware status); file transfers push from panel to remote (`Downloads/Bufferx`), fetch remote to panel inbox with token-checked Download, or relay remote to remote through `POST /api/transfers` with 16 MB limit, safe names, persisted queue/inbox, status list and clear. Network tab adds From/To clipboard and file cards, transfer list and panel-found labels. Follow-up: empty files allowed, transfer/clipboard replies retry and are idempotent, From/To selects auto-fix a same-PC pair, Network auto-scans once on first open and offers Copy join link on unpaired panel rows. 41 lib tests. |
+| Dec 15, 2026 | **v2.10.** Panel performance pass: 15 s passive device cache and a separate 15 s local network cache that refreshes after expiry even when a Scan is cached; metrics events cached by path, size and modified time; log tail reads only the last 512 KB, keeps a line at the window edge and widens only if it has fewer than N lines; `build_state` reads the log once per profile; `fbx bench` adds metrics log, `recap (warm)` and project scan lines. Measured: `/api/network` 68 to 76 ms each call before, cold 72.0 ms then 11.3 ms and 1.2 ms after; after Scan 10.6 ms, 51.8 ms after 15 s local expiry, then 1.2 ms; warm `/api/state` 2.1 to 2.2 ms; metrics cache invalidates on append (60 s to 90 s in a temp panel); 1.3 MB log tail correct. 37 lib tests. |
+| Dec 15, 2026 | **v2.9.** Project registry list (T017): `ProjectInfo.home_pc` defaults to this PC and is preserved from the last registry; registry-only project records are merged back so a missing state file cannot drop them; `fbx projects [--json]` lists every project with policy, account, copies, home PC, path and missing flag. Recap live-session card says `1 live session now` when no session started today and live time comes from an earlier day. 34 lib tests. |
+| Dec 15, 2026 | **v2.8.** Recap uses local calendar days: sessions and live time that cross midnight are split by local day, a session counts once on its start day, the panel/CLI/export show the local date and local clock time, and day starts handle DST offset changes. Markdown export escapes HTML and Markdown metacharacters. The Omarchy hub unit sets a PATH for user tools and the installer enables then restarts the service, so a rerun picks up a new token or binary. 32 lib tests. |
+| Dec 15, 2026 | **v2.7.** Recap and journal built: `GET /api/recap`, `POST /api/recap/note`, `GET /api/recap/export`, `fbx recap` with `--json`, `--md`, `--html` and `--note`; Recap tab with Today, Last session, This week, notes, copy/download and timeline. Live PC stats built: agents send CPU/RAM/disk/uptime/tools on register and heartbeat, the panel samples itself, and Fleet/Network/Overview show them. Omarchy hub bootstrap built: token-checked `/join/hub-install.sh` installs a systemd user service with `--tags hub` and Wayland env; guides `docs/RECAP.md` and `docs/HUB-TOOLS.md`. New section 5.10, FR-K19, FR-K20, FR-H15, T190-T193. |
+| Dec 15, 2026 | **v2.6.** Move workflow into Bufferx: `GET /api/migrate` and `fbx migrate [--json]` build a read-only plan from discovered accounts/projects, profiles and file map; Move workflow tab creates profiles per unlinked account, starts sign-in windows, scans project files, lists projects and shows Ready to retire the old workflow only when every found account is linked to a signed-in profile and existing project folders are mapped; Accounts adds Start all / Stop all. New section 5.9, FR-K18, T187-T189, guide `docs/MOVE-WORKFLOW.md`; spec, README, setup, new-user and handoff notes updated. |
+
+## 14. Build system: board and website
+
+- `board/board.json` is the only task source: epics, milestones, tasks, status, focused days, owner, dependencies, "Done when".
+- `tools/board.rs` (`fbx-board`) validates the board, computes columns (Ready, Doing, Blocked, Backlog, Done), totals, days remaining, buffer, calendar weeks and finish dates, then writes both views.
+- Agent view: [TASKS.md](TASKS.md). Same columns, same numbers, next task on top. Start here in a new session.
+- Human view: [board.html](board.html). A single-file website with the same data: columns, filters, progress, milestones, human queue. Open it in a browser.
+- Rules: one task in Doing at a time; pull the top Ready task; a task is done only when its "Done when" is true and the spec status matches; update `board/board.json`, run `cargo run --release --bin fbx-board`, then `cargo run --release --bin fbx-board -- --check` to prove both views match.
+- Estimates: half-day steps; one focused day = 6 hours; 25% buffer; 5 focused days per week for the headline date, with a 3-day week shown too. Re-estimate when a task changes; no fake precision.
+- Command center work is epic E14 and milestone M13. The built pieces are FR-K1..FR-K11 plus FR-K15..FR-K21; the hub bootstrap is FR-H15; the remaining gates are the real two-PC LAN test (FR-K12, includes the second-PC network and clipboard check T182), an 8-hour soak (FR-K13) and the responsive/accessibility pass (FR-K14).
+- Tool Hub work is epic E13 and milestone M12. Contracts come first (T144); repo visibility (T162) is ready now. Hub prep (T143) waits on T183 (hub-side agent: T045 backup, then wipe Windows + Dell recovery and install Omarchy only); T184 (Deskflow input) and T185 (energy plan) follow T183. The rest waits on the Where, transfer and phone foundations, and on the command center (E14) for the local job and file-map layer.

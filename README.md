@@ -1,0 +1,116 @@
+# Bufferx (`fbx`)
+
+The control room for Freebuff work across your own accounts and PCs. Run several real Freebuff accounts on one PC, each with its own login. No extra Windows users for isolation.
+Bufferx is for different people, each with their own account. Freebuff allows one free account per person, and free accounts on one device share the daily pool. Bufferx drives the official Freebuff apps only: every session and prompt is started by a human. Read [SPEC 5.1](docs/SPEC.md) before you plan accounts or sharing.
+
+The finished product in the spec has two views:
+- **Drive view (default):** the small panel for steering 2 to 4 accounts. One lane per account, state, project, last line, one main action. Keyboard first.
+- **Tiles view (opt-in):** the real Freebuff windows for each account, tiled with tabs, like opening them by hand.
+
+Today: the CLI works on Windows; a static Linux binary builds; the **Command center** works: `fbx panel` opens a local dashboard and coordinator, `fbx agent` joins another PC, and the panel opens on the built **Drive view** (default tab: account lanes, needs-you strip, details drawer, Start all / Stop all, keyboard 1-4 and Enter; running lanes have **Open window** which brings the real Freebuff window to the front on Windows). The panel also shows accounts, jobs, file map, fleet, live PC stats and metrics. The **Network** tab finds other Bufferx panels on the LAN (it scans once by itself on first open), pairs PCs, and moves clipboard text and files between joined PCs (send, fetch with Download, or relay; 0 to 16 MB per file). Existing Freebuff accounts and projects can be moved in from the **Move workflow** tab; see [docs/MOVE-WORKFLOW.md](docs/MOVE-WORKFLOW.md). The **Recap** tab shows what got done today, last session and this week, and exports Markdown or a shareable HTML page; see [docs/RECAP.md](docs/RECAP.md). The 3060 hub can join with one line as a systemd user service; see [docs/HUB-TOOLS.md](docs/HUB-TOOLS.md). The GPUI panel is an earlier optional window. Tiles view, phone, Where engine and hub capsules are planned in the spec and board. Do not open a prompt box in Bufferx: every prompt goes in the real Freebuff window. Other PCs that joined before v2.12 run an old agent: they still receive clipboard text, but file transfers and clipboard pull from them are refused with an update message. On that PC, run the join script again to update the agent.
+
+## Start here
+
+| Read this | What it gives you |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Rules for multiple agents working at once: shared kanban, claim, done, block and release commands, hot files, checks and pull request style |
+| [docs/SPEC.md](docs/SPEC.md) | Complete product spec v2.12: Command center, Drive view, Network view, Pair a PC join flow, clipboard and file transfers, Move workflow, Recap and journal, live PC stats, Tiles view, Where engine, live copy, phone, fleet, Tool Hub (Workshop mode), honest use, Freebuff upstream policy |
+| [docs/SECURITY.md](docs/SECURITY.md) | Security review: trust model, token gate for every route, old-agent guard, path and command checks, what is fixed and what remains |
+| [docs/board.html](docs/board.html) | **Board website:** Kanban board, estimates, days left, finish dates, filters, needs-you list |
+| [docs/TASKS.md](docs/TASKS.md) | Board agent view (same data as the website). Pull the top Ready card |
+| [docs/BOARD.md](docs/BOARD.md) | How the Kanban works: columns, estimates, update rules, generator commands |
+| [docs/FREEBUFF.md](docs/FREEBUFF.md) | Freebuff source and license register, Terms rules, upstream asks, draft email |
+| [docs/SETUP.md](docs/SETUP.md) | Your setup today: PCs, emails, projects, project rules, open questions |
+| [docs/NEW-USER.md](docs/NEW-USER.md) | Steps for another person to set up a PC, with every command |
+| [docs/MOVE-WORKFLOW.md](docs/MOVE-WORKFLOW.md) | Move existing Freebuff accounts and projects into Bufferx: checklist, sign-in, scan files, daily work and retire the old workflow |
+| [docs/RECAP.md](docs/RECAP.md) | Recap and journal: today, last session, this week, notes, share/download, privacy and API |
+| [docs/HUB-TOOLS.md](docs/HUB-TOOLS.md) | Omarchy hub: one-line agent service, tool install stages, test jobs and what is still planned |
+| [docs/HANDOFF.md](docs/HANDOFF.md) | What works now, facts not to learn twice, and how to continue |
+| [docs/SPEED.md](docs/SPEED.md) | Speed experiment: numbers, what changed, what is left |
+| [docs/LINUX.md](docs/LINUX.md) | Build and run fbx on Linux (Omarchy) |
+| [docs/HUB-OMARCHY-HANDOFF.md](docs/HUB-OMARCHY-HANDOFF.md) | Handoff for the 3060 hub PC: wipe Windows + Dell recovery, Omarchy-only install, Wi-Fi/NVIDIA checks, Deskflow input, energy plan, agent communication |
+
+## Quick check
+
+```bash
+cargo build --release
+./target/release/fbx.exe doctor
+./target/release/fbx.exe discover
+./target/release/fbx.exe panel
+```
+
+All commands and the full first-run steps are in [docs/NEW-USER.md](docs/NEW-USER.md).
+
+## Command center (built)
+
+`fbx panel` starts the local dashboard and coordinator on `http://127.0.0.1:8787` (use `--port <n>` if that port is busy). The local PC is also a worker. Every panel mode uses a shared token: if you do not give `--token`, it loads the saved token from `%APPDATA%\fbx\panel_token` or creates one. Open the printed link (it includes the token); the page opens on Drive, then Overview, Move workflow, Accounts, Work, Files, Network, Fleet and Recap.
+
+```bash
+# one PC
+./target/release/fbx.exe panel
+
+# home LAN: binds 0.0.0.0, creates or reuses a saved token, saves panel and join links
+./target/release/fbx.exe panel --lan --port 8788
+
+# easiest join: open the Pair a PC link from the Network tab on the other PC
+# manual agent command (token is saved in %APPDATA%\fbx\panel_token)
+./target/release/fbx.exe agent --coord http://192.168.1.20:8788 --token "<secret>" --tags rust,node
+
+# map files on this PC (or pass folders)
+./target/release/fbx.exe files scan
+./target/release/fbx.exe files scan C:/Project/typex
+./target/release/fbx.exe files find note
+
+# see PCs and phones on this network (scan wakes ARP; ping gives latency/TTL)
+./target/release/fbx.exe net --scan
+./target/release/fbx.exe net --ping 192.168.1.1
+```
+
+What works: Drive lanes with keyboard 1-4, Enter, Esc, needs-you strip, details drawer and Start all / Stop all; add and edit accounts; start, stop, restart and open the real window (Open window focuses a running profile's visible window on Windows); queue a human-confirmed shell/tool command on `auto` or a named PC; require tags; send a copy of a project and return only changed files for Apply or Discard; search the file map across PCs; see wait estimates with their basis; see 14-day metrics, charts and attention lines; copy the agent command from Fleet; see live CPU, RAM, disk, uptime and tool tags for every joined PC; add journal notes and export a recap from the **Recap** tab (`fbx recap` in the terminal); list every project with its policy, account, copies and home PC with `fbx projects`. The Network tab shows the local PC, router and devices on the same IPv4 subnet (phones appear as guesses from the MAC; private MACs are labeled `Private address`), with ping diagnostics and names for other Bufferx panels found on the LAN; use the **Pair a PC** card to copy or open a join link on the other PC (it offers `Join-Bufferx.cmd` for Windows, a PowerShell one-liner, and a static Linux binary or `curl` one-liner). After a PC joins, **Clipboard between PCs** moves text from any PC to any PC (panel to PC, PC to panel, or PC to PC), and **Files between PCs** sends a file to another PC (`Downloads/Bufferx` there), fetches a file from another PC into the panel inbox with a Download button, or relays PC to PC. One file at a time up to 16 MB; clipboard text up to 512 KB. Each transfer shows its status, saved path and any error. PCs on an old agent show **Old agent** and **Copy join link**; rerun the join script there to update. Phones can be seen and pinged but cannot receive clipboard text or files. Clipboard text, files and the token cross the LAN over plain HTTP; use LAN mode only on your home network.
+
+Jobs are tool commands, not Freebuff prompts. A human queues every job; there is no scheduler or auto-start. Jobs run as your OS user with your tools. The command center never stores a password and never submits a prompt. In LAN mode, treat the token like a password: anyone who has it can queue commands on this PC.
+
+## Move your workflow
+
+Existing Freebuff user? Bufferx reads the accounts and projects already on this PC and moves your daily work into the panel; the full guide is [docs/MOVE-WORKFLOW.md](docs/MOVE-WORKFLOW.md). Start the panel with `--lan`, open the panel link, then open the **Move workflow** tab. Create a **profile** (one separate Freebuff data folder and login for one account) for each account found, press **Sign in / Start** and sign in once in the real Freebuff window, then press **Scan project files**. Use **Accounts** (Start all, Stop all), **Work**, **Files** and **Network** for your day. When the tab shows **Ready to retire the old workflow**, stop using the old workflow. The terminal shows the same checklist: `fbx migrate` or `fbx migrate --json`.
+
+## GPUI panel (optional earlier window)
+
+The GPUI panel runs over the same core: profile list with state, port and memory; start, stop, restart, open folder; live log. It needs the Windows SDK 10.0.26100 (`fxc.exe` and `rc.exe`). Run it from the Bufferx project folder:
+
+```bash
+export GPUI_FXC_PATH="C:/Program Files (x86)/Windows Kits/10/bin/10.0.26100.0/x64/fxc.exe"
+cargo run --release --features panel --bin fbx-panel
+```
+
+The binary is `target/release/fbx-panel.exe`. Profiles are read from `./profiles`, so start it from the project folder. The Drive view is built in the Command center (SPEC 5.11), not in the GPUI panel. Tiles view is specified in SPEC 5.5 and 6.4 and is not built yet.
+
+## Tool Hub (Workshop mode)
+
+The 3060 PC is the Tool Hub: the user reports Windows 11 and the Dell recovery partition are wiped and **Omarchy only** is installed (500 GB disk, no dual boot); see [docs/HUB-OMARCHY-HANDOFF.md](docs/HUB-OMARCHY-HANDOFF.md). It lends open-source tools, GPU time and a remote desktop; Freebuff itself stays on each PC and no account runs on the hub. The hub can join today as a normal Bufferx worker with one line: the join page serves a token-checked `/join/hub-install.sh` that installs a systemd user service with live stats and tool tags. See [docs/HUB-TOOLS.md](docs/HUB-TOOLS.md) for the install stages and test jobs. Capsules, Where routing and the hub desk are still planned: SPEC 5.6, FR-H1..H15, epic E13, milestone M12.
+
+## Board and website
+
+The task board has one source: `board/board.json`. The agent view (`docs/TASKS.md`) and the website (`docs/board.html`) are generated from it and always match.
+
+```bash
+cargo run --release --bin fbx-board             # regenerate both views
+cargo run --release --bin fbx-board -- --check  # fail if views are stale
+start docs/board.html                           # open the website on Windows
+```
+
+The generator and the website show live totals, remaining days, buffer and finish dates. Do not copy them into hand-written docs; they drift. Open `docs/TASKS.md` for the next Ready card.
+
+## Work with more than one agent
+
+All agents share one kanban in `board/board.json`. The rules are in [AGENTS.md](AGENTS.md). Each agent uses a stable name, claims one Ready card with `fbx-board --claim <id> --agent <name>`, works on its own branch, and finishes with `--done <id> --agent <name>`. One Doing card per agent; blocked cards keep their claim and can use `--block` and `--release`. Generated views (`docs/TASKS.md`, `docs/board.html`) are never edited by hand. A cloud agent starts by reading [AGENTS.md](AGENTS.md), pulling `main`, and claiming a Ready card; one card is one pull request.
+
+## Published
+
+- **Live site:** https://bufferx-5d57ea.freebuff.site - public product page with roadmap totals from `board/board.json` only. No private docs, board links, profiles or tokens. Source: `site/src/index.html`; build: `bun tools/build-site.js`; deploy manifest: `site/dist/manifest.json`; site ID: `site/site-id.txt`.
+- **Repository:** https://github.com/Bindles/bufferx is **private** for now (T162, D19). Do not make it public until Freebuff answers in writing. CI runs on GitHub Actions (`.github/workflows/ci.yml`).
+- **Release:** `v0.1.0` with Windows `fbx.exe` and Linux static `fbx-linux` binaries on the GitHub Releases page.
+
+Security: every panel mode (loopback too) needs its shared token for `/api/*`; POST calls also need `Content-Type: application/json` and refuse cross-origin `Origin`. LAN mode is for your home network only. See [docs/SECURITY.md](docs/SECURITY.md).
+
+Read [docs/SETUP.md](docs/SETUP.md) first. Run `fbx discover`; it fills the map from the machine. Answer only what it marks unknown.

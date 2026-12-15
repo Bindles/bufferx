@@ -1,0 +1,3474 @@
+//! Local control panel server and coordinator.
+//!
+//! `fbx panel` serves the dashboard on 127.0.0.1. The same process is the
+//! coordinator for work jobs and the local worker. Other PCs join with
+//! `fbx agent`. All state is local files under the fbx config folder.
+
+use crate::clipboard;
+use crate::discover;
+use crate::files;
+use crate::jobs::{self, AgentResult, CoordState, Job, PcInfo, WaitInfo};
+use crate::launch;
+use crate::metrics;
+use crate::migrate;
+use crate::network;
+use crate::pcstats;
+use crate::proc;
+use crate::recap;
+use crate::store;
+use crate::transfers;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{Read, Write};
+use std::net::{IpAddr, TcpListener, TcpStream, UdpSocket};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+pub const DASHBOARD_HTML: &str = include_str!("dashboard.html");
+pub const JOIN_HTML: &str = include_str!("join.html");
+
+#[derive(Clone, Debug)]
+pub struct ServeOptions {
+    pub bind: String,
+    pub port: u16,
+    pub token: String,
+    pub tags: Vec<String>,
+    pub quiet: bool,
+}
+
+impl Default for ServeOptions {
+    fn default() -> Self {
+        Self {
+            bind: "127.0.0.1".into(),
+            port: 8787,
+            token: String::new(),
+            tags: Vec::new(),
+            quiet: false,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Ctx {
+    state: Arc<Mutex<CoordState>>,
+    opts: ServeOptions,
+    local_id: String,
+    local_name: String,
+    machine: discover::Pc,
+    local_tags: Vec<String>,
+    port: u16,
+    network: Arc<Mutex<NetworkCache>>,
+    clipboard: Arc<Mutex<Vec<ClipItem>>>,
+    clip_requests: Arc<Mutex<Vec<ClipRequest>>>,
+    clip_status: Arc<Mutex<BTreeMap<String, ClipStatus>>>,
+    transfers: Arc<Mutex<transfers::TransferState>>,
+}
+
+#[derive(Default)]
+struct NetworkCache {
+    local: Option<network::LocalNet>,
+    local_at: u64,
+    devices: Vec<network::Device>,
+    scanned_at: u64,
+    scan_ms: u64,
+    scanned: bool,
+    passive_at: u64,
+}
+
+const PASSIVE_NETWORK_TTL_SECS: u64 = 15;
+
+fn cache_fresh(now: u64, at: u64, ttl: u64) -> bool {
+    at > 0 && now.saturating_sub(at) < ttl
+}
+
+struct ClipItem {
+    id: u64,
+    target: String,
+    text: String,
+    created: u64,
+}
+
+struct ClipRequest {
+    id: u64,
+    from: String,
+    to: String,
+    created: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct ClipStatus {
+    ok: bool,
+    error: String,
+    chars: usize,
+    at: u64,
+    id: u64,
+    /// "to" means text was delivered to this PC; "from" means it was copied out of it.
+    direction: String,
+}
+
+static CLIP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+struct Response {
+    status: u16,
+    content_type: String,
+    body: Vec<u8>,
+}
+
+impl Response {
+    fn json(v: Value) -> Self {
+        Self {
+            status: 200,
+            content_type: "application/json; charset=utf-8".into(),
+            body: serde_json::to_vec(&v).unwrap_or_else(|_| b"{}".to_vec()),
+        }
+    }
+    fn err(status: u16, msg: &str) -> Self {
+        Self {
+            status,
+            content_type: "application/json; charset=utf-8".into(),
+            body: serde_json::to_vec(&json!({"ok": false, "error": msg})).unwrap_or_default(),
+        }
+    }
+    fn html(s: &str) -> Self {
+        Self::html_status(200, s)
+    }
+    fn html_status(status: u16, s: &str) -> Self {
+        Self {
+            status,
+            content_type: "text/html; charset=utf-8".into(),
+            body: s.as_bytes().to_vec(),
+        }
+    }
+    fn text(status: u16, s: &str) -> Self {
+        Self {
+            status,
+            content_type: "text/plain; charset=utf-8".into(),
+            body: s.as_bytes().to_vec(),
+        }
+    }
+    fn bytes(status: u16, content_type: &str, body: Vec<u8>) -> Self {
+        Self {
+            status,
+            content_type: content_type.into(),
+            body,
+        }
+    }
+}
+
+fn is_loopback(bind: &str) -> bool {
+    bind == "127.0.0.1" || bind == "localhost" || bind == "::1"
+}
+
+fn lan_ip() -> Option<String> {
+    let s = UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("8.8.8.8:80").ok()?;
+    match s.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) if !ip.is_loopback() => Some(ip.to_string()),
+        _ => None,
+    }
+}
+
+/// Start the panel + coordinator. Blocks until the process ends.
+pub fn serve(mut opts: ServeOptions) -> Result<(), String> {
+    if opts.token.trim().is_empty() {
+        opts.token = load_or_create_lan_token()
+            .map_err(|e| format!("cannot prepare the panel token: {}", e))?;
+    }
+    let local_id = files::local_pc_id();
+    let local_name = files::host_name();
+    let machine = discover::run().pc;
+    let mut tags: Vec<String> = if opts.tags.is_empty() {
+        jobs::detect_tags()
+    } else {
+        opts.tags.clone()
+    };
+    tags.sort();
+    tags.dedup();
+
+    let addr = format!("{}:{}", opts.bind, opts.port);
+    let listener = TcpListener::bind(&addr).map_err(|e| format!("cannot listen on {}: {}", addr, e))?;
+    let port = listener.local_addr().map(|a| a.port()).unwrap_or(opts.port);
+
+    let mut st = jobs::load_state(&local_id);
+    let now = store::now();
+    jobs::recover_on_start(&mut st, now);
+    let local = jobs::local_pc(&local_id, &local_name, tags.clone(), &machine.cpu, machine.ram_gb);
+    jobs::ensure_local_pc(&mut st, &local);
+    jobs::save_state(&st);
+
+    let ctx = Ctx {
+        state: Arc::new(Mutex::new(st)),
+        opts: opts.clone(),
+        local_id: local_id.clone(),
+        local_name: local_name.clone(),
+        machine,
+        local_tags: tags.clone(),
+        port,
+        network: Arc::new(Mutex::new(NetworkCache::default())),
+        clipboard: Arc::new(Mutex::new(Vec::new())),
+        clip_requests: Arc::new(Mutex::new(Vec::new())),
+        clip_status: Arc::new(Mutex::new(BTreeMap::new())),
+        transfers: Arc::new(Mutex::new(transfers::load_state())),
+    };
+
+    let lan_http_base = if is_loopback(&opts.bind) { None } else { lan_base(&ctx) };
+    if !opts.token.is_empty() {
+        if let Some(base) = &lan_http_base {
+            save_lan_links(base, &opts.token);
+        }
+    }
+
+    if !opts.quiet {
+        let token_q = if opts.token.is_empty() {
+            String::new()
+        } else {
+            format!("?token={}", url_encode_component(&opts.token))
+        };
+        if is_loopback(&opts.bind) {
+            println!("Bufferx panel:  http://{}:{}/{}", opts.bind, port, token_q);
+            println!("Local tags:     {}", if tags.is_empty() { "(none)".into() } else { tags.join(", ") });
+            println!("Other PCs:      restart with --lan (or --bind 0.0.0.0 --token <secret>) to pair over Wi-Fi.");
+        } else {
+            let base = lan_http_base
+                .clone()
+                .unwrap_or_else(|| format!("http://127.0.0.1:{}", port));
+            println!("Bufferx panel:  {}/{}", base, token_q);
+            println!("Join a PC:      {}/join{}", base, token_q);
+            println!("Local tags:     {}", if tags.is_empty() { "(none)".into() } else { tags.join(", ") });
+            println!("Agents:         fbx agent --coord {} --id <name> --token <secret>", base);
+            if lan_http_base.is_some() {
+                println!("Links saved:    {}", store::config_dir().join("panel-link.txt").display());
+            } else {
+                println!("LAN IP:         not found. Check Wi-Fi, then restart the panel.");
+            }
+            println!("Warning:        anyone with the token can queue commands on this PC. Keep it private.");
+        }
+        println!("Press Ctrl+C to stop.");
+    }
+
+    // Local worker: takes queued jobs for this PC when its tags fit.
+    {
+        let worker_ctx = ctx.clone();
+        thread::spawn(move || local_worker_loop(worker_ctx));
+    }
+
+    for incoming in listener.incoming() {
+        match incoming {
+            Ok(stream) => {
+                let c = ctx.clone();
+                thread::spawn(move || handle_conn(stream, c));
+            }
+            Err(_) => thread::sleep(Duration::from_millis(30)),
+        }
+    }
+    Ok(())
+}
+
+fn local_worker_loop(ctx: Ctx) {
+    loop {
+        let claimed = {
+            let mut st = match ctx.state.lock() {
+                Ok(g) => g,
+                Err(_) => return,
+            };
+            let now = store::now();
+            jobs::requeue_stale(&mut st, now);
+            match jobs::claim_job(&mut st, &ctx.local_id, now) {
+                Some(job) => {
+                    jobs::save_state(&st);
+                    Some(job)
+                }
+                None => None,
+            }
+        };
+        let Some(job) = claimed else {
+            thread::sleep(Duration::from_millis(250));
+            continue;
+        };
+        let res = match jobs::packet_for(&job) {
+            Ok(packet) => jobs::exec_packet(&packet),
+            Err(e) => AgentResult {
+                job_id: job.id.clone(),
+                pc: ctx.local_id.clone(),
+                exit_code: None,
+                output: format!("cannot prepare job: {}", e),
+                error: Some(e),
+                duration_secs: 0.0,
+                timed_out: false,
+                files: None,
+            },
+        };
+        if let Ok(mut st) = ctx.state.lock() {
+            let _ = jobs::complete_job(
+                &mut st,
+                &res.job_id,
+                res.exit_code,
+                &res.output,
+                res.error,
+                res.timed_out,
+                res.duration_secs,
+                res.files,
+                store::now(),
+            );
+            jobs::save_state(&st);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// HTTP plumbing
+
+struct Request {
+    method: String,
+    path: String,
+    query: String,
+    headers: BTreeMap<String, String>,
+    body: Vec<u8>,
+    peer: String,
+}
+
+fn find_bytes(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    hay.windows(needle.len()).position(|w| w == needle)
+}
+
+fn read_request(stream: &mut TcpStream) -> Result<Request, String> {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(60)));
+    let peer = stream
+        .peer_addr()
+        .map(|a| a.ip().to_string())
+        .unwrap_or_default();
+    let mut buf: Vec<u8> = Vec::new();
+    let mut tmp = [0u8; 8192];
+    let head_end;
+    loop {
+        if let Some(pos) = find_bytes(&buf, b"\r\n\r\n") {
+            head_end = pos;
+            break;
+        }
+        if buf.len() > 128 * 1024 {
+            return Err("headers too large".into());
+        }
+        let n = stream.read(&mut tmp).map_err(|e| e.to_string())?;
+        if n == 0 {
+            return Err("connection closed".into());
+        }
+        buf.extend_from_slice(&tmp[..n]);
+    }
+    let head = String::from_utf8_lossy(&buf[..head_end]).to_string();
+    let mut lines = head.split("\r\n");
+    let first = lines.next().unwrap_or("");
+    let mut parts = first.split_whitespace();
+    let method = parts.next().unwrap_or("").to_ascii_uppercase();
+    let target = parts.next().unwrap_or("/");
+    let (raw_path, query) = match target.split_once('?') {
+        Some((p, q)) => (p, q.to_string()),
+        None => (target, String::new()),
+    };
+    let path = percent_decode(raw_path);
+    let mut headers = BTreeMap::new();
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':') {
+            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+        }
+    }
+    let len: usize = headers
+        .get("content-length")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    if len > 32 * 1024 * 1024 {
+        return Err("body too large".into());
+    }
+    let mut body: Vec<u8> = buf[head_end + 4..].to_vec();
+    while body.len() < len {
+        let n = stream.read(&mut tmp).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        body.extend_from_slice(&tmp[..n]);
+    }
+    body.truncate(len);
+    Ok(Request {
+        method,
+        path,
+        query,
+        headers,
+        body,
+        peer,
+    })
+}
+
+fn respond(stream: &mut TcpStream, r: Response) {
+    let reason = match r.status {
+        200 => "OK",
+        204 => "No Content",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        409 => "Conflict",
+        415 => "Unsupported Media Type",
+        500 => "Internal Server Error",
+        _ => "OK",
+    };
+    let head = format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",
+        r.status,
+        reason,
+        r.content_type,
+        r.body.len()
+    );
+    let _ = stream.write_all(head.as_bytes());
+    if !r.body.is_empty() {
+        let _ = stream.write_all(&r.body);
+    }
+    let _ = stream.flush();
+}
+
+fn post_guard(req: &Request) -> Option<Response> {
+    if req.method != "POST" || !req.path.starts_with("/api/") {
+        return None;
+    }
+    let ct = req.headers.get("content-type").map(String::as_str).unwrap_or("");
+    if !ct.to_ascii_lowercase().starts_with("application/json") {
+        return Some(Response::err(415, "POST /api/* needs Content-Type: application/json."));
+    }
+    if let Some(origin) = req.headers.get("origin") {
+        let host = req.headers.get("host").map(String::as_str).unwrap_or("");
+        let expected = format!("http://{}", host);
+        if host.is_empty() || !origin.eq_ignore_ascii_case(&expected) {
+            return Some(Response::err(403, "cross-origin request refused."));
+        }
+    }
+    None
+}
+
+fn handle_conn(mut stream: TcpStream, ctx: Ctx) {
+    let req = match read_request(&mut stream) {
+        Ok(r) => r,
+        Err(_) => return,
+    };
+    let resp = if req.path.starts_with("/api/") {
+        let got = req.headers.get("x-fbx-token").map(String::as_str).unwrap_or("");
+        if !secure_eq(got, &ctx.opts.token) {
+            Response::err(401, "missing or wrong token. Open the panel link with ?token=... or add --token to the agent.")
+        } else if let Some(deny) = post_guard(&req) {
+            deny
+        } else {
+            dispatch(&ctx, &req)
+        }
+    } else {
+        dispatch(&ctx, &req)
+    };
+    respond(&mut stream, resp);
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out: Vec<u8> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'%' if i + 2 < b.len() => {
+                let h = (b[i + 1] as char).to_digit(16);
+                let l = (b[i + 2] as char).to_digit(16);
+                if let (Some(h), Some(l)) = (h, l) {
+                    out.push((h * 16 + l) as u8);
+                    i += 3;
+                } else {
+                    out.push(b[i]);
+                    i += 1;
+                }
+            }
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            c => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+fn query_param(query: &str, key: &str) -> Option<String> {
+    for pair in query.split('&') {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        if percent_decode(k) == key {
+            return Some(percent_decode(v));
+        }
+    }
+    None
+}
+
+// ---------------------------------------------------------------------------
+// LAN pairing: join page, one-click Windows script, local binaries
+
+fn url_encode_component(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
+}
+
+fn html_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn sh_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+fn ps_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
+}
+
+fn lan_base_for(bind: &str, port: u16, detected: Option<String>) -> Option<String> {
+    if is_loopback(bind) {
+        return None;
+    }
+    if bind == "0.0.0.0" || bind == "::" {
+        return detected
+            .filter(|ip| !ip.trim().is_empty())
+            .map(|ip| format!("http://{}:{}", ip, port));
+    }
+    Some(format!("http://{}:{}", bind, port))
+}
+
+fn detected_lan_ip() -> Option<String> {
+    lan_ip().or_else(|| {
+        let n = network::local_net();
+        if n.local_ip.trim().is_empty() {
+            None
+        } else {
+            Some(n.local_ip)
+        }
+    })
+}
+
+fn lan_base(ctx: &Ctx) -> Option<String> {
+    let detected = if ctx.opts.bind == "0.0.0.0" || ctx.opts.bind == "::" {
+        detected_lan_ip()
+    } else {
+        None
+    };
+    lan_base_for(&ctx.opts.bind, ctx.port, detected)
+}
+
+fn join_link(base: &str, token: &str) -> String {
+    format!("{}/join?token={}", base, url_encode_component(token))
+}
+
+fn join_url_for(ctx: &Ctx) -> String {
+    match lan_base(ctx) {
+        Some(base) => join_link(&base, &ctx.opts.token),
+        None => String::new(),
+    }
+}
+
+fn join_info(ctx: &Ctx) -> Value {
+    let base = lan_base(ctx);
+    let enabled = base.is_some();
+    json!({
+        "enabled": enabled,
+        "url": join_url_for(ctx),
+        "address": base.unwrap_or_default(),
+        "token": if enabled { ctx.opts.token.clone() } else { String::new() },
+        "port": ctx.port
+    })
+}
+
+fn secure_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for i in 0..a.len() {
+        diff |= a[i] ^ b[i];
+    }
+    diff == 0
+}
+
+fn token_matches(expected: &str, query: Option<&str>, header: Option<&str>) -> bool {
+    if expected.is_empty() {
+        return false;
+    }
+    query.map(|q| secure_eq(q, expected)).unwrap_or(false) || header.map(|h| secure_eq(h, expected)).unwrap_or(false)
+}
+
+fn join_token_ok(req: &Request, ctx: &Ctx) -> bool {
+    token_matches(
+        &ctx.opts.token,
+        query_param(&req.query, "token").as_deref(),
+        req.headers.get("x-fbx-token").map(String::as_str),
+    )
+}
+
+fn save_lan_links(base: &str, token: &str) {
+    let dir = store::config_dir();
+    let _ = fs::create_dir_all(&dir);
+    let q = url_encode_component(token);
+    let panel = format!("{}/?token={}", base, q);
+    let join = join_link(base, token);
+    let panel_path = dir.join("panel-link.txt");
+    let join_path = dir.join("join-link.txt");
+    let _ = fs::write(&panel_path, panel);
+    let _ = fs::write(&join_path, join);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&panel_path, fs::Permissions::from_mode(0o600));
+        let _ = fs::set_permissions(&join_path, fs::Permissions::from_mode(0o600));
+    }
+}
+
+fn random_token() -> String {
+    let mut bytes = [0u8; 24];
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Security::Cryptography::{BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG};
+        let ok = unsafe {
+            BCryptGenRandom(
+                std::ptr::null_mut(),
+                bytes.as_mut_ptr(),
+                bytes.len() as u32,
+                BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+            )
+        } >= 0;
+        if ok {
+            return bytes.iter().map(|b| format!("{:02x}", b)).collect();
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if let Ok(mut f) = fs::File::open("/dev/urandom") {
+            if f.read_exact(&mut bytes).is_ok() {
+                return bytes.iter().map(|b| format!("{:02x}", b)).collect();
+            }
+        }
+    }
+    use std::hash::{BuildHasher, Hasher};
+    let mut out = String::new();
+    for i in 0..4u8 {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        h.write_u128(nanos);
+        h.write_u32(std::process::id());
+        h.write_u8(i);
+        out.push_str(&format!("{:016x}", h.finish()));
+    }
+    out
+}
+
+/// Load the saved LAN token, or create one. `fbx panel --lan` uses this.
+pub fn load_or_create_lan_token() -> Result<String, String> {
+    let dir = store::config_dir();
+    let path = dir.join("panel_token");
+    if let Ok(t) = fs::read_to_string(&path) {
+        let t = t.trim().to_string();
+        if t.len() >= 24 {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+            }
+            return Ok(t);
+        }
+    }
+    let t = random_token();
+    fs::create_dir_all(&dir).map_err(|e| format!("cannot create config folder {}: {}", dir.display(), e))?;
+    fs::write(&path, &t).map_err(|e| format!("cannot save LAN token {}: {}", path.display(), e))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+    }
+    Ok(t)
+}
+
+fn batch_value(s: &str) -> Result<String, String> {
+    if s.contains('"') || s.contains('\r') || s.contains('\n') {
+        return Err("The token has characters the one-click script cannot use. Use the PowerShell or Linux command instead.".into());
+    }
+    Ok(s.replace('%', "%%"))
+}
+
+fn windows_join_script(base: &str, token: &str) -> Result<String, String> {
+    let base_b = batch_value(base)?;
+    let token_b = batch_value(token)?;
+    let url_b = batch_value(&format!("{}/join/fbx.exe?token={}", base, url_encode_component(token)))?;
+    let lines = vec![
+        "@echo off".to_string(),
+        "setlocal".to_string(),
+        "title Bufferx agent".to_string(),
+        "echo.".to_string(),
+        "echo  Bufferx: connecting this PC to the panel PC...".to_string(),
+        "echo  Keep this window open. Close it to stop.".to_string(),
+        "echo.".to_string(),
+        format!("set \"FBX_URL={}\"", base_b),
+        format!("set \"FBX_TOKEN={}\"", token_b),
+        "set \"FBX_EXE=%TEMP%\\fbx-join-%RANDOM%.exe\"".to_string(),
+        format!("curl.exe -fsSL --connect-timeout 10 \"{}\" -o \"%FBX_EXE%\"", url_b),
+        "if errorlevel 1 (".to_string(),
+        "  echo Could not download Bufferx from %FBX_URL%.".to_string(),
+        "  echo Make sure this PC is on the same Wi-Fi and the panel PC is running.".to_string(),
+        "  pause".to_string(),
+        "  exit /b 1".to_string(),
+        ")".to_string(),
+        "\"%FBX_EXE%\" agent --coord \"%FBX_URL%\" --token \"%FBX_TOKEN%\"".to_string(),
+        "del \"%FBX_EXE%\" >nul 2>nul".to_string(),
+        "pause".to_string(),
+    ];
+    Ok(lines.join("\r\n") + "\r\n")
+}
+
+fn linux_binary_path() -> Option<PathBuf> {
+    let mut cands: Vec<PathBuf> = Vec::new();
+    if let Ok(p) = std::env::var("FBX_LINUX_BIN") {
+        if !p.trim().is_empty() {
+            cands.push(PathBuf::from(p));
+        }
+    }
+    cands.push(PathBuf::from("target/x86_64-unknown-linux-musl/release/fbx"));
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            cands.push(dir.join("fbx-linux"));
+            for anc in dir.ancestors().take(6) {
+                cands.push(anc.join("target/x86_64-unknown-linux-musl/release/fbx"));
+            }
+        }
+    }
+    for p in cands {
+        if let Ok(mut f) = fs::File::open(&p) {
+            let mut magic = [0u8; 4];
+            if f.read_exact(&mut magic).is_ok() && &magic == b"\x7fELF" {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+fn join_error_page(msg: &str) -> Response {
+    let html = format!(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Join Bufferx</title><style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#070a14;color:#e9eeff;font-family:ui-sans-serif,system-ui,sans-serif;padding:24px}}div{{max-width:520px;background:#121a30;border:1px solid rgba(148,163,184,.2);border-radius:18px;padding:26px}}h1{{font-size:21px;margin:0 0 10px}}p{{margin:0;color:#8d9ab8;line-height:1.6}}</style></head><body><div><h1>Join link not accepted</h1><p>{}</p></div></body></html>",
+        html_escape(msg)
+    );
+    Response::html_status(401, &html)
+}
+
+fn handle_join_page(req: &Request, ctx: &Ctx) -> Response {
+    if !join_token_ok(req, ctx) {
+        return join_error_page("This join link is missing or wrong. On the panel PC, open the Network tab and copy the Pair a PC link.");
+    }
+    let lan_on = lan_base(ctx);
+    let base = lan_on
+        .clone()
+        .unwrap_or_else(|| format!("http://127.0.0.1:{}", ctx.port));
+    let tok = &ctx.opts.token;
+    let tok_url = url_encode_component(tok);
+    let join_class = if lan_on.is_some() { "" } else { "hidden" };
+    let notice = if lan_on.is_some() {
+        String::new()
+    } else {
+        format!(
+            "<div class=\"notice\"><b>LAN mode is off.</b> This panel only listens on its own PC. Stop it and run <code>fbx panel --lan --port {}</code> (or <code>--bind 0.0.0.0 --token ...</code>), then open the join link from the Network tab.</div>",
+            ctx.port
+        )
+    };
+    let cmd_url = html_escape(&format!("{}/join/join.cmd?token={}", base, tok_url));
+    let exe_url = html_escape(&format!("{}/join/fbx.exe?token={}", base, tok_url));
+    let linux_raw = format!("{}/join/fbx-linux?token={}", base, tok_url);
+    let linux_url = html_escape(&linux_raw);
+    let ps_cmd = html_escape(&format!(
+        "$u={}; $t={}; $f=\"$env:TEMP\\fbx-join.exe\"; Invoke-WebRequest -UseBasicParsing -Uri \"$u/join/fbx.exe?token={}\" -OutFile $f; & $f agent --coord $u --token $t",
+        ps_quote(&base),
+        ps_quote(tok),
+        tok_url
+    ));
+    let linux_cmd = html_escape(&format!(
+        "curl -fsSL {} -o ~/fbx && chmod +x ~/fbx && ~/fbx agent --coord {} --token {}",
+        sh_quote(&linux_raw),
+        sh_quote(&base),
+        sh_quote(tok)
+    ));
+    let hub_raw = format!("{}/join/hub-install.sh?token={}", base, tok_url);
+    let hub_cmd = html_escape(&format!("curl -fsSL {} | sh", sh_quote(&hub_raw)));
+    let agent_cmd = html_escape(&format!(
+        "fbx.exe agent --coord \"{}\" --token \"{}\"",
+        base, tok
+    ));
+    let windows_download = if cfg!(windows) {
+        format!(
+            "<a class=\"btn\" href=\"{}\" download=\"fbx.exe\">Download fbx.exe only</a>",
+            exe_url
+        )
+    } else {
+        "<span class=\"hint\">Copy fbx.exe from the panel PC.</span>".to_string()
+    };
+    let linux_download = if linux_binary_path().is_some() {
+        format!(
+            "<a class=\"btn\" href=\"{}\" download=\"fbx\">Download fbx (Linux)</a>",
+            linux_url
+        )
+    } else {
+        "<span class=\"hint\">Linux build not found here; copy target/x86_64-unknown-linux-musl/release/fbx from the panel PC.</span>".to_string()
+    };
+    let page = JOIN_HTML
+        .replace("{{HOST}}", &html_escape(&ctx.local_name))
+        .replace("{{BASE}}", &html_escape(&base))
+        .replace("{{PORT}}", &ctx.port.to_string())
+        .replace("{{NOTICE}}", &notice)
+        .replace("{{JOIN_CLASS}}", join_class)
+        .replace("{{CMD_URL}}", &cmd_url)
+        .replace("{{WINDOWS_DOWNLOAD}}", &windows_download)
+        .replace("{{PS_CMD}}", &ps_cmd)
+        .replace("{{AGENT_CMD}}", &agent_cmd)
+        .replace("{{LINUX_DOWNLOAD}}", &linux_download)
+        .replace("{{LINUX_CMD}}", &linux_cmd)
+        .replace("{{HUB_CMD}}", &hub_cmd);
+    Response::html(&page)
+}
+
+fn hub_install_script(base: &str, token: &str) -> String {
+    let base_q = sh_quote(base);
+    let token_q = sh_quote(token);
+    format!(
+        r#"#!/bin/sh
+set -eu
+# Bufferx Omarchy hub agent installer. No admin rights. Run inside the desktop terminal.
+BASE={base_q}
+TOKEN={token_q}
+ID="${{1:-hub3060}}"
+NAME="${{2:-Hub 3060}}"
+case "$ID" in
+  ''|*[!a-zA-Z0-9_-]*) echo "ID must use letters, digits, dash or underscore" >&2; exit 1 ;;
+esac
+NAME=$(printf '%s' "$NAME" | tr -cd 'A-Za-z0-9 ._-' | cut -c1-40)
+[ -n "$NAME" ] || NAME="Hub 3060"
+BIN_DIR="$HOME/.local/bin"
+mkdir -p "$BIN_DIR"
+echo "Downloading Bufferx for Linux..."
+curl -fsSL "$BASE/join/fbx-linux?token=$TOKEN" -o "$BIN_DIR/fbx"
+chmod +x "$BIN_DIR/fbx"
+case ":$PATH:" in
+  *":$BIN_DIR:"*) ;;
+  *) printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$HOME/.bashrc" ;;
+esac
+UNIT_DIR="$HOME/.config/systemd/user"
+mkdir -p "$UNIT_DIR"
+UNIT="$UNIT_DIR/fbx-agent.service"
+cat > "$UNIT" <<EOF
+[Unit]
+Description=Bufferx agent (Tool Hub)
+After=network-online.target graphical-session.target
+[Service]
+Type=simple
+ExecStart="$BIN_DIR/fbx" agent --coord "$BASE" --token "$TOKEN" --id "$ID" --name "$NAME" --tags hub
+Restart=always
+RestartSec=3
+Environment=XDG_RUNTIME_DIR=${{XDG_RUNTIME_DIR:-/run/user/$(id -u)}}
+Environment=WAYLAND_DISPLAY=${{WAYLAND_DISPLAY:-wayland-1}}
+Environment=PATH=%h/.local/bin:%h/.cargo/bin:%h/.bun/bin:/usr/local/bin:/usr/bin:/bin
+[Install]
+WantedBy=default.target
+EOF
+chmod 600 "$UNIT"
+systemctl --user daemon-reload
+if systemctl --user enable fbx-agent.service && systemctl --user restart fbx-agent.service; then
+  echo "Bufferx hub agent started as $ID ($NAME)."
+  echo "Check the panel Fleet tab for live stats and tools."
+  echo "Logs: journalctl --user -u fbx-agent -f"
+else
+  echo "Could not start the user service. Run the agent in this desktop terminal instead:" >&2
+  echo "  $BIN_DIR/fbx agent --coord $BASE --token $TOKEN --id $ID --name \"$NAME\" --tags hub" >&2
+  exit 1
+fi
+"#,
+        base_q = base_q,
+        token_q = token_q
+    )
+}
+
+fn handle_join_hub_script(req: &Request, ctx: &Ctx) -> Response {
+    if !join_token_ok(req, ctx) {
+        return Response::text(401, "Wrong join token. Copy the Pair a PC link from the Network tab.");
+    }
+    let Some(base) = lan_base(ctx) else {
+        return Response::text(400, "LAN mode is off. Restart the panel with: fbx panel --lan");
+    };
+    let script = hub_install_script(&base, &ctx.opts.token);
+    Response::bytes(200, "application/x-sh", script.into_bytes())
+}
+
+fn handle_join_cmd(req: &Request, ctx: &Ctx) -> Response {
+    if !join_token_ok(req, ctx) {
+        return Response::text(401, "Wrong join token. Copy the Pair a PC link from the Network tab.");
+    }
+    let Some(base) = lan_base(ctx) else {
+        return Response::text(400, "LAN mode is off. Restart the panel with: fbx panel --lan");
+    };
+    match windows_join_script(&base, &ctx.opts.token) {
+        Ok(s) => Response::bytes(200, "application/octet-stream", s.into_bytes()),
+        Err(e) => Response::text(400, &e),
+    }
+}
+
+fn handle_join_windows(req: &Request, ctx: &Ctx) -> Response {
+    if !join_token_ok(req, ctx) {
+        return Response::text(401, "Wrong join token. Copy the Pair a PC link from the Network tab.");
+    }
+    if !cfg!(windows) {
+        return Response::text(404, "The Windows app is not available from this panel. Copy fbx.exe from the panel PC.");
+    }
+    let res: Result<Vec<u8>, String> = std::env::current_exe()
+        .map_err(|e| format!("cannot find this program: {}", e))
+        .and_then(|p| fs::read(&p).map_err(|e| format!("{}: {}", p.display(), e)));
+    match res {
+        Ok(bytes) => Response::bytes(200, "application/octet-stream", bytes),
+        Err(e) => Response::text(500, &format!("Cannot read fbx.exe: {}", e)),
+    }
+}
+
+fn handle_join_linux(req: &Request, ctx: &Ctx) -> Response {
+    if !join_token_ok(req, ctx) {
+        return Response::text(401, "Wrong join token. Copy the Pair a PC link from the Network tab.");
+    }
+    match linux_binary_path() {
+        Some(p) => match fs::read(&p) {
+            Ok(bytes) => Response::bytes(200, "application/octet-stream", bytes),
+            Err(e) => Response::text(500, &format!("Cannot read the Linux app: {}", e)),
+        },
+        None => Response::text(
+            404,
+            "Linux build not found on the panel PC. Copy target/x86_64-unknown-linux-musl/release/fbx by USB.",
+        ),
+    }
+}
+
+fn json_body(body: &[u8]) -> Result<Value, String> {
+    serde_json::from_slice::<Value>(body).map_err(|e| format!("bad json: {}", e))
+}
+
+fn dispatch(ctx: &Ctx, req: &Request) -> Response {
+    let m = req.method.as_str();
+    let p = req.path.as_str();
+    match (m, p) {
+        ("GET", "/") | ("GET", "/index.html") => Response::html(DASHBOARD_HTML),
+        ("GET", "/hello") => Response::json(json!({
+            "ok": true,
+            "app": "bufferx",
+            "hostname": ctx.local_name,
+            "port": ctx.port,
+            "version": env!("CARGO_PKG_VERSION")
+        })),
+        ("GET", "/join") => handle_join_page(req, ctx),
+        ("GET", "/join/join.cmd") => handle_join_cmd(req, ctx),
+        ("GET", "/join/fbx.exe") => handle_join_windows(req, ctx),
+        ("GET", "/join/fbx-linux") => handle_join_linux(req, ctx),
+        ("GET", "/join/hub-install.sh") => handle_join_hub_script(req, ctx),
+        ("GET", "/favicon.ico") => Response {
+            status: 204,
+            content_type: "image/x-icon".into(),
+            body: Vec::new(),
+        },
+        ("GET", "/api/state") => match build_state(ctx) {
+            Ok(v) => Response::json(v),
+            Err(e) => Response::err(500, &e),
+        },
+        ("GET", "/api/migrate") => handle_migrate(ctx),
+        ("GET", "/api/recap") => handle_recap(),
+        ("POST", "/api/recap/note") => handle_recap_note(req),
+        ("GET", "/api/recap/export") => handle_recap_export(req),
+        ("GET", "/api/files") => {
+            let q = query_param(&req.query, "q").unwrap_or_default();
+            let pc = query_param(&req.query, "pc");
+            let project = query_param(&req.query, "project");
+            let limit = query_param(&req.query, "limit")
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(120)
+                .clamp(1, 400);
+            let hits = files::search(limit, &q, pc.as_deref(), project.as_deref());
+            Response::json(json!({"ok": true, "count": hits.len(), "hits": hits}))
+        }
+        ("POST", "/api/profile/add") => handle_profile_add(req),
+        ("POST", "/api/profile/update") => handle_profile_update(req),
+        ("POST", "/api/profile/start") => handle_profile_start(req, ctx, false),
+        ("POST", "/api/profile/stop") => handle_profile_stop(req, ctx),
+        ("POST", "/api/profile/restart") => handle_profile_restart(req, ctx),
+        ("POST", "/api/profile/open") => handle_profile_open(req),
+        ("POST", "/api/profile/focus") => handle_profile_focus(req),
+        ("POST", "/api/profiles/start-all") => handle_profiles_start_all(req, ctx),
+        ("POST", "/api/profiles/stop-all") => handle_profiles_stop_all(req, ctx),
+        ("POST", "/api/files/scan") => handle_files_scan(req, ctx),
+        ("POST", "/api/jobs") => handle_job_add(req, ctx),
+        ("POST", "/api/jobs/cancel") => handle_job_action(req, ctx, "cancel"),
+        ("POST", "/api/jobs/apply") => handle_job_action(req, ctx, "apply"),
+        ("POST", "/api/jobs/discard") => handle_job_action(req, ctx, "discard"),
+        ("POST", "/api/agent/register") => handle_agent_register(req, ctx),
+        ("POST", "/api/agent/heartbeat") => handle_agent_heartbeat(req, ctx),
+        ("POST", "/api/agent/poll") => handle_agent_poll(req, ctx),
+        ("POST", "/api/agent/result") => handle_agent_result(req, ctx),
+        ("POST", "/api/agent/files") => handle_agent_files(req, ctx),
+        ("POST", "/api/agent/clipboard/result") => handle_agent_clipboard_result(req, ctx),
+        ("POST", "/api/agent/clipboard/data") => handle_agent_clipboard_data(req, ctx),
+        ("POST", "/api/agent/transfer/result") => handle_agent_transfer_result(req, ctx),
+        ("POST", "/api/agent/transfer/data") => handle_agent_transfer_data(req, ctx),
+        ("GET", "/api/network") => handle_network(req, ctx, false),
+        ("POST", "/api/network/scan") => handle_network(req, ctx, true),
+        ("POST", "/api/network/probe") => handle_network_probe(req),
+        ("POST", "/api/clipboard/send") => handle_clipboard_transfer(req, ctx),
+        ("POST", "/api/clipboard/transfer") => handle_clipboard_transfer(req, ctx),
+        ("POST", "/api/transfers") => handle_transfer_add(req, ctx),
+        ("POST", "/api/transfers/clear") => handle_transfer_clear(ctx),
+        ("GET", "/api/transfers/download") => handle_transfer_download(req, ctx),
+        _ => Response::err(404, "unknown route"),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Profiles
+
+fn handle_profile_add(req: &Request) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("").trim().to_lowercase();
+    if !store::valid_id(&id) {
+        return Response::err(400, "name must be letters, digits, dot, dash or underscore");
+    }
+    if store::exists(&id) {
+        return Response::err(409, &format!("profile already exists: {}", id));
+    }
+    let label = v.get("label").and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let email = v.get("email").and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let person = v.get("person").and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let note = v.get("note").and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let p = store::Profile {
+        id: id.clone(),
+        label: if label.is_empty() { id.clone() } else { label },
+        note,
+        created: store::now(),
+        args: Vec::new(),
+        last_started: 0,
+        email,
+        person,
+    };
+    if let Err(e) = store::save(&p) {
+        return Response::err(500, &e);
+    }
+    metrics::record("profile_added", Some(&id), None, None);
+    Response::json(json!({"ok": true, "id": id, "message": format!("created {}", id)}))
+}
+
+fn handle_profile_update(req: &Request) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+    let mut p = match store::load(id) {
+        Ok(p) => p,
+        Err(e) => return Response::err(404, &e),
+    };
+    if let Some(s) = v.get("label").and_then(Value::as_str) {
+        let s = s.trim();
+        if !s.is_empty() {
+            p.label = s.to_string();
+        }
+    }
+    if let Some(s) = v.get("email").and_then(Value::as_str) {
+        p.email = s.trim().to_string();
+    }
+    if let Some(s) = v.get("person").and_then(Value::as_str) {
+        p.person = s.trim().to_string();
+    }
+    if let Some(s) = v.get("note").and_then(Value::as_str) {
+        p.note = s.trim().to_string();
+    }
+    if let Err(e) = store::save(&p) {
+        return Response::err(500, &e);
+    }
+    Response::json(json!({"ok": true, "message": format!("saved {}", id)}))
+}
+
+fn max_copies() -> usize {
+    std::env::var("FBX_MAX")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(4)
+}
+
+fn start_profile(id: &str) -> Result<String, String> {
+    let p = store::load(id)?;
+    if let Some(rs) = store::read_run(id) {
+        if proc::alive(rs.pid) {
+            return Ok(format!(
+                "{} is already running (pid {}). Type the login in the real Freebuff window.",
+                id, rs.pid
+            ));
+        }
+    }
+    let running = launch::running().len();
+    if running >= max_copies() {
+        return Err(format!(
+            "{} copies already running (cap {}). Stop one first, or raise FBX_MAX.",
+            running,
+            max_copies()
+        ));
+    }
+    let rs = launch::start_with(&p, 180, false)?;
+    Ok(format!(
+        "{} is open (pid {}, port {}). Sign in inside the real Freebuff window; Bufferx never types your password.",
+        id,
+        rs.pid,
+        rs.port.map(|v| v.to_string()).unwrap_or_else(|| "?".into())
+    ))
+}
+
+fn handle_profile_start(req: &Request, _ctx: &Ctx, _signin: bool) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+    match start_profile(id) {
+        Ok(msg) => Response::json(json!({"ok": true, "message": msg})),
+        Err(e) => Response::err(500, &e),
+    }
+}
+
+fn handle_profile_stop(req: &Request, _ctx: &Ctx) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+    if id.is_empty() {
+        return Response::err(400, "id is required");
+    }
+    match launch::stop(id) {
+        Ok(msg) => Response::json(json!({"ok": true, "message": format!("{}: {}", id, msg)})),
+        Err(e) => Response::err(500, &e),
+    }
+}
+
+fn handle_profile_restart(req: &Request, _ctx: &Ctx) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+    if id.is_empty() {
+        return Response::err(400, "id is required");
+    }
+    if let Err(e) = launch::stop(id) {
+        return Response::err(500, &e);
+    }
+    match start_profile(id) {
+        Ok(msg) => Response::json(json!({"ok": true, "message": msg})),
+        Err(e) => Response::err(500, &e),
+    }
+}
+
+fn handle_recap() -> Response {
+    let r = recap::current();
+    let mut v = serde_json::to_value(&r).unwrap_or_else(|_| json!({}));
+    if let Some(o) = v.as_object_mut() {
+        o.insert("ok".into(), json!(true));
+    }
+    Response::json(v)
+}
+
+fn handle_recap_note(req: &Request) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let text = v.get("text").and_then(Value::as_str).unwrap_or("");
+    let tag = v.get("tag").and_then(Value::as_str).unwrap_or("");
+    match recap::add_note(text, tag) {
+        Ok(note) => Response::json(json!({"ok": true, "note": note, "message": "Note saved"})),
+        Err(e) => Response::err(400, &e),
+    }
+}
+
+fn handle_recap_export(req: &Request) -> Response {
+    let format = query_param(&req.query, "format").unwrap_or_else(|| "md".to_string());
+    let r = recap::current();
+    let (format, ext, content) = match format.as_str() {
+        "html" => ("html", "html", recap::to_html(&r)),
+        "md" | "markdown" => ("md", "md", recap::to_markdown(&r)),
+        _ => return Response::err(400, "format must be md or html"),
+    };
+    let filename = format!("bufferx-recap-{}.{}", r.date, ext);
+    Response::json(json!({
+        "ok": true,
+        "format": format,
+        "filename": filename,
+        "content": content
+    }))
+}
+
+fn handle_migrate(ctx: &Ctx) -> Response {
+    let (pcs_total, pcs_online) = match ctx.state.lock() {
+        Ok(st) => {
+            let now = store::now();
+            (st.pcs.len(), st.pcs.iter().filter(|p| p.online(now)).count())
+        }
+        Err(_) => (0, 0),
+    };
+    let lan_enabled = lan_base(ctx).is_some();
+    let plan = migrate::plan(pcs_total, pcs_online, lan_enabled);
+    let mut v = serde_json::to_value(&plan).unwrap_or_else(|_| json!({}));
+    if let Some(o) = v.as_object_mut() {
+        o.insert("ok".into(), json!(true));
+    }
+    Response::json(v)
+}
+
+static START_ALL_LOCK: Mutex<()> = Mutex::new(());
+
+fn handle_profiles_start_all(_req: &Request, _ctx: &Ctx) -> Response {
+    // Serialize batch starts so two clicks cannot both pass the copy-cap check
+    // before the first launch records its process.
+    let _batch = START_ALL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let profiles = store::list().unwrap_or_default();
+    if profiles.is_empty() {
+        return Response::json(json!({
+            "ok": true,
+            "started": [],
+            "failed": [],
+            "message": "No profiles yet."
+        }));
+    }
+    let running_ids: Vec<String> = launch::running().into_iter().map(|(id, _)| id).collect();
+    let mut started: Vec<String> = Vec::new();
+    let mut failed: Vec<Value> = Vec::new();
+    for p in profiles {
+        if running_ids.iter().any(|id| id == &p.id) {
+            continue;
+        }
+        match start_profile(&p.id) {
+            Ok(_) => started.push(p.id),
+            Err(e) => failed.push(json!({"id": p.id, "error": e})),
+        }
+    }
+    let message = if started.is_empty() && failed.is_empty() {
+        "All profiles are already running.".to_string()
+    } else if !started.is_empty() && failed.is_empty() {
+        format!("Opened {} profile(s).", started.len())
+    } else if started.is_empty() {
+        format!("{} profile(s) failed to start.", failed.len())
+    } else {
+        format!("Opened {} profile(s); {} failed.", started.len(), failed.len())
+    };
+    Response::json(json!({
+        "ok": true,
+        "started": started,
+        "failed": failed,
+        "message": message
+    }))
+}
+
+fn handle_profiles_stop_all(_req: &Request, _ctx: &Ctx) -> Response {
+    let running = launch::running();
+    if running.is_empty() {
+        return Response::json(json!({
+            "ok": true,
+            "stopped": [],
+            "failed": [],
+            "message": "No profiles are running."
+        }));
+    }
+    let mut stopped: Vec<String> = Vec::new();
+    let mut failed: Vec<Value> = Vec::new();
+    for (id, _rs) in running {
+        match launch::stop(&id) {
+            Ok(_) => stopped.push(id),
+            Err(e) => failed.push(json!({"id": id, "error": e})),
+        }
+    }
+    let message = if stopped.is_empty() && failed.is_empty() {
+        "No profiles are running.".to_string()
+    } else if !stopped.is_empty() && failed.is_empty() {
+        format!("Stopped {} profile(s).", stopped.len())
+    } else if stopped.is_empty() {
+        format!("{} profile(s) failed to stop.", failed.len())
+    } else {
+        format!("Stopped {} profile(s); {} failed.", stopped.len(), failed.len())
+    };
+    Response::json(json!({
+        "ok": true,
+        "stopped": stopped,
+        "failed": failed,
+        "message": message
+    }))
+}
+
+fn handle_profile_open(req: &Request) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+    let dir = store::dir(id);
+    if !dir.is_dir() {
+        return Response::err(404, "profile folder not found");
+    }
+    #[cfg(windows)]
+    let r = std::process::Command::new("explorer").arg(&dir).spawn();
+    #[cfg(not(windows))]
+    let r = std::process::Command::new("xdg-open").arg(&dir).spawn();
+    match r {
+        Ok(_) => Response::json(json!({"ok": true, "message": format!("opened {}", dir.display())})),
+        Err(e) => Response::err(500, &format!("cannot open folder: {}", e)),
+    }
+}
+
+fn handle_profile_focus(req: &Request) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+    if id.is_empty() {
+        return Response::err(400, "id is required");
+    }
+    if !store::dir(id).is_dir() {
+        return Response::err(404, "profile folder not found");
+    }
+    let running = launch::running().into_iter().find(|(pid_id, _)| pid_id == id);
+    let Some((_, rs)) = running else {
+        return Response::err(409, "That profile is not running. Start it first.");
+    };
+    if proc::focus(rs.pid) {
+        return Response::json(json!({"ok": true, "message": format!("{}: brought its window to the front", id)}));
+    }
+    if cfg!(windows) {
+        Response::err(
+            409,
+            "No visible window found for that profile yet. Wait for it to finish loading, then try again.",
+        )
+    } else {
+        Response::err(409, "Bringing a window to the front is not available on this PC yet. Use the taskbar.")
+    }
+}
+
+fn handle_files_scan(req: &Request, ctx: &Ctx) -> Response {
+    let v = json_body(&req.body).unwrap_or_else(|_| json!({}));
+    let mut roots: Vec<String> = Vec::new();
+    if let Some(arr) = v.get("roots").and_then(Value::as_array) {
+        for x in arr {
+            if let Some(s) = x.as_str() {
+                roots.push(s.trim().to_string());
+            }
+        }
+    }
+    // This endpoint scans the coordinator PC only. Agents push their own maps
+    // through /api/agent/files, so a client cannot label a local scan as another PC.
+    let pc_id = ctx.local_id.clone();
+    match files::scan_for_pc(&pc_id, &roots) {
+        Ok(map) => {
+            let files_n = map.files.len();
+            let roots_n = map.roots.len();
+            if let Err(e) = files::save_pc_map(&pc_id, &map) {
+                return Response::err(500, &format!("cannot save map: {}", e));
+            }
+            Response::json(json!({
+                "ok": true,
+                "message": format!("scanned {} file(s) in {} folder(s)", files_n, roots_n),
+                "files": files_n,
+                "roots": roots_n
+            }))
+        }
+        Err(e) => Response::err(400, &e),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Jobs
+
+fn handle_job_add(req: &Request, ctx: &Ctx) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    if v.get("confirm_human").and_then(Value::as_bool) != Some(true) {
+        return Response::err(400, "Jobs must be started by a human. Confirm in the panel first.");
+    }
+    let command = v.get("command").and_then(Value::as_str).unwrap_or("").trim().to_string();
+    if command.is_empty() {
+        return Response::err(400, "command is required");
+    }
+    let mut title = v.get("title").and_then(Value::as_str).unwrap_or("").trim().to_string();
+    if title.is_empty() {
+        let mut t: String = command.chars().take(48).collect();
+        if command.chars().count() > 48 {
+            t.push('…');
+        }
+        title = t;
+    }
+    let mut target = v.get("target").and_then(Value::as_str).unwrap_or("auto").trim().to_string();
+    let mut require: Vec<String> = Vec::new();
+    if let Some(arr) = v.get("require").and_then(Value::as_array) {
+        for x in arr {
+            if let Some(s) = x.as_str() {
+                require.extend(jobs::parse_tags(s));
+            }
+        }
+    } else if let Some(s) = v.get("require").and_then(Value::as_str) {
+        require.extend(jobs::parse_tags(s));
+    }
+    let root = v
+        .get("root")
+        .and_then(Value::as_str)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let project = v
+        .get("project")
+        .and_then(Value::as_str)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let send_files = v.get("send_files").and_then(Value::as_bool).unwrap_or(false);
+    let timeout_secs = v.get("timeout_secs").and_then(Value::as_u64);
+    if send_files && root.is_none() {
+        return Response::err(400, "Send files needs a project folder");
+    }
+    if let Some(r) = &root {
+        let local = Path::new(r).is_dir();
+        if send_files && !local {
+            return Response::err(
+                400,
+                "Send files needs the project on this PC. Run the job on the PC that holds it without send files.",
+            );
+        }
+        if !send_files {
+            let mut pcs = files::pcs_with_root(r);
+            if local && !pcs.iter().any(|p| p == &ctx.local_id) {
+                pcs.push(ctx.local_id.clone());
+            }
+            if target == "auto" {
+                if local {
+                    target = ctx.local_id.clone();
+                } else if let Some(first) = pcs.first() {
+                    target = first.clone();
+                } else {
+                    return Response::err(
+                        400,
+                        "project folder not found on this PC or any mapped PC. Scan files on the PC that holds it first.",
+                    );
+                }
+            } else if !pcs.iter().any(|p| p == &target) {
+                return Response::err(
+                    400,
+                    &format!(
+                        "folder is not mapped on {}. Scan files there first, or run on the PC that holds it.",
+                        target
+                    ),
+                );
+            }
+        }
+    }
+    if target != "auto" {
+        let exists = match ctx.state.lock() {
+            Ok(st) => st.pcs.iter().any(|p| p.id == target),
+            Err(_) => false,
+        };
+        if !exists {
+            return Response::err(400, &format!("unknown PC: {}", target));
+        }
+    }
+    let job = match ctx.state.lock() {
+        Ok(mut st) => {
+            let job = jobs::new_job(
+                &mut st,
+                &title,
+                &command,
+                &target,
+                require,
+                project,
+                root,
+                send_files,
+                timeout_secs,
+            );
+            jobs::save_state(&st);
+            job
+        }
+        Err(_) => return Response::err(500, "state lock failed"),
+    };
+    metrics::record_event(metrics::Event {
+        ts: store::now(),
+        kind: "job_submitted".into(),
+        profile: None,
+        pc: None,
+        job: Some(job.id.clone()),
+        title: Some(job.title.clone()),
+        duration_secs: None,
+        detail: Some(format!("target {}", job.target)),
+    });
+    Response::json(json!({"ok": true, "id": job.id, "message": format!("queued {}: {}", job.id, job.title)}))
+}
+
+fn handle_job_action(req: &Request, ctx: &Ctx, action: &str) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+    if id.is_empty() {
+        return Response::err(400, "id is required");
+    }
+    let mut st = match ctx.state.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "state lock failed"),
+    };
+    let res: Result<String, String> = match action {
+        "cancel" => jobs::cancel_job(&mut st, id).map(|j| format!("canceled {}", j.id)),
+        "apply" => jobs::apply_returned(&mut st, id).map(|n| format!("applied {} file(s)", n)),
+        "discard" => jobs::discard_returned(&mut st, id).map(|_| "discarded returned files".to_string()),
+        _ => Err("unknown action".into()),
+    };
+    if res.is_ok() {
+        jobs::save_state(&st);
+    }
+    match res {
+        Ok(msg) => Response::json(json!({"ok": true, "message": msg})),
+        Err(e) => Response::err(409, &e),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Agents
+
+#[derive(Deserialize)]
+struct RegisterReq {
+    id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    os: String,
+    #[serde(default)]
+    arch: String,
+    #[serde(default)]
+    cpu: String,
+    #[serde(default)]
+    ram_gb: f64,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    version: String,
+    #[serde(default)]
+    stats: pcstats::PcStats,
+    #[serde(default)]
+    caps: Vec<String>,
+    /// True only on the first register of a new agent process. A re-register
+    /// after a network blip must not requeue the job that is still running.
+    #[serde(default)]
+    fresh: bool,
+}
+
+fn handle_agent_register(req: &Request, ctx: &Ctx) -> Response {
+    let r: RegisterReq = match serde_json::from_slice(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &format!("bad register body: {}", e)),
+    };
+    let id = r.id.trim().to_lowercase();
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Response::err(400, "agent id must be letters, digits, dash or underscore");
+    }
+    if id == ctx.local_id {
+        return Response::err(400, "this PC is the panel/coordinator and already runs jobs locally. Run the agent on another PC (or pass a different --id only for a test).");
+    }
+    let now = store::now();
+    let mut st = match ctx.state.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "state lock failed"),
+    };
+    if r.fresh {
+        jobs::requeue_pc_job(&mut st, &id, now);
+    }
+    if let Some(pc) = st.pcs.iter_mut().find(|p| p.id == id) {
+        pc.name = if r.name.trim().is_empty() { id.clone() } else { r.name.trim().to_string() };
+        pc.os = r.os.clone();
+        pc.arch = r.arch.clone();
+        pc.cpu = r.cpu.clone();
+        pc.ram_gb = r.ram_gb;
+        pc.tags = r.tags.iter().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()).collect();
+        pc.version = r.version.clone();
+        pc.stats = r.stats.clone();
+        pc.caps = jobs::clean_caps(&r.caps);
+        if !req.peer.is_empty() {
+            pc.ip = req.peer.clone();
+        }
+        pc.remote = true;
+        pc.last_seen = now;
+        if pc.registered == 0 {
+            pc.registered = now;
+        }
+    } else {
+        st.pcs.push(PcInfo {
+            id: id.clone(),
+            name: if r.name.trim().is_empty() { id.clone() } else { r.name.trim().to_string() },
+            os: r.os,
+            arch: r.arch,
+            cpu: r.cpu,
+            ram_gb: r.ram_gb,
+            tags: r.tags.iter().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()).collect(),
+            version: r.version,
+            ip: req.peer.clone(),
+            remote: true,
+            registered: now,
+            last_seen: now,
+            current_job: None,
+            jobs_done: 0,
+            jobs_failed: 0,
+            avg_secs: None,
+            stats: r.stats,
+            caps: jobs::clean_caps(&r.caps),
+        });
+    }
+    jobs::save_state(&st);
+    Response::json(json!({"ok": true, "pc_id": id, "poll_ms": 700}))
+}
+
+fn handle_agent_heartbeat(req: &Request, ctx: &Ctx) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("").to_lowercase();
+    if id.is_empty() {
+        return Response::err(400, "id is required");
+    }
+    let now = store::now();
+    let mut st = match ctx.state.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "state lock failed"),
+    };
+    let Some(pc) = st.pcs.iter_mut().find(|p| p.id == id) else {
+        return Response::err(400, "agent is not registered");
+    };
+    pc.last_seen = now;
+    if !req.peer.is_empty() {
+        pc.ip = req.peer.clone();
+    }
+    if let Some(sv) = v.get("stats") {
+        if let Ok(stats) = serde_json::from_value::<pcstats::PcStats>(sv.clone()) {
+            for t in &stats.tools {
+                let t = t.trim().to_lowercase();
+                if !t.is_empty() && !pc.tags.iter().any(|x| x.eq_ignore_ascii_case(&t)) {
+                    pc.tags.push(t);
+                }
+            }
+            pc.stats = stats;
+        }
+    }
+    Response::json(json!({"ok": true, "pc_id": id}))
+}
+
+fn handle_agent_poll(req: &Request, ctx: &Ctx) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("").to_lowercase();
+    if id.is_empty() {
+        return Response::err(400, "id is required");
+    }
+    let now = store::now();
+    let mut st = match ctx.state.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "state lock failed"),
+    };
+    let Some(pc_idx) = st.pcs.iter().position(|p| p.id == id) else {
+        return Response::err(400, "agent is not registered");
+    };
+    st.pcs[pc_idx].last_seen = now;
+    if !req.peer.is_empty() {
+        st.pcs[pc_idx].ip = req.peer.clone();
+    }
+    if st.pcs[pc_idx].current_job.is_some() {
+        return next_agent_payload(ctx, &id);
+    }
+    let mut tries = 0;
+    while tries < 8 {
+        tries += 1;
+        let job = match jobs::claim_job(&mut st, &id, now) {
+            Some(j) => j,
+            None => {
+                return next_agent_payload(ctx, &id);
+            }
+        };
+        match jobs::packet_for(&job) {
+            Ok(packet) => {
+                jobs::save_state(&st);
+                return Response::json(serde_json::to_value(packet).unwrap_or_else(|_| json!({})));
+            }
+            Err(e) => {
+                let _ = jobs::complete_job(
+                    &mut st,
+                    &job.id,
+                    None,
+                    &format!("cannot prepare job: {}", e),
+                    Some(e),
+                    false,
+                    0.0,
+                    None,
+                    now,
+                );
+                jobs::save_state(&st);
+                if st.pcs[pc_idx].current_job.is_some() {
+                    break;
+                }
+            }
+        }
+    }
+    next_agent_payload(ctx, &id)
+}
+
+/// One pending item for an idle agent: clipboard delivery, clipboard request,
+/// file push, file pull, or 204.
+fn next_agent_payload(ctx: &Ctx, id: &str) -> Response {
+    let now = store::now();
+    if let Ok(mut q) = ctx.clipboard.lock() {
+        if let Some(pos) = q.iter().position(|c| c.target == id) {
+            let item = q.remove(pos);
+            return Response::json(json!({"clipboard": {"id": item.id, "text": item.text}}));
+        }
+    }
+    if let Ok(mut reqs) = ctx.clip_requests.lock() {
+        reqs.retain(|r| now.saturating_sub(r.created) < 600);
+        // Keep the request until the agent posts its data, so a lost reply can
+        // be answered on the next poll. The data handler removes it.
+        if let Some(req) = reqs.iter().find(|r| r.from == id) {
+            return Response::json(json!({"clipboard_get": {"id": req.id, "to": req.to}}));
+        }
+    }
+    if let Ok(mut ts) = ctx.transfers.lock() {
+        let mut changed = false;
+        for t in ts.items.iter_mut() {
+            if (t.status == "sending" || t.status == "reading")
+                && now.saturating_sub(t.updated) > 120
+            {
+                t.status = "queued".into();
+                t.updated = now;
+                changed = true;
+            }
+        }
+        if let Some(pos) = ts
+            .items
+            .iter()
+            .position(|t| t.phase == "push" && t.status == "queued" && t.to == id)
+        {
+            let tid = ts.items[pos].id.clone();
+            let name = ts.items[pos].name.clone();
+            match transfers::read_data(&tid) {
+                Ok(data) => {
+                    let bytes = data.len() as u64;
+                    ts.items[pos].status = "sending".into();
+                    ts.items[pos].updated = now;
+                    ts.items[pos].bytes = bytes;
+                    let b64 = jobs::b64_encode(&data);
+                    transfers::save_state(&ts);
+                    return Response::json(json!({
+                        "transfer": {"id": tid, "name": name, "bytes": bytes, "data": b64}
+                    }));
+                }
+                Err(e) => {
+                    ts.items[pos].status = "failed".into();
+                    ts.items[pos].updated = now;
+                    ts.items[pos].ended = Some(now);
+                    ts.items[pos].error = e;
+                    changed = true;
+                }
+            }
+        }
+        if let Some(pos) = ts
+            .items
+            .iter()
+            .position(|t| t.phase == "pull" && t.status == "queued" && t.from == id)
+        {
+            let tid = ts.items[pos].id.clone();
+            let path = ts.items[pos].path.clone();
+            ts.items[pos].status = "reading".into();
+            ts.items[pos].updated = now;
+            transfers::save_state(&ts);
+            return Response::json(json!({"transfer_pull": {"id": tid, "path": path}}));
+        }
+        if changed {
+            transfers::save_state(&ts);
+        }
+    }
+    Response { status: 204, content_type: "application/json".into(), body: Vec::new() }
+}
+
+fn handle_agent_result(req: &Request, ctx: &Ctx) -> Response {
+    let r: AgentResult = match serde_json::from_slice(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &format!("bad result body: {}", e)),
+    };
+    let now = store::now();
+    let mut st = match ctx.state.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "state lock failed"),
+    };
+    let (running, job_pc) = match st.jobs.iter().find(|j| j.id == r.job_id) {
+        Some(j) => (j.status == "running", j.pc.clone().unwrap_or_default()),
+        None => return Response::err(409, &format!("unknown job: {}", r.job_id)),
+    };
+    if !running || (!r.pc.is_empty() && r.pc != job_pc && r.pc != "") {
+        return Response::err(409, "job is not running on this PC");
+    }
+    match jobs::complete_job(
+        &mut st,
+        &r.job_id,
+        r.exit_code,
+        &r.output,
+        r.error,
+        r.timed_out,
+        r.duration_secs,
+        r.files,
+        now,
+    ) {
+        Ok(job) => {
+            jobs::save_state(&st);
+            Response::json(json!({"ok": true, "job_id": job.id, "status": job.status}))
+        }
+        Err(e) => Response::err(409, &e),
+    }
+}
+
+fn handle_agent_files(req: &Request, ctx: &Ctx) -> Response {
+    let map: files::FileMap = match serde_json::from_slice(&req.body) {
+        Ok(m) => m,
+        Err(e) => return Response::err(400, &format!("bad file map: {}", e)),
+    };
+    if map.pc.trim().is_empty() {
+        return Response::err(400, "file map needs a pc id");
+    }
+    if map.pc == ctx.local_id {
+        return Response::err(400, "the coordinator PC maps itself; an agent cannot overwrite it");
+    }
+    let known = match ctx.state.lock() {
+        Ok(st) => st.pcs.iter().any(|p| p.id == map.pc),
+        Err(_) => false,
+    };
+    if !known {
+        return Response::err(400, "agent is not registered; register before sending a file map");
+    }
+    match files::save_pc_map(&map.pc, &map) {
+        Ok(_) => Response::json(json!({"ok": true, "files": map.files.len(), "roots": map.roots.len()})),
+        Err(e) => Response::err(500, &e),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Network view and clipboard send
+
+fn handle_network(_req: &Request, ctx: &Ctx, scan: bool) -> Response {
+    let (local, mut devices, scanned_at, scan_ms, scanned) = if scan {
+        let (local, devices, ms) = network::scan_lan_ports(Some(ctx.port));
+        let t = network::now();
+        if let Ok(mut c) = ctx.network.lock() {
+            c.local = Some(local.clone());
+            c.local_at = t;
+            c.devices = devices.clone();
+            c.scanned_at = t;
+            c.scan_ms = ms;
+            c.scanned = true;
+            c.passive_at = t;
+        }
+        (local, devices, t, ms, true)
+    } else {
+        let now = network::now();
+        let (local_cached, devices_cached) = match ctx.network.lock() {
+            Ok(c) => {
+                let l = if cache_fresh(now, c.local_at, PASSIVE_NETWORK_TTL_SECS) {
+                    c.local.clone()
+                } else {
+                    None
+                };
+                let d = if c.scanned {
+                    Some((c.devices.clone(), c.scanned_at, c.scan_ms, true))
+                } else if cache_fresh(now, c.passive_at, PASSIVE_NETWORK_TTL_SECS) {
+                    Some((c.devices.clone(), c.passive_at, 0, false))
+                } else {
+                    None
+                };
+                (l, d)
+            }
+            Err(_) => (None, None),
+        };
+        match (local_cached, devices_cached) {
+            (Some(l), Some((d, t, ms, s))) => (l, d, t, ms, s),
+            (Some(_), None) => {
+                let (l, d) = network::passive_snapshot();
+                let t = network::now();
+                if let Ok(mut c) = ctx.network.lock() {
+                    c.local = Some(l.clone());
+                    c.local_at = t;
+                    c.devices = d.clone();
+                    c.passive_at = t;
+                }
+                (l, d, t, 0, false)
+            }
+            (None, Some((d, t, ms, s))) => {
+                let l = network::local_net();
+                if let Ok(mut c) = ctx.network.lock() {
+                    c.local = Some(l.clone());
+                    c.local_at = now;
+                }
+                (l, d, t, ms, s)
+            }
+            (None, None) => {
+                let (l, d) = network::passive_snapshot();
+                let t = network::now();
+                if let Ok(mut c) = ctx.network.lock() {
+                    c.local = Some(l.clone());
+                    c.local_at = t;
+                    c.devices = d.clone();
+                    c.passive_at = t;
+                }
+                (l, d, t, 0, false)
+            }
+        }
+    };
+
+    let (mut pcs, agent_online, agent_total, online_pcs) = match ctx.state.lock() {
+        Ok(st) => {
+            let now = store::now();
+            let pcs: Vec<Value> = st.pcs.iter().map(|p| pc_json(p, &st, now, &ctx.local_id)).collect();
+            let agent_online = st.pcs.iter().filter(|p| p.remote && p.online(now)).count();
+            let agent_total = st.pcs.iter().filter(|p| p.remote).count();
+            let online_pcs = st.pcs.iter().filter(|p| p.online(now)).count();
+            (pcs, agent_online, agent_total, online_pcs)
+        }
+        Err(_) => (Vec::new(), 0, 0, 0),
+    };
+    let clip_statuses = ctx.clip_status.lock().map(|m| m.clone()).unwrap_or_default();
+    for pc in pcs.iter_mut() {
+        let id = pc.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        let status = clip_statuses.get(&id).map(|s| {
+            json!({
+                "ok": s.ok,
+                "error": s.error,
+                "chars": s.chars,
+                "at": s.at,
+                "id": s.id,
+                "direction": s.direction
+            })
+        });
+        if let Some(obj) = pc.as_object_mut() {
+            obj.insert("clipboard".into(), status.unwrap_or(Value::Null));
+        }
+    }
+
+    // Merge Bufferx PCs into the device list so they show up even before ARP
+    // has learned their MAC address.
+    for pc in &pcs {
+        let ip = pc.get("ip").and_then(Value::as_str).unwrap_or("");
+        if ip.is_empty() {
+            continue;
+        }
+        let id = pc.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        let name = pc.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+        let local = pc.get("local").and_then(Value::as_bool).unwrap_or(false);
+        if let Some(d) = devices.iter_mut().find(|d| d.ip == ip) {
+            d.pc_id = Some(id);
+            d.pc_name = Some(name);
+            d.kind = "computer".into();
+            d.kind_label = if local { "This PC".into() } else { "Bufferx PC".into() };
+            d.bufferx_panel = true;
+            if local {
+                d.is_local = true;
+            }
+        } else {
+            devices.push(network::Device {
+                ip: ip.to_string(),
+                mac: String::new(),
+                vendor: "Bufferx".into(),
+                kind: "computer".into(),
+                kind_label: if local { "This PC".into() } else { "Bufferx PC".into() },
+                state: "agent".into(),
+                is_gateway: false,
+                is_local: local,
+                bufferx_panel: true,
+                pc_id: Some(id),
+                pc_name: Some(name),
+            });
+        }
+    }
+    network::sort_devices(&mut devices);
+    let total = devices.len();
+    let phones = devices.iter().filter(|d| d.kind == "phone").count();
+    let private_macs = devices.iter().filter(|d| d.kind == "private").count();
+    let computers = devices.iter().filter(|d| d.kind == "computer" && d.pc_id.is_none()).count();
+    let routers = devices.iter().filter(|d| d.kind == "router").count();
+    let unknown = devices.iter().filter(|d| d.kind == "unknown").count();
+    let panels = devices
+        .iter()
+        .filter(|d| d.bufferx_panel && d.pc_id.is_none())
+        .count();
+
+    Response::json(json!({
+        "ok": true,
+        "local_id": ctx.local_id,
+        "info": {
+            "hostname": local.hostname,
+            "local_ip": local.local_ip,
+            "prefix": local.prefix,
+            "subnet": local.subnet,
+            "gateway": local.gateway,
+            "interface": local.interface,
+            "scanned_at": scanned_at,
+            "scan_ms": scan_ms,
+            "scanned": scanned,
+            "counts": {
+                "devices": total,
+                "phones": phones,
+                "private": private_macs,
+                "computers": computers,
+                "routers": routers,
+                "unknown": unknown,
+                "agents_online": agent_online,
+                "agents_total": agent_total,
+                "pcs_online": online_pcs,
+                "panels_found": panels
+            }
+        },
+        "join": join_info(ctx),
+        "devices": devices,
+        "pcs": pcs,
+        "transfers": transfer_list_json(ctx)
+    }))
+}
+
+fn handle_network_probe(req: &Request) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let ip = v.get("ip").and_then(Value::as_str).unwrap_or("").trim();
+    if ip.is_empty() {
+        return Response::err(400, "ip is required");
+    }
+    let r = network::probe(ip);
+    let mut out = serde_json::to_value(&r).unwrap_or_else(|_| json!({}));
+    if let Some(o) = out.as_object_mut() {
+        o.insert("ok".into(), json!(true));
+    }
+    Response::json(out)
+}
+
+#[derive(Deserialize)]
+struct ClipTransferReq {
+    #[serde(default)]
+    from: Option<String>,
+    #[serde(default)]
+    to: Option<String>,
+    #[serde(default)]
+    target: Option<String>,
+    #[serde(default)]
+    text: Option<String>,
+}
+
+/// (name, remote, online, can_transfer) for one PC.
+fn pc_lookup(ctx: &Ctx, id: &str, now: u64) -> Result<Option<(String, bool, bool, bool)>, String> {
+    let st = ctx.state.lock().map_err(|_| "state lock failed".to_string())?;
+    Ok(st
+        .pcs
+        .iter()
+        .find(|p| p.id == id)
+        .map(|p| (p.name.clone(), p.remote, p.online(now), p.can_transfer())))
+}
+
+fn old_agent_msg(name: &str) -> String {
+    format!(
+        "{} runs an old Bufferx agent and cannot send or receive files or copy its clipboard. On that PC, open the Pair a PC link and run the join script again to update it.",
+        name
+    )
+}
+
+fn handle_clipboard_transfer(req: &Request, ctx: &Ctx) -> Response {
+    let r: ClipTransferReq = match serde_json::from_slice(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &format!("bad clipboard body: {}", e)),
+    };
+    let from = r
+        .from
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&ctx.local_id)
+        .to_lowercase();
+    let to = r
+        .to
+        .or(r.target)
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase();
+    if to.is_empty() {
+        return Response::err(400, "to PC is required");
+    }
+    if from == to {
+        return Response::err(400, "Choose two different PCs.");
+    }
+    let now = store::now();
+    let from_info = match pc_lookup(ctx, &from, now) {
+        Ok(Some(v)) => v,
+        Ok(None) => return Response::err(404, &format!("unknown PC: {}", from)),
+        Err(e) => return Response::err(500, &e),
+    };
+    let to_info = match pc_lookup(ctx, &to, now) {
+        Ok(Some(v)) => v,
+        Ok(None) => return Response::err(404, &format!("unknown PC: {}", to)),
+        Err(e) => return Response::err(500, &e),
+    };
+    let (from_name, from_remote, from_online, from_new) = from_info;
+    let (to_name, to_remote, to_online, _to_new) = to_info;
+    if from_remote && !from_online {
+        return Response::err(
+            409,
+            &format!("{} is offline. Open the Pair a PC link on that PC and start the join script, then try again.", from_name),
+        );
+    }
+    if to_remote && !to_online {
+        return Response::err(
+            409,
+            &format!("{} is offline. Open the Pair a PC link on that PC and start the join script, then try again.", to_name),
+        );
+    }
+    if from_remote && !from_new {
+        return Response::err(409, &old_agent_msg(&from_name));
+    }
+    if from == ctx.local_id {
+        let text = match r.text {
+            Some(t) => t,
+            None => match clipboard::get_text() {
+                Ok(t) => t,
+                Err(e) => return Response::err(500, &format!("Cannot read this PC's clipboard: {}", e)),
+            },
+        };
+        if text.is_empty() {
+            return Response::err(400, "This PC's clipboard is empty. Copy some text first.");
+        }
+        if text.len() > clipboard::MAX_CLIP_BYTES {
+            return Response::err(
+                400,
+                &format!(
+                    "Clipboard text is too large ({} KB). Limit is {} KB.",
+                    text.len() / 1024,
+                    clipboard::MAX_CLIP_BYTES / 1024
+                ),
+            );
+        }
+        let chars = text.chars().count();
+        let clip_id = CLIP_SEQ.fetch_add(1, Ordering::Relaxed);
+        match ctx.clipboard.lock() {
+            Ok(mut q) => {
+                q.retain(|c| now.saturating_sub(c.created) < 600);
+                q.push(ClipItem {
+                    id: clip_id,
+                    target: to.clone(),
+                    text,
+                    created: now,
+                });
+            }
+            Err(_) => return Response::err(500, "clipboard queue lock failed"),
+        }
+        return Response::json(json!({
+            "ok": true,
+            "from": from,
+            "to": to,
+            "chars": chars,
+            "id": clip_id,
+            "message": format!("Clipboard queued for {}. It arrives on the next agent poll.", to_name)
+        }));
+    }
+    let cid = CLIP_SEQ.fetch_add(1, Ordering::Relaxed);
+    match ctx.clip_requests.lock() {
+        Ok(mut q) => {
+            q.retain(|c| now.saturating_sub(c.created) < 600);
+            q.push(ClipRequest {
+                id: cid,
+                from: from.clone(),
+                to: to.clone(),
+                created: now,
+            });
+        }
+        Err(_) => return Response::err(500, "clipboard request lock failed"),
+    }
+    let message = if to == ctx.local_id {
+        format!(
+            "Asked {} for its clipboard. It will be copied to this PC on the next poll.",
+            from_name
+        )
+    } else {
+        format!(
+            "Asked {} for its clipboard. It will be sent to {} on the next poll.",
+            from_name, to_name
+        )
+    };
+    Response::json(json!({"ok": true, "id": cid, "from": from, "to": to, "message": message}))
+}
+
+#[derive(Deserialize)]
+struct ClipResultReq {
+    #[serde(default)]
+    id: u64,
+    pc: String,
+    ok: bool,
+    #[serde(default)]
+    error: String,
+    #[serde(default)]
+    chars: usize,
+}
+
+fn handle_agent_clipboard_result(req: &Request, ctx: &Ctx) -> Response {
+    let r: ClipResultReq = match serde_json::from_slice(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &format!("bad clipboard result: {}", e)),
+    };
+    let pc = r.pc.trim().to_lowercase();
+    if pc.is_empty() {
+        return Response::err(400, "pc is required");
+    }
+    let known = match ctx.state.lock() {
+        Ok(st) => st.pcs.iter().any(|p| p.id == pc),
+        Err(_) => false,
+    };
+    if !known {
+        return Response::err(400, "agent is not registered");
+    }
+    let now = store::now();
+    let status = ClipStatus {
+        ok: r.ok,
+        error: r.error.chars().take(400).collect(),
+        chars: r.chars,
+        at: now,
+        id: r.id,
+        direction: "to".into(),
+    };
+    match ctx.clip_status.lock() {
+        Ok(mut m) => {
+            m.retain(|_, s| now.saturating_sub(s.at) < 3600);
+            m.insert(pc, status);
+        }
+        Err(_) => return Response::err(500, "clipboard status lock failed"),
+    }
+    Response::json(json!({"ok": true}))
+}
+
+#[derive(Deserialize)]
+struct ClipDataReq {
+    #[serde(default)]
+    id: u64,
+    pc: String,
+    ok: bool,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    error: String,
+}
+
+fn set_clip_status(ctx: &Ctx, key: &str, status: ClipStatus) -> bool {
+    match ctx.clip_status.lock() {
+        Ok(mut m) => {
+            let now = status.at;
+            m.retain(|_, s| now.saturating_sub(s.at) < 3600);
+            m.insert(key.to_string(), status);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+/// A remote agent answered a clipboard_get request.
+fn handle_agent_clipboard_data(req: &Request, ctx: &Ctx) -> Response {
+    let r: ClipDataReq = match serde_json::from_slice(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &format!("bad clipboard data: {}", e)),
+    };
+    let pc = r.pc.trim().to_lowercase();
+    if pc.is_empty() {
+        return Response::err(400, "pc is required");
+    }
+    let known = match ctx.state.lock() {
+        Ok(st) => st.pcs.iter().any(|p| p.id == pc),
+        Err(_) => false,
+    };
+    if !known {
+        return Response::err(400, "agent is not registered");
+    }
+    let req_item = match ctx.clip_requests.lock() {
+        Ok(mut q) => {
+            let pos = q.iter().position(|c| c.id == r.id && c.from == pc);
+            pos.map(|i| q.remove(i))
+        }
+        Err(_) => return Response::err(500, "clipboard request lock failed"),
+    };
+    let Some(req_item) = req_item else {
+        // A retry after a lost reply must not fail when the status was saved.
+        let done = ctx
+            .clip_status
+            .lock()
+            .map(|m| m.get(&pc).map(|s| s.id == r.id && s.at > 0).unwrap_or(false))
+            .unwrap_or(false);
+        if done {
+            return Response::json(json!({"ok": true}));
+        }
+        return Response::err(409, "clipboard request expired or unknown");
+    };
+    let now = store::now();
+    let fail = |msg: String| -> Response {
+        let status = ClipStatus {
+            ok: false,
+            error: msg.chars().take(400).collect(),
+            chars: 0,
+            at: now,
+            id: r.id,
+            direction: "from".into(),
+        };
+        set_clip_status(ctx, &pc, status);
+        Response::json(json!({"ok": true}))
+    };
+    if !r.ok {
+        let msg = if r.error.trim().is_empty() {
+            "could not read the remote clipboard".to_string()
+        } else {
+            r.error.clone()
+        };
+        return fail(msg);
+    }
+    if r.text.is_empty() {
+        return fail("that PC's clipboard is empty".into());
+    }
+    if r.text.len() > clipboard::MAX_CLIP_BYTES {
+        return fail(format!(
+            "clipboard text is too large ({} KB). Limit is {} KB.",
+            r.text.len() / 1024,
+            clipboard::MAX_CLIP_BYTES / 1024
+        ));
+    }
+    let chars = r.text.chars().count();
+    if req_item.to == ctx.local_id {
+        match clipboard::set_text(&r.text) {
+            Ok(_) => {
+                let status = ClipStatus {
+                    ok: true,
+                    error: String::new(),
+                    chars,
+                    at: now,
+                    id: r.id,
+                    direction: "from".into(),
+                };
+                set_clip_status(ctx, &pc, status);
+                Response::json(json!({"ok": true, "delivered": true}))
+            }
+            Err(e) => fail(format!("Cannot set this PC's clipboard: {}", e)),
+        }
+    } else {
+        let target_ok = match pc_lookup(ctx, &req_item.to, now) {
+            Ok(Some(_)) => true,
+            _ => false,
+        };
+        if !target_ok {
+            return fail(format!("target PC {} is gone", req_item.to));
+        }
+        let clip_id = CLIP_SEQ.fetch_add(1, Ordering::Relaxed);
+        match ctx.clipboard.lock() {
+            Ok(mut q) => {
+                q.retain(|c| now.saturating_sub(c.created) < 600);
+                q.push(ClipItem {
+                    id: clip_id,
+                    target: req_item.to,
+                    text: r.text,
+                    created: now,
+                });
+            }
+            Err(_) => return Response::err(500, "clipboard queue lock failed"),
+        }
+        Response::json(json!({"ok": true, "queued": true, "chars": chars}))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// File transfers
+
+#[derive(Deserialize)]
+struct TransferAddReq {
+    #[serde(default)]
+    from: Option<String>,
+    #[serde(default)]
+    to: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    data: Option<String>,
+    #[serde(default)]
+    path: Option<String>,
+}
+
+fn transfer_json(t: &transfers::Transfer, local_id: &str) -> Value {
+    json!({
+        "id": t.id,
+        "from": t.from,
+        "to": t.to,
+        "phase": t.phase,
+        "name": t.name,
+        "bytes": t.bytes,
+        "status": t.status,
+        "created": t.created,
+        "updated": t.updated,
+        "ended": t.ended,
+        "error": t.error,
+        "saved_path": t.saved_path,
+        "can_download": t.status == "done" && t.to == local_id && t.saved_path.is_some()
+    })
+}
+
+fn transfer_list_json(ctx: &Ctx) -> Value {
+    let mut items: Vec<transfers::Transfer> = match ctx.transfers.lock() {
+        Ok(ts) => ts.items.clone(),
+        Err(_) => Vec::new(),
+    };
+    items.sort_by(|a, b| b.created.cmp(&a.created));
+    Value::Array(
+        items
+            .into_iter()
+            .take(30)
+            .map(|t| transfer_json(&t, &ctx.local_id))
+            .collect(),
+    )
+}
+
+fn handle_transfer_add(req: &Request, ctx: &Ctx) -> Response {
+    let r: TransferAddReq = match serde_json::from_slice(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &format!("bad transfer body: {}", e)),
+    };
+    let from = r
+        .from
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&ctx.local_id)
+        .to_lowercase();
+    let to = r.to.unwrap_or_default().trim().to_lowercase();
+    if to.is_empty() {
+        return Response::err(400, "to PC is required");
+    }
+    if from == to {
+        return Response::err(400, "Choose two different PCs.");
+    }
+    let now = store::now();
+    let from_info = match pc_lookup(ctx, &from, now) {
+        Ok(Some(v)) => v,
+        Ok(None) => return Response::err(404, &format!("unknown PC: {}", from)),
+        Err(e) => return Response::err(500, &e),
+    };
+    let to_info = match pc_lookup(ctx, &to, now) {
+        Ok(Some(v)) => v,
+        Ok(None) => return Response::err(404, &format!("unknown PC: {}", to)),
+        Err(e) => return Response::err(500, &e),
+    };
+    let (from_name, from_remote, from_online, from_new) = from_info;
+    let (to_name, to_remote, to_online, to_new) = to_info;
+    if from_remote && !from_online {
+        return Response::err(409, &format!("{} is offline. Start its agent, then try again.", from_name));
+    }
+    if to_remote && !to_online {
+        return Response::err(409, &format!("{} is offline. Start its agent, then try again.", to_name));
+    }
+    if from_remote && !from_new {
+        return Response::err(409, &old_agent_msg(&from_name));
+    }
+    if to_remote && !to_new {
+        return Response::err(409, &old_agent_msg(&to_name));
+    }
+    if from == ctx.local_id {
+        let raw_name = r.name.as_deref().unwrap_or("file").trim();
+        let name = transfers::safe_name(raw_name);
+        let b64 = match r.data {
+            Some(d) => d,
+            None => return Response::err(400, "Choose a file to send."),
+        };
+        let bytes = match jobs::b64_decode(&b64) {
+            Ok(b) => b,
+            Err(_) => return Response::err(400, "File data is not valid base64."),
+        };
+        if bytes.len() as u64 > transfers::MAX_BYTES {
+            return Response::err(
+                400,
+                &format!(
+                    "File is too large ({} MB). Limit is {} MB.",
+                    bytes.len() / (1024 * 1024),
+                    transfers::MAX_BYTES / (1024 * 1024)
+                ),
+            );
+        }
+        let mut ts = match ctx.transfers.lock() {
+            Ok(ts) => ts,
+            Err(_) => return Response::err(500, "transfer lock failed"),
+        };
+        let item = transfers::new_transfer(&mut ts, &from, &to, "push", &name, "", bytes.len() as u64, now);
+        if let Err(e) = transfers::save_data(&item.id, &bytes) {
+            ts.items.retain(|t| t.id != item.id);
+            return Response::err(500, &e);
+        }
+        transfers::prune(&mut ts);
+        transfers::save_state(&ts);
+        let view = transfer_json(&item, &ctx.local_id);
+        return Response::json(json!({
+            "ok": true,
+            "transfer": view,
+            "message": format!("Queued {} ({} KB) for {}. It saves in Downloads/Bufferx there.", name, (bytes.len() as u64 + 1023) / 1024, to_name)
+        }));
+    }
+    let path = r.path.unwrap_or_default().trim().to_string();
+    if path.is_empty() {
+        return Response::err(400, "Type the full path of the file on that PC.");
+    }
+    let fallback = path.rsplit(['/', '\\']).next().unwrap_or("file");
+    let raw_name = r.name.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or(fallback);
+    let name = transfers::safe_name(raw_name);
+    let mut ts = match ctx.transfers.lock() {
+        Ok(ts) => ts,
+        Err(_) => return Response::err(500, "transfer lock failed"),
+    };
+    let item = transfers::new_transfer(&mut ts, &from, &to, "pull", &name, &path, 0, now);
+    transfers::prune(&mut ts);
+    transfers::save_state(&ts);
+    let view = transfer_json(&item, &ctx.local_id);
+    let message = if to == ctx.local_id {
+        format!("Fetching {} from {}. It appears here when {} sends it.", name, from_name, from_name)
+    } else {
+        format!("Relaying {} from {} to {}.", name, from_name, to_name)
+    };
+    Response::json(json!({"ok": true, "transfer": view, "message": message}))
+}
+
+fn handle_transfer_clear(ctx: &Ctx) -> Response {
+    let mut ts = match ctx.transfers.lock() {
+        Ok(ts) => ts,
+        Err(_) => return Response::err(500, "transfer lock failed"),
+    };
+    let n = transfers::clear_finished(&mut ts);
+    transfers::save_state(&ts);
+    Response::json(json!({"ok": true, "cleared": n, "message": format!("Cleared {} finished transfer(s).", n)}))
+}
+
+fn handle_transfer_download(req: &Request, ctx: &Ctx) -> Response {
+    let id = query_param(&req.query, "id").unwrap_or_default();
+    if id.trim().is_empty() {
+        return Response::err(400, "id is required");
+    }
+    let item = match ctx.transfers.lock() {
+        Ok(ts) => ts.items.iter().find(|t| t.id == id.trim()).cloned(),
+        Err(_) => None,
+    };
+    let Some(t) = item else {
+        return Response::err(404, "transfer not found");
+    };
+    if t.status != "done" || t.to != ctx.local_id {
+        return Response::err(409, "that transfer is not ready to download");
+    }
+    let Some(sp) = t.saved_path.as_deref() else {
+        return Response::err(404, "no saved file for that transfer");
+    };
+    // Resolve links and `..` before the inbox check, so a tampered saved path
+    // can never read outside the inbox folder.
+    let inbox = match fs::canonicalize(transfers::inbox_dir()) {
+        Ok(p) => p,
+        Err(_) => return Response::err(404, "the panel inbox does not exist"),
+    };
+    let path = match fs::canonicalize(sp) {
+        Ok(p) => p,
+        Err(e) => return Response::err(404, &format!("file is no longer in the inbox: {}", e)),
+    };
+    if !path.starts_with(&inbox) || path == inbox {
+        return Response::err(403, "that file is not in the panel inbox");
+    }
+    match fs::read(&path) {
+        Ok(data) if data.len() as u64 <= transfers::MAX_BYTES => {
+            Response::bytes(200, "application/octet-stream", data)
+        }
+        Ok(_) => Response::err(400, "file is too large"),
+        Err(e) => Response::err(404, &format!("file is no longer in the inbox: {}", e)),
+    }
+}
+
+#[derive(Deserialize)]
+struct TransferResultReq {
+    pc: String,
+    id: String,
+    ok: bool,
+    #[serde(default)]
+    saved_path: String,
+    #[serde(default)]
+    error: String,
+}
+
+fn handle_agent_transfer_result(req: &Request, ctx: &Ctx) -> Response {
+    let r: TransferResultReq = match serde_json::from_slice(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &format!("bad transfer result: {}", e)),
+    };
+    let pc = r.pc.trim().to_lowercase();
+    if pc.is_empty() {
+        return Response::err(400, "pc is required");
+    }
+    let known = match ctx.state.lock() {
+        Ok(st) => st.pcs.iter().any(|p| p.id == pc),
+        Err(_) => false,
+    };
+    if !known {
+        return Response::err(400, "agent is not registered");
+    }
+    let now = store::now();
+    let mut ts = match ctx.transfers.lock() {
+        Ok(ts) => ts,
+        Err(_) => return Response::err(500, "transfer lock failed"),
+    };
+    let Some(pos) = ts
+        .items
+        .iter()
+        .position(|t| t.id == r.id && t.phase == "push" && t.to == pc)
+    else {
+        // Retry after a lost reply: already applied is success.
+        if ts
+            .items
+            .iter()
+            .any(|t| t.id == r.id && t.phase == "push" && t.to == pc && t.status == "done")
+        {
+            return Response::json(json!({"ok": true}));
+        }
+        return Response::err(409, "transfer not found for this PC");
+    };
+    ts.items[pos].updated = now;
+    ts.items[pos].ended = Some(now);
+    if r.ok {
+        ts.items[pos].status = "done".into();
+        ts.items[pos].error.clear();
+        let sp = r.saved_path.trim();
+        ts.items[pos].saved_path = if sp.is_empty() { None } else { Some(sp.to_string()) };
+    } else {
+        ts.items[pos].status = "failed".into();
+        ts.items[pos].error = if r.error.trim().is_empty() {
+            "the other PC could not save the file".into()
+        } else {
+            r.error.chars().take(400).collect()
+        };
+    }
+    transfers::remove_payload(&r.id);
+    transfers::prune(&mut ts);
+    transfers::save_state(&ts);
+    Response::json(json!({"ok": true}))
+}
+
+#[derive(Deserialize)]
+struct TransferDataReq {
+    pc: String,
+    id: String,
+    ok: bool,
+    #[serde(default)]
+    data: String,
+    #[serde(default)]
+    error: String,
+}
+
+fn handle_agent_transfer_data(req: &Request, ctx: &Ctx) -> Response {
+    let r: TransferDataReq = match serde_json::from_slice(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &format!("bad transfer data: {}", e)),
+    };
+    let pc = r.pc.trim().to_lowercase();
+    if pc.is_empty() {
+        return Response::err(400, "pc is required");
+    }
+    let known = match ctx.state.lock() {
+        Ok(st) => st.pcs.iter().any(|p| p.id == pc),
+        Err(_) => false,
+    };
+    if !known {
+        return Response::err(400, "agent is not registered");
+    }
+    let now = store::now();
+    let mut ts = match ctx.transfers.lock() {
+        Ok(ts) => ts,
+        Err(_) => return Response::err(500, "transfer lock failed"),
+    };
+    let Some(pos) = ts
+        .items
+        .iter()
+        .position(|t| t.id == r.id && t.phase == "pull" && t.from == pc)
+    else {
+        // Retry after a lost reply: a relay already moved to the push stage is done.
+        if ts
+            .items
+            .iter()
+            .any(|t| t.id == r.id && t.phase == "push" && t.from == pc)
+        {
+            return Response::json(json!({"ok": true}));
+        }
+        return Response::err(409, "transfer request not found for this PC");
+    };
+    let fail = |ts: &mut transfers::TransferState, msg: String| {
+        ts.items[pos].status = "failed".into();
+        ts.items[pos].error = msg.chars().take(400).collect();
+        ts.items[pos].ended = Some(now);
+        ts.items[pos].updated = now;
+        transfers::prune(ts);
+        transfers::save_state(ts);
+    };
+    if !r.ok {
+        let msg = if r.error.trim().is_empty() {
+            "could not read the file on that PC".to_string()
+        } else {
+            r.error.clone()
+        };
+        fail(&mut ts, msg);
+        return Response::json(json!({"ok": true}));
+    }
+    let bytes = match jobs::b64_decode(&r.data) {
+        Ok(b) => b,
+        Err(_) => {
+            fail(&mut ts, "file data was not valid base64".into());
+            return Response::json(json!({"ok": true}));
+        }
+    };
+    if bytes.len() as u64 > transfers::MAX_BYTES {
+        fail(
+            &mut ts,
+            format!(
+                "File is too large ({} MB). Limit is {} MB.",
+                bytes.len() / (1024 * 1024),
+                transfers::MAX_BYTES / (1024 * 1024)
+            ),
+        );
+        return Response::json(json!({"ok": true}));
+    }
+    let to = ts.items[pos].to.clone();
+    let name = ts.items[pos].name.clone();
+    ts.items[pos].bytes = bytes.len() as u64;
+    ts.items[pos].updated = now;
+    if to == ctx.local_id {
+        match transfers::save_inbox(&r.id, &name, &bytes) {
+            Ok(path) => {
+                ts.items[pos].status = "done".into();
+                ts.items[pos].ended = Some(now);
+                ts.items[pos].error.clear();
+                ts.items[pos].saved_path = Some(path.display().to_string());
+            }
+            Err(e) => fail(&mut ts, e),
+        }
+    } else {
+        match transfers::save_data(&r.id, &bytes) {
+            Ok(_) => {
+                ts.items[pos].phase = "push".into();
+                ts.items[pos].status = "queued".into();
+                ts.items[pos].path.clear();
+                ts.items[pos].error.clear();
+            }
+            Err(e) => fail(&mut ts, e),
+        }
+    }
+    transfers::prune(&mut ts);
+    transfers::save_state(&ts);
+    Response::json(json!({"ok": true}))
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard state
+
+fn profile_account_ids(id: &str) -> Vec<String> {
+    let path = store::state_file(id);
+    let text = match fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(_) => return Vec::new(),
+    };
+    let v: Value = match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(_) => return Vec::new(),
+    };
+    let mut out: Vec<String> = Vec::new();
+    if let Some(projects) = v.get("projects").and_then(|p| p.as_object()) {
+        for rec in projects.values() {
+            if let Some(a) = rec.get("accountId").and_then(|x| x.as_str()) {
+                let short: String = a.chars().take(8).collect();
+                let label = if a.len() > 8 { format!("{}…", short) } else { short };
+                if !out.contains(&label) {
+                    out.push(label);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn profile_log_info(id: &str, tail: &str) -> (u64, u64, u64, String) {
+    let path = store::log_path(id);
+    let meta = match fs::metadata(&path) {
+        Ok(m) => m,
+        Err(_) => return (0, 0, 0, String::new()),
+    };
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let errors = tail
+        .lines()
+        .filter(|l| {
+            let s = l.to_lowercase();
+            s.contains("error") || s.contains("fatal") || s.contains("exception")
+        })
+        .count() as u64;
+    let last_line = tail.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
+    (meta.len(), modified, errors, last_line)
+}
+
+fn last_lines(text: &str, n: usize) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let skip = lines.len().saturating_sub(n);
+    lines[skip..].join("\n")
+}
+
+fn secs_of_day(now: u64) -> u64 {
+    now % 86_400
+}
+
+fn job_json(st: &CoordState, j: &Job, now: u64) -> Value {
+    let wait: Option<WaitInfo> = if j.status == "queued" {
+        Some(jobs::wait_info(st, j, now))
+    } else {
+        None
+    };
+    let elapsed = if j.status == "running" {
+        j.started.map(|s| now.saturating_sub(s))
+    } else {
+        None
+    };
+    json!({
+        "id": j.id,
+        "title": j.title,
+        "command": j.command,
+        "target": j.target,
+        "require": j.require,
+        "project": j.project,
+        "root": j.root,
+        "send_files": j.send_files,
+        "status": j.status,
+        "created": j.created,
+        "started": j.started,
+        "ended": j.ended,
+        "pc": j.pc,
+        "exit_code": j.exit_code,
+        "output": jobs::output_tail(&j.output, 1600),
+        "error": j.error,
+        "duration_secs": j.duration_secs,
+        "attempts": j.attempts,
+        "returned_paths": j.returned_paths,
+        "apply_state": j.apply_state,
+        "wait": wait,
+        "elapsed_secs": elapsed
+    })
+}
+
+static LOCAL_STATS: Mutex<Option<pcstats::Sampler>> = Mutex::new(None);
+
+fn local_stats() -> pcstats::PcStats {
+    let mut guard = LOCAL_STATS.lock().unwrap_or_else(|e| e.into_inner());
+    if guard.is_none() {
+        *guard = Some(pcstats::Sampler::new());
+    }
+    guard.as_mut().map(|s| s.sample()).unwrap_or_default()
+}
+
+fn pc_json(pc: &PcInfo, st: &CoordState, now: u64, local_id: &str) -> Value {
+    let current_title = pc.current_job.as_ref().and_then(|jid| {
+        st.jobs.iter().find(|j| &j.id == jid).map(|j| j.title.clone())
+    });
+    let stats = if pc.id == local_id { local_stats() } else { pc.stats.clone() };
+    let stats_updated = stats.updated;
+    json!({
+        "stats": stats,
+        "stats_updated": stats_updated,
+        "id": pc.id,
+        "name": pc.name,
+        "os": pc.os,
+        "arch": pc.arch,
+        "cpu": pc.cpu,
+        "ram_gb": pc.ram_gb,
+        "tags": pc.tags,
+        "version": pc.version,
+        "caps": pc.caps,
+        "can_transfer": pc.can_transfer(),
+        "ip": pc.ip,
+        "remote": pc.remote,
+        "local": pc.id == local_id,
+        "online": pc.online(now),
+        "registered": pc.registered,
+        "last_seen": pc.last_seen,
+        "current_job": pc.current_job,
+        "current_title": current_title,
+        "jobs_done": pc.jobs_done,
+        "jobs_failed": pc.jobs_failed,
+        "avg_secs": pc.avg_secs
+    })
+}
+
+fn build_state(ctx: &Ctx) -> Result<Value, String> {
+    let now = store::now();
+
+    // ---- profiles
+    let profiles = store::list().unwrap_or_default();
+    let running_map: BTreeMap<String, store::RunState> = launch::running().into_iter().collect();
+    let live: Vec<(String, u64)> = running_map
+        .iter()
+        .map(|(id, rs)| (id.clone(), rs.started))
+        .collect();
+    let insights = metrics::insights(now, &live);
+    let exe_ok = launch::exe().is_ok();
+
+    let mut profiles_json: Vec<Value> = Vec::new();
+    let mut attention: Vec<Value> = Vec::new();
+    if !exe_ok {
+        attention.push(json!({
+            "kind": "error",
+            "title": "Freebuff app not found",
+            "detail": "Set FREEBUFF_EXE to the full path of Freebuff.exe. Sign in and start need it."
+        }));
+    }
+    let mut signed_in_count = 0u64;
+    for (idx, p) in profiles.iter().enumerate() {
+        let rs = running_map.get(&p.id);
+        let running = rs.is_some();
+        let pid = rs.map(|r| r.pid);
+        let port = rs.and_then(|r| r.port);
+        let started = rs.map(|r| r.started);
+        let uptime_secs = started.map(|s| now.saturating_sub(s));
+        let mem = match (running, pid) {
+            (true, Some(pid)) => proc::tree_memory(pid),
+            _ => 0,
+        };
+        let account_ids = profile_account_ids(&p.id);
+        let signed_in = !account_ids.is_empty();
+        if signed_in {
+            signed_in_count += 1;
+        }
+        let tail80 = launch::tail(&p.id, 80);
+        let (log_bytes, log_modified, recent_errors, last_line) = profile_log_info(&p.id, &tail80);
+        let log_age_secs = if log_modified > 0 { Some(now.saturating_sub(log_modified)) } else { None };
+        let (health, health_text) = if running {
+            if port.is_some() {
+                ("good", "Running")
+            } else {
+                ("warn", "Running, waiting for ready line")
+            }
+        } else if recent_errors > 0 && p.last_started > 0 && log_age_secs.unwrap_or(0) < 3600 {
+            ("warn", "Stopped after errors in its log")
+        } else {
+            ("idle", "Stopped")
+        };
+        if health == "warn" {
+            attention.push(json!({
+                "kind": "warn",
+                "profile_id": p.id,
+                "title": format!("{} needs a look", if p.label.is_empty() { &p.id } else { &p.label }),
+                "detail": health_text
+            }));
+        }
+        if !signed_in && !running {
+            attention.push(json!({
+                "kind": "info",
+                "profile_id": p.id,
+                "title": format!("{} is not signed in", if p.label.is_empty() { &p.id } else { &p.label }),
+                "detail": "Start it and sign in once in the real Freebuff window. Bufferx never stores the password."
+            }));
+        }
+        let pm = insights.profiles.get(&p.id);
+        let sessions = pm.map(|m| m.sessions).unwrap_or(0);
+        let session_secs_total = pm.map(|m| m.session_secs_total).unwrap_or(0);
+        let session_secs_today = pm.map(|m| m.session_secs_today).unwrap_or(0);
+        let session_secs_7d = pm.map(|m| m.session_secs_7d).unwrap_or(0);
+        let daily_secs = pm.map(|m| m.daily_secs.clone()).unwrap_or_else(|| vec![0; metrics::WINDOW_DAYS]);
+        let avg_start_secs = pm.and_then(|m| m.avg_start_secs);
+        let last_used = pm.and_then(|m| m.last_used).or(if p.last_started > 0 { Some(p.last_started) } else { None });
+        let display = if p.label.trim().is_empty() { p.id.clone() } else { p.label.clone() };
+        profiles_json.push(json!({
+            "id": p.id,
+            "label": display,
+            "email": p.email,
+            "person": p.person,
+            "note": p.note,
+            "dir": store::dir(&p.id).display().to_string(),
+            "created": p.created,
+            "last_started": p.last_started,
+            "running": running,
+            "state": if running { "running" } else { "stopped" },
+            "pid": pid,
+            "port": port,
+            "started": started,
+            "uptime_secs": uptime_secs,
+            "mem_bytes": mem,
+            "signed_in": signed_in,
+            "account_ids": account_ids,
+            "health": health,
+            "health_text": health_text,
+            "log_bytes": log_bytes,
+            "log_age_secs": log_age_secs,
+            "recent_errors": recent_errors,
+            "last_line": jobs::output_tail(&last_line, 240),
+            "log_tail": last_lines(&tail80, 10),
+            "color_index": idx,
+            "sessions": sessions,
+            "session_secs_total": session_secs_total,
+            "session_secs_today": session_secs_today,
+            "session_secs_7d": session_secs_7d,
+            "daily_secs": daily_secs,
+            "avg_start_secs": avg_start_secs,
+            "last_used": last_used
+        }));
+    }
+
+    if running_map.len() >= max_copies() {
+        attention.push(json!({
+            "kind": "warn",
+            "title": format!("Copy cap reached ({})", max_copies()),
+            "detail": "Stop one profile before starting another, or raise FBX_MAX."
+        }));
+    }
+
+    // ---- coordinator state
+    let (jobs_json, pcs_json, queue_info, outcomes, online_pcs, offline_remote) = {
+        let mut st = ctx.state.lock().map_err(|_| "state lock failed".to_string())?;
+        let before = st.updated;
+        jobs::requeue_stale(&mut st, now);
+        if st.updated != before {
+            jobs::save_state(&st);
+        }
+        let jobs_view: Vec<Value> = st.jobs.iter().rev().take(60).map(|j| job_json(&st, j, now)).collect();
+        let mut pcs: Vec<&PcInfo> = st.pcs.iter().collect();
+        pcs.sort_by(|a, b| {
+            (a.id != ctx.local_id)
+                .cmp(&(b.id != ctx.local_id))
+                .then(a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+        let pcs_view: Vec<Value> = pcs.into_iter().map(|p| pc_json(p, &st, now, &ctx.local_id)).collect();
+        let queued: Vec<&Job> = st.jobs.iter().filter(|j| j.status == "queued").collect();
+        let (next_eta, next_basis, next_id) = match queued.first() {
+            Some(j) => {
+                let w = jobs::wait_info(&st, j, now);
+                (w.estimate_secs, Some(w.basis), Some(j.id.clone()))
+            }
+            None => (None, None, None),
+        };
+        let mut done = 0u64;
+        let mut failed = 0u64;
+        let mut running = 0u64;
+        let mut queued_n = 0u64;
+        let mut canceled = 0u64;
+        for j in &st.jobs {
+            match j.status.as_str() {
+                "done" => done += 1,
+                "failed" => failed += 1,
+                "running" => running += 1,
+                "queued" => queued_n += 1,
+                "canceled" => canceled += 1,
+                _ => {}
+            }
+        }
+        for j in st.jobs.iter().filter(|j| j.status == "failed").take(1) {
+            attention.push(json!({
+                "kind": "error",
+                "title": format!("Job {} failed", j.id),
+                "detail": j.error.clone().unwrap_or_else(|| j.title.clone())
+            }));
+        }
+        let online_pcs = st.pcs.iter().filter(|p| p.online(now)).count();
+        let offline_remote: Vec<(String, String, u64)> = st
+            .pcs
+            .iter()
+            .filter(|p| p.remote && !p.online(now))
+            .map(|p| (p.name.clone(), p.id.clone(), p.last_seen))
+            .collect();
+        (
+            jobs_view,
+            pcs_view,
+            json!({
+                "queued": queued_n,
+                "running": running,
+                "next_eta_secs": next_eta,
+                "next_basis": next_basis,
+                "next_id": next_id
+            }),
+            json!({"done": done, "failed": failed, "running": running, "queued": queued_n, "canceled": canceled}),
+            online_pcs,
+            offline_remote,
+        )
+    };
+
+    for (name, _id, last_seen) in offline_remote {
+        attention.push(json!({
+            "kind": "warn",
+            "title": format!("{} is offline", name),
+            "detail": format!("Last seen {}s ago. Start fbx agent there to send work again.", now.saturating_sub(last_seen))
+        }));
+    }
+    if queue_info["queued"].as_u64().unwrap_or(0) > 0 {
+        attention.push(json!({
+            "kind": "info",
+            "title": format!("{} job(s) waiting", queue_info["queued"]),
+            "detail": queue_info["next_basis"].as_str().unwrap_or("").to_string()
+        }));
+    }
+
+    // ---- files
+    let fsum = files::summary();
+    if fsum.generated > 0 && now.saturating_sub(fsum.generated) > 7 * 86400 {
+        attention.push(json!({
+            "kind": "warn",
+            "title": "File map is stale",
+            "detail": "Run fbx files scan on this PC, or restart the agent with --scan, to refresh the map."
+        }));
+    }
+    let roots_json: Vec<Value> = fsum
+        .roots
+        .iter()
+        .map(|r| {
+            json!({
+                "pc": r.pc, "project": r.project, "root": r.root,
+                "files": r.files, "bytes": r.bytes, "truncated": r.truncated, "scanned": r.scanned
+            })
+        })
+        .collect();
+    let ext_json: Vec<Value> = fsum
+        .extensions
+        .iter()
+        .map(|(ext, n)| json!({"ext": ext, "files": n}))
+        .collect();
+
+    // ---- charts data
+    let daily_json: Vec<Value> = insights
+        .daily
+        .iter()
+        .map(|d| {
+            json!({
+                "day": d.day, "ts": d.ts, "session_secs": d.session_secs, "sessions": d.sessions,
+                "launches": d.launches, "jobs_done": d.jobs_done, "jobs_failed": d.jobs_failed
+            })
+        })
+        .collect();
+    let mut account_share: Vec<(String, String, u64)> = profiles
+        .iter()
+        .map(|p| {
+            let secs = insights
+                .profiles
+                .get(&p.id)
+                .map(|m| m.daily_secs.iter().sum::<u64>())
+                .unwrap_or(0);
+            (
+                p.id.clone(),
+                if p.label.trim().is_empty() { p.id.clone() } else { p.label.clone() },
+                secs,
+            )
+        })
+        .collect();
+    account_share.sort_by(|a, b| b.2.cmp(&a.2));
+    let share_json: Vec<Value> = account_share
+        .iter()
+        .map(|(id, label, secs)| json!({"id": id, "label": label, "secs": secs}))
+        .collect();
+
+    let loopback = is_loopback(&ctx.opts.bind);
+    let ip_for_agent = if loopback {
+        String::new()
+    } else {
+        lan_ip().unwrap_or_else(|| ctx.opts.bind.clone())
+    };
+    let url_for_agent = if loopback {
+        String::new()
+    } else {
+        format!("http://{}:{}", ip_for_agent, ctx.port)
+    };
+
+    // Clean up: some jobs older than 60 are not shown; totals still in insights.
+    Ok(json!({
+        "ok": true,
+        "now": now,
+        "secs_of_day": secs_of_day(now),
+        "meta": {
+            "app": "Bufferx",
+            "version": env!("CARGO_PKG_VERSION"),
+            "token_required": !ctx.opts.token.is_empty(),
+            "loopback": loopback,
+            "url_for_agent": url_for_agent,
+            "local_pc_id": ctx.local_id,
+            "local_name": ctx.local_name,
+            "local_tags": ctx.local_tags,
+            "freebuff_exe_ok": exe_ok,
+            "max_copies": max_copies(),
+            "window_days": metrics::WINDOW_DAYS
+        },
+        "machine": {
+            "name": ctx.machine.name, "os": ctx.machine.os, "arch": ctx.machine.arch,
+            "cpu": ctx.machine.cpu, "ram_gb": ctx.machine.ram_gb, "user": ctx.machine.user
+        },
+        "profiles": profiles_json,
+        "signed_in_count": signed_in_count,
+        "insights": {
+            "tracking_since": insights.tracking_since,
+            "total_sessions": insights.total_sessions,
+            "total_session_secs": insights.total_session_secs,
+            "today_session_secs": insights.today_session_secs,
+            "week_session_secs": insights.week_session_secs,
+            "launches": insights.launches,
+            "ready": insights.ready,
+            "failures": insights.failures,
+            "avg_start_secs": insights.avg_start_secs,
+            "success_rate": insights.success_rate,
+            "jobs_done": insights.jobs_done,
+            "jobs_failed": insights.jobs_failed,
+            "jobs_avg_secs": insights.jobs_avg_secs,
+            "streak_days": insights.streak_days,
+            "active_days": insights.active_days,
+            "daily": daily_json,
+            "account_share": share_json
+        },
+        "queue": queue_info,
+        "outcomes": outcomes,
+        "jobs": jobs_json,
+        "pcs": pcs_json,
+        "online_pcs": online_pcs,
+        "filemap": {
+            "generated": fsum.generated,
+            "maps": fsum.maps,
+            "pcs": fsum.pcs,
+            "total_files": fsum.total_files,
+            "total_bytes": fsum.total_bytes,
+            "truncated_roots": fsum.truncated_roots,
+            "roots": roots_json,
+            "extensions": ext_json
+        },
+        "attention": attention
+    }))
+}
+
+// ---------------------------------------------------------------------------
+// Tiny HTTP client (used by the CLI and the agent)
+
+pub fn http_json(method: &str, url: &str, body: Option<&Value>, token: Option<&str>) -> Result<(u16, Value), String> {
+    let rest = url
+        .strip_prefix("http://")
+        .ok_or_else(|| "only http:// URLs are supported".to_string())?;
+    let (hostport, path) = match rest.find('/') {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, "/"),
+    };
+    let addr = if hostport.contains(':') {
+        hostport.to_string()
+    } else {
+        format!("{}:80", hostport)
+    };
+    let mut stream = TcpStream::connect(&addr).map_err(|e| format!("cannot reach {}: {}", addr, e))?;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(180)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
+    let payload = body.map(|v| serde_json::to_string(v).unwrap_or_default()).unwrap_or_default();
+    let mut req = format!(
+        "{} {} HTTP/1.1\r\nHost: {}\r\nAccept: application/json\r\nConnection: close\r\nContent-Length: {}\r\n",
+        method,
+        path,
+        hostport,
+        payload.len()
+    );
+    if body.is_some() {
+        req.push_str("Content-Type: application/json\r\n");
+    }
+    if let Some(t) = token {
+        if !t.is_empty() {
+            req.push_str(&format!("X-FBX-Token: {}\r\n", t));
+        }
+    }
+    req.push_str("\r\n");
+    req.push_str(&payload);
+    stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+    let mut raw: Vec<u8> = Vec::new();
+    stream.read_to_end(&mut raw).map_err(|e| e.to_string())?;
+    let split = find_bytes(&raw, b"\r\n\r\n").ok_or_else(|| "bad HTTP response".to_string())?;
+    let head = String::from_utf8_lossy(&raw[..split]).to_string();
+    let status: u16 = head
+        .lines()
+        .next()
+        .and_then(|l| l.split_whitespace().nth(1))
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    let body_bytes = &raw[split + 4..];
+    if status == 204 || body_bytes.is_empty() {
+        return Ok((status, Value::Null));
+    }
+    let v = serde_json::from_slice::<Value>(body_bytes).unwrap_or(Value::Null);
+    Ok((status, v))
+}
+
+pub fn http_post(url: &str, body: &Value, token: Option<&str>) -> Result<(u16, Value), String> {
+    http_json("POST", url, Some(body), token)
+}
+
+pub fn http_get(url: &str, token: Option<&str>) -> Result<(u16, Value), String> {
+    http_json("GET", url, None, token)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lan_base_and_url_encoding() {
+        assert_eq!(lan_base_for("127.0.0.1", 8788, Some("10.0.0.168".into())), None);
+        assert_eq!(
+            lan_base_for("0.0.0.0", 8788, Some("10.0.0.168".into())).as_deref(),
+            Some("http://10.0.0.168:8788")
+        );
+        assert_eq!(lan_base_for("0.0.0.0", 8788, None), None);
+        assert_eq!(lan_base_for("192.168.1.5", 8790, None).as_deref(), Some("http://192.168.1.5:8790"));
+        assert_eq!(url_encode_component("a b&c"), "a%20b%26c");
+        assert_eq!(html_escape("<a & \"b\">"), "&lt;a &amp; &quot;b&quot;&gt;");
+    }
+
+    #[test]
+    fn join_token_rules() {
+        assert!(!token_matches("", None, None));
+        assert!(!token_matches("", Some(""), Some("")));
+        assert!(token_matches("abc123", Some("abc123"), None));
+        assert!(token_matches("abc123", None, Some("abc123")));
+        assert!(!token_matches("abc123", Some("wrong"), Some("wrong")));
+        assert!(!token_matches("abc123", None, None));
+        assert!(secure_eq("abc123", "abc123"));
+        assert!(!secure_eq("abc123", "abc124"));
+        assert!(!secure_eq("abc123", "abc"));
+        assert_eq!(join_link("http://10.0.0.168:8788", "a b"), "http://10.0.0.168:8788/join?token=a%20b");
+    }
+
+    #[test]
+    fn post_guard_requires_json_and_same_origin() {
+        let make = |method: &str, ct: Option<&str>, host: Option<&str>, origin: Option<&str>| {
+            let mut headers = BTreeMap::new();
+            if let Some(v) = ct {
+                headers.insert("content-type".to_string(), v.to_string());
+            }
+            if let Some(v) = host {
+                headers.insert("host".to_string(), v.to_string());
+            }
+            if let Some(v) = origin {
+                headers.insert("origin".to_string(), v.to_string());
+            }
+            Request {
+                method: method.to_string(),
+                path: "/api/jobs".to_string(),
+                query: String::new(),
+                headers,
+                body: Vec::new(),
+                peer: "127.0.0.1".to_string(),
+            }
+        };
+        assert!(post_guard(&make("GET", None, Some("127.0.0.1:8787"), None)).is_none());
+        assert!(post_guard(&make("POST", Some("application/json"), Some("127.0.0.1:8787"), None)).is_none());
+        assert!(post_guard(&make(
+            "POST",
+            Some("application/json; charset=utf-8"),
+            Some("192.168.1.20:8788"),
+            Some("http://192.168.1.20:8788")
+        ))
+        .is_none());
+        assert_eq!(post_guard(&make("POST", None, Some("127.0.0.1:8787"), None)).unwrap().status, 415);
+        assert_eq!(
+            post_guard(&make("POST", Some("text/plain"), Some("127.0.0.1:8787"), Some("http://evil.example")))
+                .unwrap()
+                .status,
+            415
+        );
+        assert_eq!(
+            post_guard(&make("POST", Some("application/json"), Some("127.0.0.1:8787"), Some("http://evil.example")))
+                .unwrap()
+                .status,
+            403
+        );
+        assert_eq!(
+            post_guard(&make("POST", Some("application/json"), None, Some("http://127.0.0.1:8787")))
+                .unwrap()
+                .status,
+            403
+        );
+        assert_eq!(
+            post_guard(&make("POST", Some("application/json"), Some("127.0.0.1:8787"), Some("null")))
+                .unwrap()
+                .status,
+            403
+        );
+    }
+
+    #[test]
+    fn windows_join_script_is_complete() {
+        let s = windows_join_script("http://10.0.0.168:8788", "abc123").unwrap();
+        assert!(s.contains("curl.exe -fsSL"));
+        assert!(s.contains("http://10.0.0.168:8788/join/fbx.exe?token=abc123"));
+        assert!(s.contains("agent --coord \"%FBX_URL%\" --token \"%FBX_TOKEN%\""));
+        assert!(s.contains("\r\n"));
+        assert!(windows_join_script("http://10.0.0.168:8788", "bad\"token").is_err());
+    }
+
+    #[test]
+    fn cache_fresh_uses_timestamp_and_ttl() {
+        assert!(!cache_fresh(100, 0, 15));
+        assert!(cache_fresh(100, 86, 15));
+        assert!(!cache_fresh(100, 85, 15));
+        assert!(cache_fresh(10, 20, 15));
+    }
+
+    #[test]
+    fn hub_install_script_is_complete() {
+        let s = hub_install_script("http://10.0.0.168:8788", "abc123");
+        assert!(s.starts_with("#!/bin/sh"));
+        assert!(s.contains("curl -fsSL \"$BASE/join/fbx-linux?token=$TOKEN\""));
+        assert!(s.contains("~/.local/bin") || s.contains("$HOME/.local/bin"));
+        assert!(s.contains("systemctl --user enable fbx-agent.service"));
+        assert!(s.contains("systemctl --user restart fbx-agent.service"));
+        assert!(s.contains("Environment=PATH="));
+        assert!(s.contains("--tags hub"));
+        assert!(s.contains("WAYLAND_DISPLAY"));
+        assert!(s.contains("XDG_RUNTIME_DIR"));
+        assert!(!s.contains("sudo"));
+        assert!(s.contains("http://10.0.0.168:8788"));
+    }
+}

@@ -1,0 +1,2960 @@
+{
+  "schema": 1,
+  "project": "Bufferx",
+  "updated": "2026-12-15",
+  "start_date": "2026-12-15",
+  "hours_per_day": 6,
+  "buffer_pct": 25,
+  "days_per_week": 5,
+  "epics": [
+    {
+      "id": "E0",
+      "name": "Core and CLI"
+    },
+    {
+      "id": "E1",
+      "name": "Ownership and registry"
+    },
+    {
+      "id": "E2",
+      "name": "Drive view"
+    },
+    {
+      "id": "E3",
+      "name": "Tiles view"
+    },
+    {
+      "id": "E4",
+      "name": "Co-driver and needs-you"
+    },
+    {
+      "id": "E5",
+      "name": "Phone and remote"
+    },
+    {
+      "id": "E6",
+      "name": "Transfers and live copy"
+    },
+    {
+      "id": "E7",
+      "name": "Where engine"
+    },
+    {
+      "id": "E8",
+      "name": "Fleet and shares"
+    },
+    {
+      "id": "E9",
+      "name": "Freebuff upstream"
+    },
+    {
+      "id": "E10",
+      "name": "Release and polish"
+    },
+    {
+      "id": "E11",
+      "name": "Linux agent"
+    },
+    {
+      "id": "E12",
+      "name": "Board and docs"
+    },
+    {
+      "id": "E13",
+      "name": "Tool Hub"
+    },
+    {
+      "id": "E14",
+      "name": "Command center"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M0",
+      "name": "Core, CLI, docs, board",
+      "goal": "CLI, discovery, spec, board and site exist"
+    },
+    {
+      "id": "M1",
+      "name": "Ownership and registry",
+      "goal": "Locked project refuses wrong profile; allow-list works"
+    },
+    {
+      "id": "M2",
+      "name": "Drive view (default)",
+      "goal": "Run 2 accounts from Drive view with no terminal; 4 lanes fit"
+    },
+    {
+      "id": "M3",
+      "name": "Tiles view (opt-in)",
+      "goal": "4 real windows tile, take input, switch tabs; Drive restores"
+    },
+    {
+      "id": "M4",
+      "name": "Co-driver",
+      "goal": "Panel says what needs you; previews; 2 clicks"
+    },
+    {
+      "id": "M5",
+      "name": "Where engine",
+      "goal": "GPU job routes to 3060 PC; missing tool shows fix; edit names home PC"
+    },
+    {
+      "id": "M6",
+      "name": "Phone and remote",
+      "goal": "Pair, start, stop, continue chat in official app; no token leaves PC"
+    },
+    {
+      "id": "M7",
+      "name": "Transfers and live copy",
+      "goal": "Move Typex with plan, verify, rollback; remote edit on home PC"
+    },
+    {
+      "id": "M8",
+      "name": "Fleet and shares",
+      "goal": "Human-started task on free PC; share only with grant and written answer"
+    },
+    {
+      "id": "M9",
+      "name": "Freebuff upstream",
+      "goal": "Source register, upstream ask recorded, guard tests pass"
+    },
+    {
+      "id": "M10",
+      "name": "Linux agent (optional)",
+      "goal": "Omarchy PC joins and takes a human-started task"
+    },
+    {
+      "id": "M11",
+      "name": "Release",
+      "goal": "New person reaches 1 account; demos recorded; every FR Built or Dropped"
+    },
+    {
+      "id": "M12",
+      "name": "Tool Hub (Workshop mode)",
+      "goal": "On the 3060 hub: snapshot build/test, thin CLI tool and GUI desk work; fallback works; no Freebuff accounts on hub"
+    },
+    {
+      "id": "M13",
+      "name": "Command center",
+      "goal": "One panel shows accounts, jobs, file map, fleet and metrics; Move workflow imports accounts, tracks sign-in and file scan, and shows ready to retire the old workflow; local and agent jobs run; Apply/Discard, wait estimate and token gate pass; real two-PC LAN test remains"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T001",
+      "title": "CLI core: add, ls, start, stop, restart, logs, rm, doctor",
+      "epic": "E0",
+      "ms": "M0",
+      "req": "FR-A1..A4, FR-A8",
+      "status": "done",
+      "days": 2,
+      "owner": "agent",
+      "deps": [],
+      "done_when": "Core commands work; tests pass"
+    },
+    {
+      "id": "T002",
+      "title": "Isolation recipe proven with two copies at once",
+      "epic": "E0",
+      "ms": "M0",
+      "req": "FR-A1",
+      "status": "done",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T001"
+      ],
+      "done_when": "Two logins run at once; states never mix"
+    },
+    {
+      "id": "T003",
+      "title": "Folder-lock unlock with backup and write guard",
+      "epic": "E0",
+      "ms": "M0",
+      "req": "FR-S2",
+      "status": "done",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T001"
+      ],
+      "done_when": "Backup exists; mid-edit change aborts"
+    },
+    {
+      "id": "T004",
+      "title": "Speed pass: parallel up/down, one scan, lockfile gate, 100 ms poll",
+      "epic": "E0",
+      "ms": "M0",
+      "req": "FR-A2, NFR-9",
+      "status": "done",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T001"
+      ],
+      "done_when": "3 copies up in under 5 s"
+    },
+    {
+      "id": "T005",
+      "title": "LTO, strip, bench command; binary under 1 MB",
+      "epic": "E0",
+      "ms": "M0",
+      "req": "NFR-9",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T004"
+      ],
+      "done_when": "fbx bench shows hot paths under 50 ms"
+    },
+    {
+      "id": "T006",
+      "title": "Linux backend /proc and signals; musl binary built",
+      "epic": "E0",
+      "ms": "M0",
+      "req": "FR-A9",
+      "status": "done",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T001"
+      ],
+      "done_when": "cargo check for Linux passes; ELF builds"
+    },
+    {
+      "id": "T007",
+      "title": "fbx discover: state, profiles, projects, accounts, remotes",
+      "epic": "E0",
+      "ms": "M0",
+      "req": "FR-R10",
+      "status": "done",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T001"
+      ],
+      "done_when": "Finds 37 projects and 4 accounts on this PC"
+    },
+    {
+      "id": "T008",
+      "title": "Registry and accounts.json written by discover",
+      "epic": "E0",
+      "ms": "M0",
+      "req": "FR-R10, FR-A6",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T007"
+      ],
+      "done_when": "registry.json and accounts.json match disk"
+    },
+    {
+      "id": "T009",
+      "title": "Speed and Linux docs (SPEED.md, LINUX.md)",
+      "epic": "E0",
+      "ms": "M0",
+      "req": "FR-N1",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T004",
+        "T006"
+      ],
+      "done_when": "Docs match measured numbers"
+    },
+    {
+      "id": "T010",
+      "title": "GPUI panel crate, feature, fbx-panel bin, Windows SDK build",
+      "epic": "E0",
+      "ms": "M0",
+      "req": "FR-P13",
+      "status": "done",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T001"
+      ],
+      "done_when": "Release panel builds and opens"
+    },
+    {
+      "id": "T011",
+      "title": "Panel first version: list, state, port, memory, start/stop/restart, open folder, log",
+      "epic": "E2",
+      "ms": "M0",
+      "req": "FR-P13, FR-P5",
+      "status": "done",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T010"
+      ],
+      "done_when": "Panel builds and stays alive; actions not clicked yet"
+    },
+    {
+      "id": "T012",
+      "title": "SPEC v1, task list, handoff docs",
+      "epic": "E0",
+      "ms": "M0",
+      "req": "prep",
+      "status": "done",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T001"
+      ],
+      "done_when": "Docs written and linked"
+    },
+    {
+      "id": "T013",
+      "title": "Board tool: board.json, Rust generator, agent view, website, BOARD.md",
+      "epic": "E12",
+      "ms": "M0",
+      "req": "prep",
+      "status": "done",
+      "days": 1,
+      "owner": "agent",
+      "deps": [],
+      "done_when": "fbx-board generates TASKS.md and board.html; --check passes"
+    },
+    {
+      "id": "T014",
+      "title": "Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start",
+      "epic": "E2",
+      "ms": "M2",
+      "req": "FR-P13, FR-P5",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "both",
+      "deps": [
+        "T011"
+      ],
+      "done_when": "Every action clicked once with the expected result; findings fixed"
+    },
+    {
+      "id": "T015",
+      "title": "Answer setup questions Q1-Q5 and Q9 in SETUP.md",
+      "epic": "E1",
+      "ms": "M1",
+      "req": "Q1..Q5, Q9",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "human",
+      "deps": [],
+      "done_when": "SETUP section 1 has no blanks"
+    },
+    {
+      "id": "T016",
+      "title": "Backup project folder outside the Freebuff folder (no profiles, no target)",
+      "epic": "E0",
+      "ms": "M1",
+      "req": "prep",
+      "status": "todo",
+      "days": 0.1,
+      "owner": "human",
+      "deps": [],
+      "done_when": "Zip exists and opens"
+    },
+    {
+      "id": "T017",
+      "title": "Project registry: project-id, policy, copies, home PC; read every project record",
+      "epic": "E1",
+      "ms": "M1",
+      "req": "FR-R1, FR-R6, FR-R10",
+      "status": "done",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T007"
+      ],
+      "done_when": "fbx projects lists every discovered project with policy, account, copies and home PC; home_pc survives rediscovery; registry-only records are kept; 34 lib tests pass"
+    },
+    {
+      "id": "T018",
+      "title": "Policy store .freebuff/fbx-policy.json; file wins over cache",
+      "epic": "E1",
+      "ms": "M1",
+      "req": "FR-R2, FR-S11",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T017"
+      ],
+      "done_when": "Policy round-trips; unreadable file blocks start"
+    },
+    {
+      "id": "T019",
+      "title": "Account labels: one-time email, person, colour map in accounts.json",
+      "epic": "E1",
+      "ms": "M1",
+      "req": "FR-A6",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "both",
+      "deps": [
+        "T008"
+      ],
+      "done_when": "Every account id has a label and a person"
+    },
+    {
+      "id": "T020",
+      "title": "Account list and label editor in the panel",
+      "epic": "E1",
+      "ms": "M1",
+      "req": "FR-A5",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T011",
+        "T019"
+      ],
+      "done_when": "Panel shows every account and saves labels"
+    },
+    {
+      "id": "T021",
+      "title": "Policy model: exclusive or shared with allow-list, default D1",
+      "epic": "E1",
+      "ms": "M1",
+      "req": "FR-R2",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T018"
+      ],
+      "done_when": "Locked means exclusive; cleared means shared"
+    },
+    {
+      "id": "T022",
+      "title": "Guard before start: blocked profile gets message and fix button",
+      "epic": "E1",
+      "ms": "M1",
+      "req": "FR-R3, FR-R8",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T021"
+      ],
+      "done_when": "Blocked start names add account, change policy or move PC"
+    },
+    {
+      "id": "T023",
+      "title": "Scoped unlock: only allowed folders; remove blanket wipe",
+      "epic": "E1",
+      "ms": "M1",
+      "req": "FR-R4",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T022"
+      ],
+      "done_when": "A blocked project keeps its lock"
+    },
+    {
+      "id": "T024",
+      "title": "CLI: fbx projects and fbx policy commands",
+      "epic": "E1",
+      "ms": "M1",
+      "req": "FR-R2, FR-R6",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T021"
+      ],
+      "done_when": "Commands list and change policy"
+    },
+    {
+      "id": "T025",
+      "title": "Fixture tests: exclusive blocks, shared opens, policy change unlocks",
+      "epic": "E1",
+      "ms": "M1",
+      "req": "FR-R2..R4",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T023",
+        "T024"
+      ],
+      "done_when": "All three cases pass"
+    },
+    {
+      "id": "T026",
+      "title": "Policy change dialog: toggles, warning, audit line",
+      "epic": "E1",
+      "ms": "M1",
+      "req": "FR-R5, FR-S3",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T025"
+      ],
+      "done_when": "Toggle account in one screen; audit line written"
+    },
+    {
+      "id": "T027",
+      "title": "Login expiry detection and one-click sign-in window",
+      "epic": "E1",
+      "ms": "M1",
+      "req": "FR-A7",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T020"
+      ],
+      "done_when": "Expired profile opens real sign-in; state updates after human sign-in"
+    },
+    {
+      "id": "T028",
+      "title": "Scan common roots for project folders not in state",
+      "epic": "E1",
+      "ms": "M1",
+      "req": "FR-R10",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T007"
+      ],
+      "done_when": "New folders with .freebuff/project-id are listed"
+    },
+    {
+      "id": "T029",
+      "title": "Audit log core: append, rotate, export",
+      "epic": "E1",
+      "ms": "M1",
+      "req": "FR-S3, FR-S7",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T003"
+      ],
+      "done_when": "Every destructive action writes a readable line"
+    },
+    {
+      "id": "T030",
+      "title": "Limits: disk floor and memory warning before start",
+      "epic": "E1",
+      "ms": "M1",
+      "req": "FR-S4, NFR-3",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T001"
+      ],
+      "done_when": "Soft-block shows numbers, not a vague error"
+    },
+    {
+      "id": "T031",
+      "title": "Drive view shell and default view toggle",
+      "epic": "E2",
+      "ms": "M2",
+      "req": "FR-V1, FR-P1, FR-P2, FR-V8",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T011",
+        "T022"
+      ],
+      "done_when": "Panel opens in Drive view with needs-you and running lanes; works from discovery alone on one PC"
+    },
+    {
+      "id": "T032",
+      "title": "Account lanes: 2 to 4 fit at 1040x720; 5th shows a counter",
+      "epic": "E2",
+      "ms": "M2",
+      "req": "FR-V2, FR-V9",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T031"
+      ],
+      "done_when": "4 lanes fit without scrolling; 5th shows N more"
+    },
+    {
+      "id": "T033",
+      "title": "Lane main action: Start, Stop or Open real window; state gating",
+      "epic": "E2",
+      "ms": "M2",
+      "req": "FR-V3, FR-A2, FR-P3",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T031"
+      ],
+      "done_when": "One primary button per lane; wrong state explains itself"
+    },
+    {
+      "id": "T034",
+      "title": "Open and focus the real Freebuff window by pid or process tree",
+      "epic": "E2",
+      "ms": "M2",
+      "req": "FR-V6, FR-A10",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T033"
+      ],
+      "done_when": "Real window comes to front and receives keys"
+    },
+    {
+      "id": "T035",
+      "title": "Details drawer: port, pid, memory, uptime, path, policy, log tail",
+      "epic": "E2",
+      "ms": "M2",
+      "req": "FR-V7, FR-P5",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T031"
+      ],
+      "done_when": "Data matches fbx ls; closed by default"
+    },
+    {
+      "id": "T036",
+      "title": "Needs-you strip v1: login expired, stopped, cap, policy block",
+      "epic": "E2",
+      "ms": "M2",
+      "req": "FR-V3, FR-P7",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T027",
+        "T022"
+      ],
+      "done_when": "Strip appears only when needed; one click focuses lane"
+    },
+    {
+      "id": "T037",
+      "title": "Keyboard drive: 1-4 lanes, Enter, Esc, Ctrl+1/2, Ctrl+K base",
+      "epic": "E2",
+      "ms": "M2",
+      "req": "FR-V4, FR-P8, FR-V11",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T032"
+      ],
+      "done_when": "Drive 4 accounts with keyboard only; one key cycles lanes and focuses real windows"
+    },
+    {
+      "id": "T038",
+      "title": "Batch Start all and Stop all with confirm, cap check, per-account result",
+      "epic": "E2",
+      "ms": "M2",
+      "req": "FR-V5, FR-A4, FR-P3",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T033"
+      ],
+      "done_when": "4 accounts start in one action; one failure does not hide the rest"
+    },
+    {
+      "id": "T039",
+      "title": "Drive view empty, onboarding and error states",
+      "epic": "E2",
+      "ms": "M2",
+      "req": "FR-V10, FR-P12",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T031"
+      ],
+      "done_when": "Every empty state offers Add account, Discover or Open folder"
+    },
+    {
+      "id": "T040",
+      "title": "Status by text plus colour; contrast and focus check",
+      "epic": "E2",
+      "ms": "M2",
+      "req": "FR-P9, FR-V4",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T032"
+      ],
+      "done_when": "Grayscale screenshot stays readable"
+    },
+    {
+      "id": "T041",
+      "title": "Panel smoothness: background refresh, no blocking I/O, 4 sessions",
+      "epic": "E2",
+      "ms": "M2",
+      "req": "FR-P11, NFR-11",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T035"
+      ],
+      "done_when": "60 fps resize and scroll with 4 sessions"
+    },
+    {
+      "id": "T042",
+      "title": "Add account and add profile flow in the panel",
+      "epic": "E2",
+      "ms": "M2",
+      "req": "FR-A5, FR-N2",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T020",
+        "T039"
+      ],
+      "done_when": "New profile reaches sign-in without a terminal"
+    },
+    {
+      "id": "T043",
+      "title": "Run both accounts from Drive view for a real work session; fix friction",
+      "epic": "E2",
+      "ms": "M2",
+      "req": "FR-V1, FR-P13",
+      "status": "todo",
+      "days": 1,
+      "owner": "both",
+      "deps": [
+        "T033",
+        "T042",
+        "T014"
+      ],
+      "done_when": "Both accounts ran from Drive view; no terminal needed"
+    },
+    {
+      "id": "T044",
+      "title": "NEW-USER guide dry run by another person on a clean PC",
+      "epic": "E10",
+      "ms": "M2",
+      "req": "FR-N1",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "human",
+      "deps": [
+        "T042"
+      ],
+      "done_when": "Another person reaches 1 account with only the doc"
+    },
+    {
+      "id": "T045",
+      "title": "3060 PC: back up projects and files before the wipe (handled by the hub-side agent; do not wipe from the Bufferx agent on LEGIONPC)",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "Q9, FR-H13",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "human",
+      "deps": [],
+      "done_when": "Hub-side agent confirms projects and files are backed up; no disk wipe run from LEGIONPC"
+    },
+    {
+      "id": "T046",
+      "title": "Decisions pass: D2, D3, D4, D6, D11, D8",
+      "epic": "E1",
+      "ms": "M2",
+      "req": "D2..D8, D11, D15",
+      "status": "todo",
+      "days": 0.3,
+      "owner": "human",
+      "deps": [],
+      "done_when": "Section 9 has no Open row except gated ones; D15 confirmed"
+    },
+    {
+      "id": "T047",
+      "title": "Tile window finder: map profile pid or tree to real top-level window; ignore helpers",
+      "epic": "E3",
+      "ms": "M3",
+      "req": "FR-G4, FR-A10",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T034"
+      ],
+      "done_when": "Right window found after restart; helper windows skipped"
+    },
+    {
+      "id": "T048",
+      "title": "Tile layout engine and dock: tabs, 2-up, 2x2, 3+1, auto; work area below dock; reflow",
+      "epic": "E3",
+      "ms": "M3",
+      "req": "FR-G2, FR-G12",
+      "status": "todo",
+      "days": 3,
+      "owner": "agent",
+      "deps": [
+        "T047"
+      ],
+      "done_when": "Dock stays on top; 2 and 4 real windows fill the work area below with no overlap"
+    },
+    {
+      "id": "T049",
+      "title": "Tab strip: label, state text and dot, active marker, hotkeys",
+      "epic": "E3",
+      "ms": "M3",
+      "req": "FR-G3, FR-G11",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T048"
+      ],
+      "done_when": "Click or hotkey switches tile in one action"
+    },
+    {
+      "id": "T050",
+      "title": "Focus mode and restore layout",
+      "epic": "E3",
+      "ms": "M3",
+      "req": "FR-G5",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T048"
+      ],
+      "done_when": "Toggle focus and back with no window lost"
+    },
+    {
+      "id": "T051",
+      "title": "View switching: Drive hides tile windows; Tiles restores; close setting",
+      "epic": "E3",
+      "ms": "M3",
+      "req": "FR-G6, FR-G1",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T048"
+      ],
+      "done_when": "No orphan hidden windows; dock expands back to the full panel; setting works"
+    },
+    {
+      "id": "T052",
+      "title": "Missing or minimized window placeholder with Open window action",
+      "epic": "E3",
+      "ms": "M3",
+      "req": "FR-G7",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T047"
+      ],
+      "done_when": "Placeholder names profile and fix"
+    },
+    {
+      "id": "T053",
+      "title": "Multi-monitor tiling and layout memory per PC and monitor",
+      "epic": "E3",
+      "ms": "M3",
+      "req": "FR-G8",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T048"
+      ],
+      "done_when": "Restart restores the same layout"
+    },
+    {
+      "id": "T054",
+      "title": "Tile limits and memory warning; 5th profile stays in tab strip",
+      "epic": "E3",
+      "ms": "M3",
+      "req": "FR-G9",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T048"
+      ],
+      "done_when": "5th tile never breaks the grid"
+    },
+    {
+      "id": "T055",
+      "title": "Tiles click-test with 2 and 4 real windows: typing, focus, stop, close panel",
+      "epic": "E3",
+      "ms": "M3",
+      "req": "FR-G1..G9",
+      "status": "todo",
+      "days": 1,
+      "owner": "both",
+      "deps": [
+        "T050",
+        "T051",
+        "T052"
+      ],
+      "done_when": "Typing goes to the real app; switch back restores"
+    },
+    {
+      "id": "T056",
+      "title": "Tiles grayscale, keyboard-only and 60 fps resize check",
+      "epic": "E3",
+      "ms": "M3",
+      "req": "FR-G11, NFR-10, NFR-12",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T055"
+      ],
+      "done_when": "Focus visible; view switch under 150 ms; reflow under 200 ms"
+    },
+    {
+      "id": "T057",
+      "title": "Co-driver pane: plain-words state and one next action",
+      "epic": "E4",
+      "ms": "M4",
+      "req": "FR-P6, FR-P15",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T031"
+      ],
+      "done_when": "Every state has a sentence and a button"
+    },
+    {
+      "id": "T058",
+      "title": "Action preview before launch, focus, stop or move; no synthetic input",
+      "epic": "E4",
+      "ms": "M4",
+      "req": "FR-P14",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T057"
+      ],
+      "done_when": "Preview names the exact window or action"
+    },
+    {
+      "id": "T059",
+      "title": "Needs-you queue across accounts and PCs with jump-to-lane",
+      "epic": "E4",
+      "ms": "M4",
+      "req": "FR-P7, FR-P16",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T036",
+        "T057"
+      ],
+      "done_when": "One list covers all PCs; click jumps there"
+    },
+    {
+      "id": "T060",
+      "title": "Command palette: start, stop, open, move, switch view, switch account, Where",
+      "epic": "E4",
+      "ms": "M4",
+      "req": "FR-P4",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T037"
+      ],
+      "done_when": "Every panel action exists in the palette"
+    },
+    {
+      "id": "T061",
+      "title": "Open in Explorer, editor or terminal per project; memory",
+      "epic": "E4",
+      "ms": "M4",
+      "req": "FR-P10",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T020"
+      ],
+      "done_when": "One action per project; remembered"
+    },
+    {
+      "id": "T062",
+      "title": "Error text pass: every error names the next action; empty state audit",
+      "epic": "E4",
+      "ms": "M4",
+      "req": "FR-N4, FR-P12, FR-S12",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T039"
+      ],
+      "done_when": "No bare error or dead end; no retry loops"
+    },
+    {
+      "id": "T063",
+      "title": "Accessibility pass: keyboard-only day, visible focus, no colour-only state",
+      "epic": "E4",
+      "ms": "M4",
+      "req": "FR-P8, FR-P9",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T060",
+        "T040"
+      ],
+      "done_when": "Full daily use without a mouse"
+    },
+    {
+      "id": "T064",
+      "title": "Transfer plan screen shell; wired when M7 lands",
+      "epic": "E4",
+      "ms": "M4",
+      "req": "FR-T2",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T057"
+      ],
+      "done_when": "Plan shows method, bytes, time, disk, sessions to stop"
+    },
+    {
+      "id": "T065",
+      "title": "Tool scan: rust, node, python, git, docker, editors, GPU/CUDA, OS, RAM, disk",
+      "epic": "E7",
+      "ms": "M5",
+      "req": "FR-C1",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T008"
+      ],
+      "done_when": "Tool list matches the PC; scan stored with time"
+    },
+    {
+      "id": "T066",
+      "title": "Store tools in registry; refresh on change; show scan age",
+      "epic": "E7",
+      "ms": "M5",
+      "req": "FR-C1, FR-F2",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T065"
+      ],
+      "done_when": "Stale scan is visible and refreshable"
+    },
+    {
+      "id": "T067",
+      "title": "Project needs from manifests plus .freebuff/fbx-needs.json; editable",
+      "epic": "E7",
+      "ms": "M5",
+      "req": "FR-C2, FR-R11",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T017"
+      ],
+      "done_when": "Needs shown; edit sticks; nothing hidden"
+    },
+    {
+      "id": "T068",
+      "title": "Action needs: start, edit, build/test, run; visible editable rules",
+      "epic": "E7",
+      "ms": "M5",
+      "req": "FR-C3",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T067"
+      ],
+      "done_when": "Render adds GPU need; visible in Where bar"
+    },
+    {
+      "id": "T069",
+      "title": "Match and score: hard filters, fit score, top two reasons",
+      "epic": "E7",
+      "ms": "M5",
+      "req": "FR-C4",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T066",
+        "T068"
+      ],
+      "done_when": "GPU job picks the GPU PC; reasons shown"
+    },
+    {
+      "id": "T070",
+      "title": "Real probe on target PC: tool version, login state, GPU",
+      "epic": "E7",
+      "ms": "M5",
+      "req": "FR-C5",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T069"
+      ],
+      "done_when": "Installed but broken tool is caught"
+    },
+    {
+      "id": "T071",
+      "title": "No-match card: missing list, install guide, move project, warning pick",
+      "epic": "E7",
+      "ms": "M5",
+      "req": "FR-C6",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T069"
+      ],
+      "done_when": "Every no-match screen has a next action"
+    },
+    {
+      "id": "T072",
+      "title": "Where bar in Drive and Tiles: suggested PC, reason, Change, one action",
+      "epic": "E7",
+      "ms": "M5",
+      "req": "FR-C7, FR-C13",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T069",
+        "T031"
+      ],
+      "done_when": "Never starts anything automatically; missing copy shows transfer estimate and asks first"
+    },
+    {
+      "id": "T073",
+      "title": "Edit route names the home PC; offline handling",
+      "epic": "E7",
+      "ms": "M5",
+      "req": "FR-C8, FR-X2",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T072"
+      ],
+      "done_when": "Edit suggestion names the recorded home PC"
+    },
+    {
+      "id": "T074",
+      "title": "Start route checks policy, cap and tools; blocked profiles never suggested",
+      "epic": "E7",
+      "ms": "M5",
+      "req": "FR-C9",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T072",
+        "T022"
+      ],
+      "done_when": "Policy wins over score"
+    },
+    {
+      "id": "T075",
+      "title": "Routing log and last-used preference",
+      "epic": "E7",
+      "ms": "M5",
+      "req": "FR-C11",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T072"
+      ],
+      "done_when": "Choice visible in Activity"
+    },
+    {
+      "id": "T076",
+      "title": "Routing tests: GPU job, missing tool, offline PC, blocked profile",
+      "epic": "E7",
+      "ms": "M5",
+      "req": "FR-C1..C9, FR-C12, NFR-13",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T070",
+        "T071",
+        "T073",
+        "T074"
+      ],
+      "done_when": "All four scenarios pass; no auto-start path; suggestion under 500 ms local, 1.5 s LAN"
+    },
+    {
+      "id": "T077",
+      "title": "Local API v1: state, sessions, start/stop, logs, policy read; loopback only",
+      "epic": "E5",
+      "ms": "M6",
+      "req": "FR-M1, FR-S6",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T031",
+        "T046"
+      ],
+      "done_when": "API answers on loopback only; state matches panel"
+    },
+    {
+      "id": "T078",
+      "title": "Device pairing: QR, one-time code, device key, revoke list",
+      "epic": "E5",
+      "ms": "M6",
+      "req": "FR-M6",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T077"
+      ],
+      "done_when": "Pair in under a minute; revoke works"
+    },
+    {
+      "id": "T079",
+      "title": "API auth: signed requests, unpaired 401, replay guard",
+      "epic": "E5",
+      "ms": "M6",
+      "req": "FR-S6",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T078"
+      ],
+      "done_when": "Unpaired call gets 401; replay rejected"
+    },
+    {
+      "id": "T080",
+      "title": "Responsive web UI: Now, PCs, Projects, Activity, one column",
+      "epic": "E5",
+      "ms": "M6",
+      "req": "FR-M1, FR-M2",
+      "status": "todo",
+      "days": 2.5,
+      "owner": "agent",
+      "deps": [
+        "T077"
+      ],
+      "done_when": "Reach any session in 2 taps on a 6 inch screen"
+    },
+    {
+      "id": "T081",
+      "title": "Driving PC switcher and session cards with Start, Stop, Focus",
+      "epic": "E5",
+      "ms": "M6",
+      "req": "FR-M3, FR-M4",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T080"
+      ],
+      "done_when": "Header shows Driving PC; card starts and stops"
+    },
+    {
+      "id": "T082",
+      "title": "Drive toggle, read-only default, confirm for stop all",
+      "epic": "E5",
+      "ms": "M6",
+      "req": "FR-M10",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T080"
+      ],
+      "done_when": "Accidental taps cannot start or stop"
+    },
+    {
+      "id": "T083",
+      "title": "Official mobile handoff: Continue in Freebuff link or QR; never submit prompts",
+      "epic": "E5",
+      "ms": "M6",
+      "req": "FR-M5, FR-M15",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T080"
+      ],
+      "done_when": "Official app opens; no synthetic input in fbx"
+    },
+    {
+      "id": "T084",
+      "title": "Needs-you alerts in app and PWA badge",
+      "epic": "E5",
+      "ms": "M6",
+      "req": "FR-M9",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T080"
+      ],
+      "done_when": "Badge and banner within 2 s"
+    },
+    {
+      "id": "T085",
+      "title": "Web push to a closed phone (PWA) with fallback",
+      "epic": "E5",
+      "ms": "M6",
+      "req": "FR-M13",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T084"
+      ],
+      "done_when": "Installed PWA gets alert under 5 s; badge fallback"
+    },
+    {
+      "id": "T086",
+      "title": "Tailscale Serve setup guide and wizard step; LAN fallback",
+      "epic": "E5",
+      "ms": "M6",
+      "req": "FR-M7, FR-S9, NFR-5",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "both",
+      "deps": [
+        "T079",
+        "T046"
+      ],
+      "done_when": "Works from another network; no router port"
+    },
+    {
+      "id": "T087",
+      "title": "Token isolation test: network trace and logs show no tokens or file bodies",
+      "epic": "E5",
+      "ms": "M6",
+      "req": "FR-M8, NFR-7",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T079",
+        "T083"
+      ],
+      "done_when": "No secret on the wire or in logs"
+    },
+    {
+      "id": "T088",
+      "title": "iPhone test: Safari and installed PWA, portrait and landscape",
+      "epic": "E5",
+      "ms": "M6",
+      "req": "FR-M11",
+      "status": "todo",
+      "days": 1,
+      "owner": "human",
+      "deps": [
+        "T080",
+        "T081"
+      ],
+      "done_when": "One-handed use passes on the phone"
+    },
+    {
+      "id": "T089",
+      "title": "Remote desktop fallback guide (RDP or VNC over private network)",
+      "epic": "E5",
+      "ms": "M6",
+      "req": "FR-M14",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "both",
+      "deps": [
+        "T086"
+      ],
+      "done_when": "Guide lets a human drive the real window"
+    },
+    {
+      "id": "T090",
+      "title": "Phone demo: pair, start, view log, stop from another network; continue chat in official app",
+      "epic": "E5",
+      "ms": "M6",
+      "req": "J3",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "both",
+      "deps": [
+        "T081",
+        "T082",
+        "T083",
+        "T086"
+      ],
+      "done_when": "Demo recorded; no prompt or token leaves Bufferx"
+    },
+    {
+      "id": "T091",
+      "title": "Copy inventory per project: PC, path, size, git state, home or archived",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-T1",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T017"
+      ],
+      "done_when": "List matches disk"
+    },
+    {
+      "id": "T092",
+      "title": "Transfer plan model: bytes, method, time, disk, sessions or editor to stop",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-T2, FR-T3",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T091"
+      ],
+      "done_when": "Plan shown before any byte moves"
+    },
+    {
+      "id": "T093",
+      "title": "Estimator: last speed or 20 MB probe; estimate vs actual",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-T9",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T092"
+      ],
+      "done_when": "Both numbers shown and real speed learned"
+    },
+    {
+      "id": "T094",
+      "title": "Live copy record and lock file: home PC, writer lock, last synced",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-X1, FR-R12, FR-T13",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T017"
+      ],
+      "done_when": "Only the home copy is writable; lock names its holder"
+    },
+    {
+      "id": "T095",
+      "title": "Git transfer mode: bundle plus working tree sync with excludes",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-T4",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T092"
+      ],
+      "done_when": "Same commit and same dirty files on target"
+    },
+    {
+      "id": "T096",
+      "title": "Archive transfer mode for folders without git: zip/7z with excludes and checksums",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-T11",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T092"
+      ],
+      "done_when": "Checksums match on target"
+    },
+    {
+      "id": "T097",
+      "title": "Delta transfer for large folders: copy once, then changed files only",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-T12",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T095",
+        "T096"
+      ],
+      "done_when": "Second transfer sends only deltas"
+    },
+    {
+      "id": "T098",
+      "title": "PC-to-PC transfer over LAN or tailnet, resumable, progress and stop",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-T7, NFR-6, FR-M12",
+      "status": "todo",
+      "days": 2.5,
+      "owner": "agent",
+      "deps": [
+        "T095",
+        "T096"
+      ],
+      "done_when": "Bytes never go through the phone; stop works"
+    },
+    {
+      "id": "T099",
+      "title": "Verify transfer: file count, checksums, git fsck, open test",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-T5",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T098"
+      ],
+      "done_when": "Mismatch stops and reports"
+    },
+    {
+      "id": "T100",
+      "title": "Keep source, one-click rollback, move vs copy wording, never move secrets",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-T6, FR-T8, FR-T10",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T098",
+        "T099"
+      ],
+      "done_when": "Source kept until user says so; profiles excluded"
+    },
+    {
+      "id": "T101",
+      "title": "Transfer screen in panel with plan and confirm",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-T2, FR-T3, FR-R7",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T064",
+        "T099"
+      ],
+      "done_when": "One confirm after the cost line; project card offers Open here or Bring here"
+    },
+    {
+      "id": "T102",
+      "title": "Remote edit: open editor on the home PC (VS Code Remote-SSH or local editor)",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-X3, FR-X4",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T094",
+        "T086",
+        "T046",
+        "T141"
+      ],
+      "done_when": "Editor opens the home PC project folder"
+    },
+    {
+      "id": "T103",
+      "title": "Live copy guard: no transfer or second writer while a session or editor holds it",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-X5, FR-T13",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T094",
+        "T099"
+      ],
+      "done_when": "Second writer gets the holder name and the options"
+    },
+    {
+      "id": "T104",
+      "title": "Edit demo: edit Typex through remote editor on home PC; run build there",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-X1..X5",
+      "status": "todo",
+      "days": 1,
+      "owner": "both",
+      "deps": [
+        "T102",
+        "T103"
+      ],
+      "done_when": "No stale copy; edits land on the home PC"
+    },
+    {
+      "id": "T105",
+      "title": "Archive old copy after verify; opening it warns and offers move home",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-T14, FR-X7",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T094",
+        "T099"
+      ],
+      "done_when": "A stale copy cannot be edited by accident"
+    },
+    {
+      "id": "T106",
+      "title": "Local edit mode: explicit checkout, clear sync-back state, guarded sync",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-X6",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T103"
+      ],
+      "done_when": "Two writers never overlap; sync is visible",
+      "optional": true
+    },
+    {
+      "id": "T107",
+      "title": "Transfer demo: move Typex to another PC and back, with forced failure and rollback",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-T1..T13",
+      "status": "todo",
+      "days": 1,
+      "owner": "both",
+      "deps": [
+        "T101",
+        "T103",
+        "T100"
+      ],
+      "done_when": "Demo passes with rollback shown"
+    },
+    {
+      "id": "T108",
+      "title": "fbx serve agent: register PC, tools, capacity, heartbeat",
+      "epic": "E8",
+      "ms": "M8",
+      "req": "FR-F1, FR-F2",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T066"
+      ],
+      "done_when": "PC joins with spec, tools and capacity"
+    },
+    {
+      "id": "T109",
+      "title": "Coordinator: PC list, live registry, copies",
+      "epic": "E8",
+      "ms": "M8",
+      "req": "FR-R9, FR-F2",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T108"
+      ],
+      "done_when": "One list shows every PC, copy and state"
+    },
+    {
+      "id": "T110",
+      "title": "Join token and pairing between own PCs; revoke",
+      "epic": "E8",
+      "ms": "M8",
+      "req": "FR-F2",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T108"
+      ],
+      "done_when": "Unpaired PC is refused; revoked PC drops"
+    },
+    {
+      "id": "T111",
+      "title": "Task object: project, account, action, suggested PC, note; created and started by a human",
+      "epic": "E8",
+      "ms": "M8",
+      "req": "FR-F3, FR-C10",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T109",
+        "T069"
+      ],
+      "done_when": "Task visible before start; Where suggests PC before files; no prompt text submitted by Bufferx"
+    },
+    {
+      "id": "T112",
+      "title": "Router across PCs: allowed account, tools, capacity; else waiting list or transfer offer",
+      "epic": "E8",
+      "ms": "M8",
+      "req": "FR-F4, FR-C9",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T111",
+        "T070"
+      ],
+      "done_when": "Never suggests a blocked profile or missing tool"
+    },
+    {
+      "id": "T113",
+      "title": "Waiting list: cap per PC, one list across PCs, human starts each item",
+      "epic": "E8",
+      "ms": "M8",
+      "req": "FR-F5",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T112"
+      ],
+      "done_when": "5th task waits; nothing auto-starts"
+    },
+    {
+      "id": "T114",
+      "title": "Task states and logs on panel and phone; one human retry button",
+      "epic": "E8",
+      "ms": "M8",
+      "req": "FR-F6, FR-F7",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T112",
+        "T080"
+      ],
+      "done_when": "No auto-retry loop; log link works"
+    },
+    {
+      "id": "T115",
+      "title": "Share grant model: named person, allowed projects, guest view",
+      "epic": "E8",
+      "ms": "M8",
+      "req": "FR-F9, FR-F10, FR-F11",
+      "status": "todo",
+      "days": 2.5,
+      "owner": "agent",
+      "deps": [
+        "T110",
+        "T109",
+        "T118"
+      ],
+      "done_when": "Only after written answer; guest signs in with own account in own profile; guest sees only own projects and shares"
+    },
+    {
+      "id": "T116",
+      "title": "Share limits: sessions, time window, disk cap; audit both sides; revoke stops guest sessions",
+      "epic": "E8",
+      "ms": "M8",
+      "req": "FR-F10, FR-F12",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T115",
+        "T029"
+      ],
+      "done_when": "Limits enforced; both audit logs match"
+    },
+    {
+      "id": "T117",
+      "title": "Share privacy screen: PC owner sees files; guest confirm before first transfer",
+      "epic": "E8",
+      "ms": "M8",
+      "req": "FR-F13",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T115"
+      ],
+      "done_when": "Plain-words confirm shown"
+    },
+    {
+      "id": "T118",
+      "title": "ToS gate: ask Freebuff in writing about cross-person PC sharing; record answer",
+      "epic": "E8",
+      "ms": "M8",
+      "req": "FR-F14, Q12",
+      "status": "todo",
+      "days": 0.3,
+      "owner": "human",
+      "deps": [],
+      "done_when": "Reply saved in SETUP; share stays off until then"
+    },
+    {
+      "id": "T119",
+      "title": "Share test with two users: own project on host PC with own account; owner revokes",
+      "epic": "E8",
+      "ms": "M8",
+      "req": "FR-F9..F13, FR-F15",
+      "status": "todo",
+      "days": 1,
+      "owner": "both",
+      "deps": [
+        "T116",
+        "T117",
+        "T118"
+      ],
+      "done_when": "Only after written answer; revoke stops sessions"
+    },
+    {
+      "id": "T120",
+      "title": "Two-PC demo: 2 accounts per PC; human-started task on free PC visible on phone",
+      "epic": "E8",
+      "ms": "M8",
+      "req": "FR-F1..F7",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "both",
+      "deps": [
+        "T114",
+        "T113"
+      ],
+      "done_when": "Demo recorded"
+    },
+    {
+      "id": "T121",
+      "title": "Source and license register: open repo, licenses, Desktop not included; monthly check",
+      "epic": "E9",
+      "ms": "M9",
+      "req": "FR-E1",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [],
+      "done_when": "Register in docs/FREEBUFF.md linked in SPEC; recheck monthly"
+    },
+    {
+      "id": "T122",
+      "title": "Upstream ask: send feature list to support@freebuff.com; save reply",
+      "epic": "E9",
+      "ms": "M9",
+      "req": "FR-E2, FR-E8, Q13",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "human",
+      "deps": [
+        "T121"
+      ],
+      "done_when": "Reply recorded; features confirmed or dropped"
+    },
+    {
+      "id": "T123",
+      "title": "Supported-hook registry: documented flags, mobile app, documented state only",
+      "epic": "E9",
+      "ms": "M9",
+      "req": "FR-E5, FR-S13",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T121"
+      ],
+      "done_when": "Each hook has a source and date; recheck after app update"
+    },
+    {
+      "id": "T124",
+      "title": "Contributing workflow: fork open repo, Bun build, tests, first small PR",
+      "epic": "E9",
+      "ms": "M9",
+      "req": "FR-E3",
+      "status": "todo",
+      "days": 1,
+      "owner": "both",
+      "deps": [
+        "T121"
+      ],
+      "done_when": "Fork builds and tests pass"
+    },
+    {
+      "id": "T125",
+      "title": "Submit one real upstream improvement from the ask list",
+      "epic": "E9",
+      "ms": "M9",
+      "req": "FR-E3, FR-E8",
+      "status": "todo",
+      "days": 1,
+      "owner": "both",
+      "deps": [
+        "T124",
+        "T142"
+      ],
+      "done_when": "PR opened or merged"
+    },
+    {
+      "id": "T126",
+      "title": "Revisit Desktop source only after a written yes; no binary patch, no reverse engineering",
+      "epic": "E9",
+      "ms": "M9",
+      "req": "FR-E6, FR-E4, FR-E7",
+      "status": "todo",
+      "days": 0.2,
+      "owner": "both",
+      "deps": [
+        "T122"
+      ],
+      "done_when": "Decision recorded in section 9"
+    },
+    {
+      "id": "T127",
+      "title": "ToS guard tests: no endpoint calls, no input synthesis, no bypass, no auto-start",
+      "epic": "E9",
+      "ms": "M9",
+      "req": "FR-E9, FR-S14, FR-C12, NFR-15",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T083",
+        "T073"
+      ],
+      "done_when": "Guard test fails on any forbidden match"
+    },
+    {
+      "id": "T128",
+      "title": "If D5=yes: process abstraction split; Linux process, memory, tree for agent",
+      "epic": "E11",
+      "ms": "M10",
+      "req": "FR-F8",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T108"
+      ],
+      "done_when": "Linux agent compiles and scans processes",
+      "optional": true
+    },
+    {
+      "id": "T129",
+      "title": "Linux agent build for Omarchy and install doc; no Freebuff automation",
+      "epic": "E11",
+      "ms": "M10",
+      "req": "FR-F8, FR-A9",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T128"
+      ],
+      "done_when": "Agent runs on Omarchy",
+      "optional": true
+    },
+    {
+      "id": "T130",
+      "title": "Two-OS demo: Omarchy PC takes a human-started task",
+      "epic": "E11",
+      "ms": "M10",
+      "req": "FR-F8",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "both",
+      "deps": [
+        "T129"
+      ],
+      "done_when": "Demo recorded",
+      "optional": true
+    },
+    {
+      "id": "T131",
+      "title": "If D5=no: mark FR-F8 Dropped in SPEC with reason",
+      "epic": "E11",
+      "ms": "M10",
+      "req": "FR-F8",
+      "status": "todo",
+      "days": 0.1,
+      "owner": "human",
+      "deps": [],
+      "done_when": "SPEC updated",
+      "optional": true
+    },
+    {
+      "id": "T132",
+      "title": "First-run wizard: find app, discover, label accounts, pick folder, test; Drive tour",
+      "epic": "E10",
+      "ms": "M11",
+      "req": "FR-N2, FR-N6",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T042",
+        "T039"
+      ],
+      "done_when": "5 steps; first run stays in Drive; Tiles off"
+    },
+    {
+      "id": "T133",
+      "title": "Packaging: zip, startup shortcut, uninstall keeps projects, export audit log",
+      "epic": "E10",
+      "ms": "M11",
+      "req": "FR-N5, FR-S5, FR-S7",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T029"
+      ],
+      "done_when": "New PC ready in 20 minutes; projects survive uninstall"
+    },
+    {
+      "id": "T134",
+      "title": "NFR pass: open time, latency, cap warning, no admin, offline, progress, secrets, view budgets",
+      "epic": "E10",
+      "ms": "M11",
+      "req": "NFR-1..NFR-14",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T041",
+        "T056"
+      ],
+      "done_when": "Every NFR measured or tested"
+    },
+    {
+      "id": "T135",
+      "title": "Clean-PC dry run with NEW-USER guide: two people, two accounts",
+      "epic": "E10",
+      "ms": "M11",
+      "req": "FR-N1",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "human",
+      "deps": [
+        "T133",
+        "T044"
+      ],
+      "done_when": "Dry run passes with no questions"
+    },
+    {
+      "id": "T136",
+      "title": "Record demos: Drive 4-account, Tiles full view, phone plus official app, transfer, fleet and share",
+      "epic": "E10",
+      "ms": "M11",
+      "req": "FR-N1, J8..J11",
+      "status": "todo",
+      "days": 1,
+      "owner": "both",
+      "deps": [
+        "T043",
+        "T055",
+        "T090",
+        "T107",
+        "T120"
+      ],
+      "done_when": "All five demos recorded"
+    },
+    {
+      "id": "T137",
+      "title": "Final SPEC pass: every FR Built or Dropped, no open P0/P1, board honest, SETUP clear",
+      "epic": "E10",
+      "ms": "M11",
+      "req": "SPEC 12, FR-X6, FR-G10, FR-F8",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "both",
+      "deps": [
+        "T136",
+        "T134",
+        "T135",
+        "T150",
+        "T156",
+        "T158",
+        "T159"
+      ],
+      "done_when": "Section 12 ticked; optional FRs Built, Dropped or marked Optional - not in v1"
+    },
+    {
+      "id": "T138",
+      "title": "Docs pass: README, NEW-USER, HANDOFF, BOARD.md current",
+      "epic": "E10",
+      "ms": "M11",
+      "req": "FR-N7, FR-N1",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T137"
+      ],
+      "done_when": "Docs match the shipped app"
+    },
+    {
+      "id": "T139",
+      "title": "Kill switch: Stop all and Revoke all devices from panel and phone",
+      "epic": "E5",
+      "ms": "M6",
+      "req": "FR-S10",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T081",
+        "T078"
+      ],
+      "done_when": "Stop all and Revoke all devices work from panel and phone with one confirm"
+    },
+    {
+      "id": "T140",
+      "title": "Linux Tiles view: window rules for X11 and Wayland; Drive restore",
+      "epic": "E3",
+      "ms": "M10",
+      "req": "FR-G10",
+      "status": "todo",
+      "days": 2.5,
+      "owner": "agent",
+      "deps": [
+        "T047"
+      ],
+      "done_when": "Real Freebuff windows tile on X11 or Wayland; Drive hides and restores them",
+      "optional": true
+    },
+    {
+      "id": "T141",
+      "title": "Remote editor access: OpenSSH server and keys on home PC (or browser editor); test from second PC; guide",
+      "epic": "E6",
+      "ms": "M7",
+      "req": "FR-X8",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T046",
+        "T086"
+      ],
+      "done_when": "Second PC opens the home project over the private network; no password on command line"
+    },
+    {
+      "id": "T142",
+      "title": "Survey open repo for upstream work: code areas, Bun build, Docker and .env.local feasibility; notes in FREEBUFF.md",
+      "epic": "E9",
+      "ms": "M9",
+      "req": "FR-E3",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T121"
+      ],
+      "done_when": "Notes in FREEBUFF.md: where each change would live; build steps tried and recorded"
+    },
+    {
+      "id": "T143",
+      "title": "Hub prep on 3060 (Omarchy): OpenSSH with paired keys, wl-clipboard, packages, fbx agent service, LAN address; record disk/RAM",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H1, FR-H10, FR-H13, Q18",
+      "status": "todo",
+      "days": 1,
+      "owner": "both",
+      "deps": [
+        "T183"
+      ],
+      "done_when": "Omarchy hub updated; ssh from LAN PC with a paired key; wl-clipboard installed; fbx agent registers; Wi-Fi IP, RAM and free disk recorded"
+    },
+    {
+      "id": "T144",
+      "title": "Tool Hub contracts: capsule, manifest, job, snapshot, thin-tool wrapper, quota, audit and Where fields; docs/TOOLHUB.md",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H2, FR-H4, FR-H5, FR-H7",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [],
+      "done_when": "One page lists every contract, field and file owner; later hub cards can run in parallel"
+    },
+    {
+      "id": "T145",
+      "title": "Capsule builder: manifest with open-source user tools and platform layer listed separately; Linux container images (Docker/Podman) for Rust, Node, Python; version hash; warm copies",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H2, D22, Q19",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T144",
+        "T143"
+      ],
+      "done_when": "Manifest refuses a non-open-source user-facing tool and lists Omarchy/Linux/NVIDIA/CUDA/container engine as platform; rust, node and python capsules build and run a test command"
+    },
+    {
+      "id": "T146",
+      "title": "Hub scan and registry: hub role, capsules, GPU, OS/container runtime, free disk, queue, last seen",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H1, FR-H3",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T144",
+        "T143",
+        "T065"
+      ],
+      "done_when": "fbx hub status shows real capsules, GPU, OS/container runtime and disk; registry and Where list the hub"
+    },
+    {
+      "id": "T147",
+      "title": "Workspace snapshot sync: git bundle plus working tree, excludes, archive fallback, path map back, accept or reject patch",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H4",
+      "status": "todo",
+      "days": 2.5,
+      "owner": "agent",
+      "deps": [
+        "T144"
+      ],
+      "done_when": "A real project snapshot round-trips on the LAN; excludes hold; hub paths map to local; home changes only on accept"
+    },
+    {
+      "id": "T148",
+      "title": "Hub job runner: run one command in a capsule, stream logs, timeout, cancel, exit code, record, no auto-start",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H4, FR-H14",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T144",
+        "T145",
+        "T146"
+      ],
+      "done_when": "Command runs in capsule; logs stream with local paths; cancel and timeout end the process; no auto-start path exists"
+    },
+    {
+      "id": "T149",
+      "title": "Where hub provider: suggest hub when the tool is missing or GPU is needed; sync size, wait, local fallback; human click",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H3, FR-H14",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T146",
+        "T072"
+      ],
+      "done_when": "Where lists local and hub with reasons; hub chosen only when it fits; nothing starts without a click"
+    },
+    {
+      "id": "T150",
+      "title": "Panel Hub card: online state, capsules, GPU, queue, free disk, jobs, Stop job",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H1",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T146"
+      ],
+      "done_when": "Hub card matches fbx hub status; Stop job ends the hub process"
+    },
+    {
+      "id": "T151",
+      "title": "Thin tool pilot: opt-in cargo wrapper to hub capsule; delta sync, stream output, return files, kill switch, never intercept freebuff",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H5, FR-H14",
+      "status": "todo",
+      "days": 2,
+      "owner": "agent",
+      "deps": [
+        "T147",
+        "T148"
+      ],
+      "done_when": "cargo wrapper forwards to hub and returns changes; bypass list has freebuff; kill switch restores local cargo; hub off shows one message"
+    },
+    {
+      "id": "T152",
+      "title": "Thin tool test in a real local Freebuff session: run cargo test via hub; compare with local; record limits",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H5, J13",
+      "status": "todo",
+      "days": 1,
+      "owner": "both",
+      "deps": [
+        "T151"
+      ],
+      "done_when": "Real local Freebuff session runs cargo test through the wrapper and reads real output; comparison and limits recorded"
+    },
+    {
+      "id": "T153",
+      "title": "Dev server port forward over LAN: hub job listens, local PC gets a local port, stop frees it",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H6",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T148",
+        "T152"
+      ],
+      "done_when": "Local browser opens the hub dev server on a forwarded port; stopping the job frees the port"
+    },
+    {
+      "id": "T154",
+      "title": "Hub desk for GUI tools: snapshot, lock home copy with the live-copy lock, open-source GUI tool on Omarchy desktop, Moonlight/Sunshine or Linux remote desktop guide, GPU lease, save back on confirm",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H7, FR-H12",
+      "status": "todo",
+      "days": 2.5,
+      "owner": "both",
+      "deps": [
+        "T143",
+        "T147",
+        "T148",
+        "T094",
+        "T155"
+      ],
+      "done_when": "Blender or Godot opens the snapshot on the Omarchy hub via Moonlight/Sunshine or another Linux remote desktop; home copy locked by the live-copy lock; GPU lease held; save returns on confirm; hub shows no Freebuff login"
+    },
+    {
+      "id": "T155",
+      "title": "Hub queue and quotas: one queue, human start, per-person CPU, RAM, GPU minutes, disk and concurrency caps, wait time; one GPU lease shared with the desk",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H8, Q22",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T148"
+      ],
+      "done_when": "Second job waits with wait time; over-quota refused with numbers; one GPU lease covers batch jobs and the desk; second GPU use waits"
+    },
+    {
+      "id": "T156",
+      "title": "Hub safety: no Freebuff profiles or tokens on hub; non-root containers; LAN-only firewall; audit lines; hub owner sees files notice; guard test",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H10, FR-H12, FR-H14",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T144",
+        "T143"
+      ],
+      "done_when": "Hub has no Freebuff profiles or tokens; containers non-root; firewall LAN-only; audit lines per job; guard test forbids auto-start"
+    },
+    {
+      "id": "T157",
+      "title": "Local fallback: small toolbelt check; hub offline shows one clear message; local tool runs; no retry loop",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H11",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T149",
+        "T151"
+      ],
+      "done_when": "With hub off local cargo and node run; hub job shows one offline message; no retry loop"
+    },
+    {
+      "id": "T158",
+      "title": "Tool Hub pilot: one real project passes snapshot test, thin tool command, GUI desk and fallback; record times and limits",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H4, FR-H5, FR-H7, Q21",
+      "status": "todo",
+      "days": 1,
+      "owner": "both",
+      "deps": [
+        "T152",
+        "T153",
+        "T154",
+        "T155",
+        "T156",
+        "T157"
+      ],
+      "done_when": "Pilot project passes snapshot test, thin tool command and GUI desk; safety checks pass; fallback shown; times recorded"
+    },
+    {
+      "id": "T159",
+      "title": "Thin tool wrappers for node and python: one real command each; docs list supported commands and limits",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H5",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T152"
+      ],
+      "done_when": "node and python wrappers pass a real command each; docs list supported commands and limits"
+    },
+    {
+      "id": "T160",
+      "title": "Optional later: cache mirrors on hub for npm, pip, cargo, Docker layers and weights; second PC pulls from hub",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H9",
+      "status": "todo",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T144",
+        "T148"
+      ],
+      "done_when": "Second PC pulls a package from the hub mirror; mirror works offline on LAN",
+      "optional": true
+    },
+    {
+      "id": "T161",
+      "title": "Optional later: record native Linux capsule and GUI desk check on the Omarchy-only hub (dual-boot plan retired)",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H13, Q20",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "both",
+      "deps": [
+        "T143"
+      ],
+      "done_when": "Native Linux capsule test and GUI desk check recorded on Omarchy; no dual boot expected",
+      "optional": true
+    },
+    {
+      "id": "T162",
+      "title": "Repo visibility: keep Bufferx repo, docs and email draft private; if a remote exists, set it private; note the public-release gate",
+      "epic": "E12",
+      "ms": "M11",
+      "req": "D19",
+      "status": "todo",
+      "days": 0.2,
+      "owner": "human",
+      "deps": [],
+      "done_when": "Repo, docs and email draft are private; public release waits for written Freebuff answer and review"
+    },
+    {
+      "id": "T163",
+      "title": "Command center HTTP panel and coordinator: live state, token auth, loopback default, LAN bind guard",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K1",
+      "status": "done",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T001"
+      ],
+      "done_when": "Panel opens; /api/state is 200 with the token and 401 without it; LAN bind without a token is refused"
+    },
+    {
+      "id": "T164",
+      "title": "Profile store and account editor in the panel: add, label, email, person, note, stopped state and log",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K2",
+      "status": "done",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T163"
+      ],
+      "done_when": "Add and edit save; stopped state shows; no password field"
+    },
+    {
+      "id": "T165",
+      "title": "Overview dashboard: KPI rings, 14-day rhythm, time-by-account donut, job outcomes, attention strip",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K3",
+      "status": "done",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T163"
+      ],
+      "done_when": "Every card has a plain-words label and a number; empty states explain the next action"
+    },
+    {
+      "id": "T166",
+      "title": "Human-confirmed job queue and local worker: target, tags, project root, send-files, timeout, cancel",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K4",
+      "status": "done",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T163"
+      ],
+      "done_when": "A queued job runs locally; a job without confirm_human:true is refused"
+    },
+    {
+      "id": "T167",
+      "title": "Remote agent: register, heartbeat, poll, claim one job, run, return result; tags and PC identity",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K5",
+      "status": "done",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T166"
+      ],
+      "done_when": "An agent registers, takes a tagged job and returns output; a 25 s job runs once without requeue; a re-register does not requeue a running job"
+    },
+    {
+      "id": "T168",
+      "title": "File map across PCs: scan, store, search, roots and counts; agent push every 5 minutes",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K6",
+      "status": "done",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T163"
+      ],
+      "done_when": "Search finds a file on the right PC; a rescan updates counts; skipped folders stay out"
+    },
+    {
+      "id": "T169",
+      "title": "Send a copy: snapshot limits, temp run, changed/new files only, Apply or Discard, unsafe paths refused",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K7",
+      "status": "done",
+      "days": 1.5,
+      "owner": "agent",
+      "deps": [
+        "T166"
+      ],
+      "done_when": "Home file unchanged before Apply; Apply writes the change; Discard leaves it unchanged; 5 MB/1200 file cap enforced"
+    },
+    {
+      "id": "T170",
+      "title": "Wait estimate with basis: history average, samples, busy time, jobs ahead, eligible workers; no fake number",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K8",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T166"
+      ],
+      "done_when": "A queued job shows an estimate and basis; no history shows unknown; a free worker shows now"
+    },
+    {
+      "id": "T171",
+      "title": "Metrics log and insights: launches, ready time, stops, failures, job outcomes, durations, streak, active days",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K9",
+      "status": "done",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T163"
+      ],
+      "done_when": "Panel numbers match metrics.jsonl; no secret or file body is stored"
+    },
+    {
+      "id": "T172",
+      "title": "Fleet view: every PC, online state, tags, jobs done/failed, average job time, copyable agent command, LAN guidance",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K10",
+      "status": "done",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T167"
+      ],
+      "done_when": "Fleet card matches the coordinator; the agent command works when copied"
+    },
+    {
+      "id": "T173",
+      "title": "Command center docs: SPEC 5.7, FR-K1..K14, README, HANDOFF, SETUP, board epic E14 and milestone M13",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K1..K11",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T163"
+      ],
+      "done_when": "Docs match the shipped commands and the board regenerates with --check"
+    },
+    {
+      "id": "T174",
+      "title": "Real two-PC LAN test: coordinator on main PC, agent on second PC, one job and one file-map push",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K12",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "both",
+      "deps": [
+        "T167",
+        "T168"
+      ],
+      "done_when": "Job runs on the second PC; file map shows both PCs; no anonymous API"
+    },
+    {
+      "id": "T175",
+      "title": "Soak: 8 hours, 100 jobs, 4 profiles, no memory or disk leak; state refresh stays under 100 ms",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K13",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T166",
+        "T169"
+      ],
+      "done_when": "Long run passes with stable memory and no stuck jobs"
+    },
+    {
+      "id": "T176",
+      "title": "Responsive panel for phone and narrow windows; keyboard focus and grayscale check",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K14",
+      "status": "todo",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T165"
+      ],
+      "done_when": "One column on a 6 inch screen; every action reachable without a mouse"
+    },
+    {
+      "id": "T177",
+      "title": "Security review of token and agent endpoints: auth, replay, path traversal, command injection, log secrets",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K11",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T163",
+        "T167",
+        "T169"
+      ],
+      "done_when": "Findings fixed; no token or password in logs; unsafe paths refused"
+    },
+    {
+      "id": "T178",
+      "title": "Panel action click-test: start, stop, restart, open folder and the real sign-in window",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K2",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "both",
+      "deps": [
+        "T164"
+      ],
+      "done_when": "Every action clicked once with the expected result; no password field"
+    },
+    {
+      "id": "T179",
+      "title": "Network discovery and diagnostics: ARP/neighbor read, UDP subnet scan, vendor/type guess, ping probe, fbx net CLI",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K15",
+      "status": "done",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T163"
+      ],
+      "done_when": "API and CLI list local PC, gateway and LAN devices; scan finds devices; probe returns reply with latency/TTL or no reply; unit tests pass"
+    },
+    {
+      "id": "T180",
+      "title": "Network tab: simple PC and device cards, summary, scan, ping, copy IP, responsive layout",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K15",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T179",
+        "T165"
+      ],
+      "done_when": "Network tab shows this PC, gateway, devices and Bufferx PCs; Scan and Ping work; no console errors"
+    },
+    {
+      "id": "T181",
+      "title": "Clipboard send to selected Bufferx PC: panel PC read, poll queue, agent write, Windows/Linux/macOS backends, UI button",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K16",
+      "status": "done",
+      "days": 0.75,
+      "owner": "agent",
+      "deps": [
+        "T167",
+        "T179"
+      ],
+      "done_when": "Send clipboard delivers UTF-8 text with newlines to an online agent; offline and empty errors are clear; local PC is a no-op"
+    },
+    {
+      "id": "T183",
+      "title": "Hub 3060: wipe Windows 11 + Dell recovery and install Omarchy only (handled by the hub-side agent; not by the Bufferx agent on LEGIONPC)",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "D21,D27,FR-H13",
+      "status": "todo",
+      "days": 1,
+      "owner": "human",
+      "deps": [
+        "T045"
+      ],
+      "done_when": "lsblk shows only Linux partitions (no NTFS, no Dell recovery); nvidia-smi shows RTX 3060; Wi-Fi IP recorded; docs/HUB-OMARCHY-HANDOFF.md report filled in"
+    },
+    {
+      "id": "T184",
+      "title": "Hub input sharing: replace Mouse Without Borders with Deskflow (Windows Z760 host + Omarchy Wayland client); test keyboard, mouse and clipboard; USB fallback",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "D27",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "both",
+      "deps": [
+        "T183"
+      ],
+      "done_when": "Pointer crosses both screens and returns; clipboard shares or fallback is documented; USB keyboard fallback noted"
+    },
+    {
+      "id": "T185",
+      "title": "Hub energy plan: wall-meter idle watts, power-saver and display DPMS off, tested overnight suspend/Wake-on-LAN or scheduled wake; record savings",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "D27",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "both",
+      "deps": [
+        "T183"
+      ],
+      "done_when": "Idle watts and daily kWh recorded; power-saver and display off active; suspend/wake tested or reason to stay on noted"
+    },
+    {
+      "id": "T182",
+      "title": "Real two-PC network and clipboard check on home LAN: Omarchy hub agent appears as Bufferx PC and receives clipboard",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K15,FR-K16",
+      "status": "todo",
+      "days": 0.5,
+      "owner": "both",
+      "deps": [
+        "T174",
+        "T181",
+        "T183"
+      ],
+      "done_when": "Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub"
+    },
+    {
+      "id": "T186",
+      "title": "LAN pairing join flow: fbx panel --lan with saved token and links, Pair a PC card, token-checked /join page, Join-Bufferx.cmd, PowerShell/Linux one-liners and binary downloads",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K17",
+      "status": "done",
+      "days": 1,
+      "owner": "agent",
+      "deps": [
+        "T179",
+        "T181"
+      ],
+      "done_when": "--lan saves token and links; /join and downloads refuse a wrong token; join.cmd downloads fbx.exe and registers an agent in a test; Network tab shows the Pair a PC link with no console errors; real second-PC check remains T174/T182"
+    },
+    {
+      "id": "T187",
+      "title": "Move workflow planner and CLI: read-only plan from discovered accounts/projects, profiles and file map; token-checked GET /api/migrate; fbx migrate [--json]",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K18",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T164",
+        "T168"
+      ],
+      "done_when": "Plan lists accounts (suggested unused acctN/Account N, linked and pending profiles), projects, profiles, required steps profiles/signin/files, optional pair and ready; profiles step covers every account via linked or pending profile; signin requires every found account linked to a signed-in profile; files requires existing project folders in the file map and flags folders cut off by the 10,000-file cap (projects_truncated + warning); 4 planner tests pass; fbx migrate matches API and uses saved panel link for pair hint"
+    },
+    {
+      "id": "T188",
+      "title": "Move workflow tab and batch account controls: plan cards, Create profile per unlinked account, Sign in / Start, Scan project files, project groups, ready banner, Accounts Start all / Stop all",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K18",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T187",
+        "T164"
+      ],
+      "done_when": "Move workflow tab loads live plan without console errors; Create profile form appears only for accounts with neither linked nor pending profile, and in a temp-browser panel a Create click created acct1, replaced the form with the pending chip and left 3 forms; Scan project files click in the same temp-browser panel filled the map, flagged 24 cap-cut folders and left ready false; inline JS passes syntax check; Accounts Start all/Stop all call token-checked batch routes with lock, cap-failure reporting verified in temp; real sign-in, real multi-window Start all and ready banner with real accounts remain user actions"
+    },
+    {
+      "id": "T189",
+      "title": "Move workflow guide and docs: docs/MOVE-WORKFLOW.md, README, NEW-USER, SETUP, SPEC 5.9/FR-K18, HANDOFF and board T187-T189",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K18",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T187",
+        "T188"
+      ],
+      "done_when": "Guide explains token gate via panel-link or panel_token, create profile (pending chip prevents duplicates), sign in once in real windows, scan files with cap-cut warning, optional pair, daily use, ready banner, rollback and troubleshooting; README/setup/new-user link it; SPEC v2.6 and HANDOFF match built behavior and verified facts; board renders and passes --check"
+    },
+    {
+      "id": "T190",
+      "title": "Recap backend, CLI and journal notes: metrics + running profiles + journal.jsonl, today/last session/week, fbx recap --json/--md/--html/--note",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K19",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T188"
+      ],
+      "done_when": "GET /api/recap returns today, last_session (previous active day or null), week, days and totals from metrics, running profiles and notes; POST /api/recap/note validates 1..500 chars and sanitizes the tag; GET /api/recap/export?format=md|html returns filename and escaped content; fbx recap prints text and supports --json, --md, --html and --note; 34 lib tests pass"
+    },
+    {
+      "id": "T191",
+      "title": "Recap tab and share export: Today/Last session/This week cards, add note, copy Markdown, download Markdown and self-contained HTML, timeline",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K19",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T190"
+      ],
+      "done_when": "Recap tab loads without console errors; note form saves and refreshes the timeline; copy and both downloads use the token-checked export; HTML escapes note markup and is one self-contained page; empty and no-earlier-session states are clear; inline JS passes syntax check"
+    },
+    {
+      "id": "T192",
+      "title": "Live PC stats: CPU/RAM/disk/uptime/tools on agent register and heartbeat, local sampler, Fleet/Network/Overview cards",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K20",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T188"
+      ],
+      "done_when": "Agent register and every 5 s heartbeat carry stats; coordinator stores them and merges tools into tags; local panel samples its own PC; /api/state and /api/network include stats; Fleet, Network and Overview show CPU, RAM, disk, uptime and tools; old agents show Waiting for stats and no NaN/undefined"
+    },
+    {
+      "id": "T193",
+      "title": "Omarchy hub one-line agent service and tools plan: token-checked /join/hub-install.sh, systemd user unit, join page command, docs/HUB-TOOLS.md",
+      "epic": "E13",
+      "ms": "M12",
+      "req": "FR-H15",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T186"
+      ],
+      "done_when": "Hub install script is token-checked, downloads the static Linux binary to ~/.local/bin, writes and enables a systemd user service with --tags hub and Wayland env, uses no sudo, and prints log hints; join page shows the command; HUB-TOOLS.md stages connect, install, test jobs and remaining capsule/Where work; real Omarchy hub run remains the user's next step"
+    },
+    {
+      "id": "T194",
+      "title": "Multi-agent kanban: one Doing card per agent, claim/block/release/done CLI, AGENTS.md rules and CI",
+      "epic": "E12",
+      "ms": "M0",
+      "req": "prep",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [],
+      "done_when": "board validation allows one Doing card per agent, requires claimed_by/claimed_at and blocked_reason, and keeps claims on blocked and done; fbx-board --claim, --block, --release and --done work with tests; AGENTS.md, README.md and docs/BOARD.md state the multi-agent rules; generated TASKS.md and board.html show agents, claims and the agent filter; CI workflow runs lib/board tests, cargo check, board --check and dashboard JS syntax",
+      "claimed_by": "local-buffy",
+      "claimed_at": "2026-12-15",
+      "done_at": "2026-12-15"
+    },
+    {
+      "id": "T195",
+      "title": "Publish and deploy Bufferx: private GitHub repo, release binaries, CI, public product site",
+      "epic": "E10",
+      "ms": "M11",
+      "req": "D19, FR-N5",
+      "status": "done",
+      "days": 0.5,
+      "owner": "agent",
+      "deps": [
+        "T194"
+      ],
+      "done_when": "Private GitHub repo Bindles/bufferx has main branch, CI workflow and release v0.1.0 with Windows and Linux assets; public Bufferx site is deployed and published; live site URL returns 200 with no console errors and links match the repo; docs record repo, site, release and site ID; T162 private-repo rule is respected and the default loopback/LAN token checks still pass",
+      "claimed_by": "local-buffy",
+      "claimed_at": "2026-12-15",
+      "done_at": "2026-12-15"
+    }
+  ]
+}

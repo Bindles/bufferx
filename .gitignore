@@ -1,0 +1,19 @@
+# Account folders hold auth tokens. Never commit them.
+profiles/
+target/
+
+# Secrets, local panel state and logs. Never commit them.
+panel_token
+panel-link.txt
+join-link.txt
+*.log
+.env
+.env.*
+
+# Build and deploy caches
+node_modules/
+.wrangler/
+site/.wrangler/
+.freebuff/
+.DS_Store
+Thumbs.db

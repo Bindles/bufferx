@@ -1,0 +1,2586 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bufferx · Command center</title>
+<style>
+:root{
+  --bg:#070a14; --panel:rgba(18,24,44,.82); --panel2:rgba(24,32,58,.65); --line:rgba(148,163,184,.14);
+  --text:#e9eeff; --muted:#8d9ab8; --dim:#65708e;
+  --accent:#7c6cff; --accent2:#22d3ee; --green:#34d399; --amber:#fbbf24; --red:#fb7185; --pink:#f472b6; --blue:#60a5fa;
+  --r:18px; --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; min-height:100vh; color:var(--text); font-size:14px; line-height:1.45;
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  background:
+    radial-gradient(1150px 680px at 88% -12%, rgba(124,108,255,.24), transparent 60%),
+    radial-gradient(900px 620px at -8% 18%, rgba(34,211,238,.13), transparent 55%),
+    radial-gradient(800px 500px at 50% 110%, rgba(244,114,182,.08), transparent 60%),
+    var(--bg);
+  background-attachment:fixed; -webkit-font-smoothing:antialiased;
+}
+::selection{background:rgba(124,108,255,.4)}
+.mono{font-family:var(--mono)}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.hidden{display:none!important}
+h1,h2,h3,p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent2)}
+header.top, main{max-width:1260px;margin:0 auto;padding-left:24px;padding-right:24px}
+.tabbar{max-width:1260px;margin:0 auto;padding-left:24px;padding-right:24px}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:22px;padding-bottom:14px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{
+  width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-weight:800;font-size:20px;color:#fff;
+  background:linear-gradient(135deg,#7c6cff 0%,#5b8cff 48%,#22d3ee 100%);
+  box-shadow:0 10px 26px rgba(124,108,255,.45), inset 0 1px 0 rgba(255,255,255,.35);
+}
+.brand .name{font-weight:750;font-size:17px;letter-spacing:-.2px}
+.brand .tag{font-size:11.5px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+.top-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.live-pill{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.28);color:#a7f3d0}
+.live-pill .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 rgba(52,211,153,.6);animation:pulse 2.2s infinite}
+.live-pill.offline{background:rgba(251,113,133,.1);border-color:rgba(251,113,133,.3);color:#fecdd3}
+.live-pill.offline .dot{background:var(--red);animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}70%{box-shadow:0 0 0 8px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
+.icon-btn{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:rgba(148,163,184,.07);cursor:pointer;font-size:17px;line-height:1;display:grid;place-items:center;transition:background .15s,transform .15s}
+.icon-btn:hover{background:rgba(148,163,184,.16)}
+.icon-btn:active{transform:scale(.94)}
+.icon-btn.spinning{animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+nav.tabs{display:flex;gap:5px;margin-bottom:22px;padding:5px;border:1px solid var(--line);border-radius:999px;background:rgba(13,18,34,.72);width:max-content;max-width:100%;overflow-x:auto;scrollbar-width:none}
+nav.tabs::-webkit-scrollbar{display:none}
+.tab{display:inline-flex;align-items:center;gap:7px;border:0;background:transparent;color:var(--muted);padding:8px 15px;border-radius:999px;font-weight:650;font-size:13.5px;cursor:pointer;white-space:nowrap;transition:color .15s,background .15s}
+.tab:hover{color:var(--text)}
+.tab.active{background:linear-gradient(135deg,rgba(124,108,255,.95),rgba(91,140,255,.95));color:#fff;box-shadow:0 6px 18px rgba(124,108,255,.3)}
+.tab .badge{font-size:11px;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.12);color:inherit;font-variant-numeric:tabular-nums}
+.tab:not(.active) .badge{background:rgba(148,163,184,.13);color:var(--muted)}
+main{padding-bottom:56px}
+.panel{display:none}
+.panel.active{display:block;animation:fadeUp .28s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+.card{background:linear-gradient(180deg, rgba(22,29,54,.86), rgba(13,18,35,.86));border:1px solid var(--line);border-radius:var(--r);padding:18px;box-shadow:0 14px 34px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.045);position:relative}
+.card-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.card-head h3{font-size:14.5px;font-weight:700;letter-spacing:-.1px}
+.hint{font-size:12px;color:var(--muted)}
+.hint.inline{display:block;margin-top:2px}
+.stack{display:flex;flex-direction:column;gap:14px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.grid2 > *{min-width:0}
+.btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:rgba(148,163,184,.08);color:var(--text);padding:8px 13px;border-radius:10px;font-weight:640;font-size:13px;cursor:pointer;transition:transform .12s,background .15s,border-color .15s,box-shadow .15s;text-decoration:none;white-space:nowrap}
+.btn:hover{background:rgba(148,163,184,.16);border-color:rgba(148,163,184,.28)}
+.btn:active{transform:scale(.97)}
+.btn:focus-visible,.tab:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.icon-btn:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+.btn:disabled{opacity:.45;cursor:default;transform:none}
+.btn.primary{background:linear-gradient(135deg,#7c6cff,#5b8cff);border-color:transparent;color:#fff;box-shadow:0 7px 20px rgba(124,108,255,.3)}
+.btn.primary:hover{background:linear-gradient(135deg,#8a7bff,#6a98ff)}
+.btn.danger{background:rgba(251,113,133,.12);border-color:rgba(251,113,133,.3);color:#fecdd3}
+.btn.danger:hover{background:rgba(251,113,133,.2)}
+.btn.ghost{background:transparent}
+.btn.small{padding:5px 9px;font-size:12px;border-radius:8px}
+input[type=text],input[type=email],input[type=password],input:not([type]),select,textarea{
+  width:100%;background:rgba(7,11,22,.72);border:1px solid var(--line);border-radius:10px;padding:9px 11px;color:var(--text);transition:border-color .15s,box-shadow .15s;
+}
+input::placeholder,textarea::placeholder{color:var(--dim)}
+input:focus,select:focus,textarea:focus{border-color:rgba(124,108,255,.65);box-shadow:0 0 0 3px rgba(124,108,255,.16);outline:none}
+select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 15px) 52%,calc(100% - 10px) 52%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-right:30px}
+option{background:#101629;color:var(--text)}
+label.field{display:block;font-size:12px;color:var(--muted);font-weight:600}
+label.field input,label.field textarea{margin-top:5px;color:var(--text);font-weight:500}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:650;padding:3px 9px;border-radius:999px;background:rgba(148,163,184,.1);border:1px solid rgba(148,163,184,.18);color:var(--muted);white-space:nowrap}
+.pill .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.pill.ok{color:#a7f3d0;background:rgba(52,211,153,.1);border-color:rgba(52,211,153,.26)}
+.pill.warn{color:#fde68a;background:rgba(251,191,36,.1);border-color:rgba(251,191,36,.26)}
+.pill.bad{color:#fecdd3;background:rgba(251,113,133,.1);border-color:rgba(251,113,133,.26)}
+.pill.running{color:#c7d2fe;background:rgba(124,108,255,.16);border-color:rgba(124,108,255,.35)}
+.pill.running .dot{animation:pulse 1.6s infinite}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;padding:3px 8px;border-radius:8px;background:rgba(148,163,184,.08);border:1px solid rgba(148,163,184,.13);color:#b6c2dd;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.chip.ok{color:#a7f3d0;background:rgba(52,211,153,.08);border-color:rgba(52,211,153,.22)}
+.chip.warn{color:#fde68a;background:rgba(251,191,36,.08);border-color:rgba(251,191,36,.22)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
+.dot.on{background:var(--green);box-shadow:0 0 10px rgba(52,211,153,.6)}
+/* hero */
+.hero{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:14px;padding:22px 24px;border-radius:var(--r);border:1px solid rgba(124,108,255,.22);background:linear-gradient(120deg, rgba(124,108,255,.16), rgba(34,211,238,.06) 55%, rgba(18,24,44,.6));box-shadow:0 16px 40px rgba(0,0,0,.25)}
+.eyebrow{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:#b7b1ff;font-weight:700;margin-bottom:4px}
+.hero h1{font-size:27px;letter-spacing:-.6px;font-weight:760;line-height:1.15}
+.hero-sub{color:var(--muted);margin-top:6px;font-size:13px}
+.hero-actions{display:flex;gap:8px;flex-wrap:wrap}
+/* kpis */
+.kpi-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:13px;margin-bottom:14px}
+.kpi-grid.small{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kpi{padding:15px 15px 14px;overflow:hidden}
+.kpi::before{content:"";position:absolute;inset:0 0 auto 0;height:2px;background:linear-gradient(90deg,var(--accent,var(--accent)),transparent 85%);opacity:.85}
+.kpi-top{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.kpi-icon{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:rgba(148,163,184,.09);color:var(--accent,var(--accent2));flex:none}
+.kpi-icon svg{width:14px;height:14px}
+.kpi-label{font-size:11.5px;font-weight:650;color:var(--muted);letter-spacing:.03em;text-transform:uppercase}
+.kpi-value{font-size:25px;font-weight:760;letter-spacing:-.5px;font-variant-numeric:tabular-nums;line-height:1.1}
+.kpi-sub{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.35;min-height:15px}
+.kpi-visual{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:10px;min-height:36px}
+.kpi .ring{flex:none;margin-left:auto}
+.kpi.compact{padding:14px}
+.kpi.compact .kpi-value{font-size:21px}
+.sparkline{width:100%;height:36px;overflow:visible}
+/* charts */
+.chart-wrap{position:relative;min-height:190px}
+.chart{width:100%;height:auto;display:block}
+.grid{stroke:rgba(148,163,184,.12);stroke-dasharray:3 5}
+.baseline{stroke:rgba(148,163,184,.25)}
+.axis{fill:#8b98b8;font-size:10px;font-family:inherit}
+.chart-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 34px;color:var(--muted);font-size:12.5px;pointer-events:none}
+.donut-wrap{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.donut{width:172px;height:172px;flex:none;overflow:visible}
+.donut-seg{transition:stroke-width .15s ease}
+.donut-seg:hover{stroke-width:27}
+.donut-val{fill:var(--text);font-size:21px;font-weight:750;font-family:inherit}
+.donut-lab{fill:var(--muted);font-size:9.5px;font-family:inherit;letter-spacing:.03em;text-transform:uppercase}
+.donut-side{flex:1;min-width:170px}
+.legend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+.legend li{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.swatch{width:9px;height:9px;border-radius:3px;flex:none}
+.leg-label{flex:1;min-width:0;color:#c5d0ea;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leg-val{font-variant-numeric:tabular-nums;color:var(--text);font-weight:600;white-space:nowrap}
+.leg-val em{font-style:normal;color:var(--dim);font-weight:500;font-size:11px;margin-left:3px}
+.empty-note{color:var(--muted);font-size:12.5px;line-height:1.5}
+.empty-card{text-align:center;padding:26px 20px;color:var(--muted)}
+.empty-card b{display:block;color:var(--text);font-size:15px;margin-bottom:4px}
+/* overview blocks */
+.mini-list{display:flex;flex-direction:column;gap:8px}
+.pc-row{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:11px;background:rgba(7,11,22,.42);border:1px solid rgba(148,163,184,.09)}
+.pc-row-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.pc-row-main b{font-size:13px}
+.pc-row-main span{font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc-row-side{flex:none;font-size:12px;text-align:right;max-width:46%}
+.attn-item{display:flex;gap:10px;padding:10px 11px;border-radius:11px;background:rgba(7,11,22,.42);border:1px solid rgba(148,163,184,.09);align-items:flex-start}
+.attn-ico{width:23px;height:23px;border-radius:7px;display:grid;place-items:center;flex:none;font-size:12px;font-weight:800;margin-top:1px}
+.attn-item.error .attn-ico{background:rgba(251,113,133,.15);color:#fda4af}
+.attn-item.warn .attn-ico{background:rgba(251,191,36,.14);color:#fcd34d}
+.attn-item.info .attn-ico{background:rgba(96,165,250,.14);color:#93c5fd}
+.attn-body{flex:1;min-width:0}
+.attn-body b{font-size:12.5px;display:block}
+.attn-body span{font-size:12px;color:var(--muted);word-break:break-word}
+.ok-card{display:flex;align-items:center;gap:11px;padding:12px 13px;border-radius:12px;background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.2);color:#a7f3d0;font-size:12.5px}
+.ok-mark{width:23px;height:23px;border-radius:50%;background:rgba(52,211,153,.18);display:grid;place-items:center;flex:none;font-weight:800}
+.run-row{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:11px;background:rgba(7,11,22,.42);border:1px solid rgba(148,163,184,.09)}
+.run-row .avatar{width:30px;height:30px;font-size:11px;border-radius:9px}
+.run-main{flex:1;min-width:0}
+.run-main b{display:block;font-size:13px}
+.run-main span{font-size:11.5px;color:var(--muted)}
+/* sections */
+.section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:14px;flex-wrap:wrap}
+.section-head h2{font-size:21px;letter-spacing:-.35px;font-weight:750}
+.sub{color:var(--muted);font-size:13px;margin-top:3px;max-width:760px}
+/* accounts */
+.accounts-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
+.account-card{padding:17px}
+.account-card::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:linear-gradient(90deg,var(--accent,#7c6cff),transparent 78%)}
+.acc-head{display:flex;align-items:center;gap:11px;margin-bottom:8px}
+.avatar{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:14px;color:#fff;flex:none;background:linear-gradient(135deg,var(--accent,#7c6cff),#22d3ee);box-shadow:0 6px 16px rgba(0,0,0,.25)}
+.acc-title{flex:1;min-width:0}
+.acc-title h3{font-size:16px;font-weight:720;letter-spacing:-.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc-title .mono{font-size:11.5px;color:var(--muted)}
+.acc-status{flex:none}
+.health{font-size:12px;color:var(--muted);margin-bottom:9px}
+.health.good{color:#a7f3d0}
+.health.warn{color:#fde68a}
+.acc-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0 10px}
+.acc-stats div{background:rgba(7,11,22,.44);border:1px solid rgba(148,163,184,.08);border-radius:10px;padding:8px 9px}
+.acc-stats span{display:block;font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;font-weight:650}
+.acc-stats b{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.spark-bars{display:flex;align-items:flex-end;gap:3px;height:34px;margin:6px 0 12px}
+.mini-bar{flex:1;border-radius:3px 3px 1px 1px;background:rgba(148,163,184,.15);min-height:6px;transition:background .15s;display:block}
+.mini-bar.has{background:linear-gradient(180deg,var(--accent,#7c6cff),rgba(34,211,238,.7))}
+.acc-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+.note{font-size:12px;color:var(--muted);margin:2px 0 8px}
+details.log{margin-top:12px}
+details.log summary{cursor:pointer;font-size:12px;color:var(--muted);font-weight:600;user-select:none}
+details.log summary:hover{color:var(--text)}
+details.log pre{margin:8px 0 0;padding:10px 11px;background:#070b16;border:1px solid var(--line);border-radius:10px;font-family:var(--mono);font-size:11.5px;line-height:1.5;color:#b9c5df;max-height:250px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.add-form{margin-bottom:14px;padding:17px}
+.form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:10px}
+/* work */
+.form-card{margin-bottom:14px}
+.form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.cmd-row{display:flex;gap:9px;margin:5px 0 10px}
+.cmd-row input{font-family:var(--mono);font-size:13px;flex:1}
+.check{display:flex;gap:9px;align-items:flex-start;margin:9px 0 10px;font-size:12.5px;color:#c7d2ea;cursor:pointer}
+.check input{width:16px;height:16px;margin-top:2px;accent-color:var(--accent);flex:none}
+.warn-line{font-size:11.5px;color:var(--muted);margin-top:8px}
+.queue-grid{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.job-card{padding:14px 16px}
+.job-top{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:6px}
+.job-title{font-weight:700;font-size:14px;flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.job-id{font-family:var(--mono);font-size:11.5px;color:var(--dim)}
+.job-cmd{font-family:var(--mono);font-size:12px;background:rgba(7,11,22,.55);border:1px solid rgba(148,163,184,.09);border-radius:8px;padding:6px 9px;overflow:auto;white-space:pre-wrap;word-break:break-word;color:#c3cce6}
+.job-meta{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin-top:7px}
+.wait-box{display:flex;align-items:center;gap:11px;margin-top:9px;padding:9px 11px;border-radius:11px;background:rgba(124,108,255,.08);border:1px solid rgba(124,108,255,.22);flex-wrap:wrap}
+.wait-big{font-size:18px;font-weight:760;letter-spacing:-.3px;color:#c7d2fe;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wait-basis{font-size:11.5px;color:var(--muted);flex:1;min-width:160px}
+.progress{height:5px;border-radius:99px;background:rgba(124,108,255,.16);overflow:hidden;margin-top:10px;position:relative}
+.progress::after{content:"";position:absolute;left:-35%;top:0;bottom:0;width:35%;border-radius:99px;background:linear-gradient(90deg,transparent,#8b7dff,#22d3ee,transparent);animation:slide 1.8s ease-in-out infinite}
+@keyframes slide{to{left:105%}}
+.error-line{color:#fda4af;font-size:12.5px;margin-top:8px;word-break:break-word}
+.returned{margin-top:10px;padding:11px 12px;border-radius:12px;background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.22)}
+.returned-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;font-size:12.5px}
+.paths{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.paths code{font-family:var(--mono);font-size:11px;padding:2px 6px;border-radius:6px;background:rgba(7,11,22,.55);border:1px solid rgba(148,163,184,.1);color:#bfe9dc}
+.returned-actions{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:6px}
+.job-history{display:flex;flex-direction:column;gap:10px}
+/* files */
+.file-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:14px}
+.root-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid rgba(148,163,184,.1)}
+.root-row:first-of-type{border-top:0}
+.root-row b{font-size:13px}
+.root-side{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;font-size:12px;color:var(--muted);text-align:right}
+.search-row{display:flex;align-items:center;gap:10px;margin-bottom:11px}
+.search-row input{flex:1}
+.file-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 2px;border-top:1px solid rgba(148,163,184,.09)}
+.file-row:first-child{border-top:0}
+.file-main{min-width:0;display:flex;flex-direction:column}
+.file-main b{font-family:var(--mono);font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-main span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-meta{display:flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+/* network */
+.net-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:16px}
+.net-kpi{padding:15px 15px 14px;overflow:hidden}
+.net-kpi .net-val{font-size:21px;font-weight:760;letter-spacing:-.4px;line-height:1.15;overflow-wrap:anywhere}
+.net-kpi .net-sub{font-size:11.5px;color:var(--muted);margin-top:5px;line-height:1.4;overflow-wrap:break-word}
+.net-kpi .kpi-icon svg{width:15px;height:15px}
+.net-kpi .kpi-icon{color:var(--accent2)}
+.net-section-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:4px 0 10px}
+.net-section-head h3{font-size:15px;font-weight:720}
+.pc-grid.net-grid{margin-bottom:16px}
+.net-pc-card{display:flex;flex-direction:column;gap:10px;min-height:0}
+.net-pc-card.offline{opacity:.72}
+.net-pc-card h3{font-size:15px;display:flex;align-items:center;gap:8px}
+.net-pc-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:auto}
+.net-devices{display:flex;flex-direction:column}
+.device-row{display:flex;align-items:center;gap:12px;padding:10px 2px;border-top:1px solid rgba(148,163,184,.09)}
+.device-row:first-child{border-top:0}
+.device-ico{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:rgba(148,163,184,.08);border:1px solid rgba(148,163,184,.12);color:#c7d2fe;flex:none}
+.device-ico svg{width:18px;height:18px}
+.device-ico.phone,.device-ico.private{color:#f9a8d4;background:rgba(244,114,182,.09);border-color:rgba(244,114,182,.2)}
+.device-ico.computer{color:#93c5fd;background:rgba(96,165,250,.09);border-color:rgba(96,165,250,.2)}
+.device-ico.router{color:#6ee7b7;background:rgba(52,211,153,.09);border-color:rgba(52,211,153,.2)}
+.device-main{min-width:0;flex:1}
+.device-name{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.device-name b{font-size:13.5px}
+.device-sub{font-size:11.5px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.device-side{display:flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.probe-slot{display:inline-flex;align-items:center}
+.net-help{margin-top:16px}
+.net-help p{font-size:12.5px;line-height:1.6}
+.net-help code{font-family:var(--mono);font-size:11.5px;color:#c7d2fe}
+.join-card{margin-bottom:14px;border-color:rgba(124,108,255,.34);background:linear-gradient(180deg, rgba(35,44,88,.9), rgba(15,21,42,.9))}
+.join-card.off{border-color:var(--line);background:linear-gradient(180deg, rgba(22,29,54,.86), rgba(13,18,35,.86))}
+.join-card .hint{line-height:1.6}
+.join-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+  .transfer-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin:0 0 16px}
+  .transfer-card{display:flex;flex-direction:column;gap:8px}
+  .transfer-card h3{font-size:15px}
+  .transfer-row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+  .transfer-row label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em;min-width:120px;flex:1}
+  .transfer-row select,.transfer-row input{background:rgba(7,11,22,.6);border:1px solid var(--line);border-radius:9px;color:var(--text);font:inherit;font-size:13px;padding:7px 9px;min-width:0;width:100%}
+  .transfer-row input[type=file]{padding:5px}
+  .transfer-item{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--line)}
+  .transfer-item:first-child{border-top:0}
+  .transfer-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+  .transfer-main b{overflow-wrap:anywhere}
+  .transfer-side{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.join-link{flex:1;min-width:240px;background:rgba(7,11,22,.62);border:1px solid rgba(148,163,184,.14);border-radius:9px;padding:8px 10px;font-family:var(--mono);font-size:12px;color:#c7d2fe;overflow-wrap:anywhere;line-height:1.5}
+.join-steps{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:12.5px;line-height:1.65}
+.join-steps b{color:var(--text)}
+/* fleet */
+.pc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;margin-bottom:14px}
+.pc-card.offline{opacity:.72}
+.pc-head{display:flex;align-items:flex-start;justify-content:space-between;gap:9px;margin-bottom:8px}
+.pc-head h3{font-size:15px;display:flex;align-items:center;gap:8px}
+.pc-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:11px 0}
+.pc-stats div{background:rgba(7,11,22,.44);border:1px solid rgba(148,163,184,.08);border-radius:9px;padding:7px 9px}
+.pc-stats span{display:block;font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;font-weight:650}
+.pc-stats b{font-size:13px;font-variant-numeric:tabular-nums}
+.bar-track{height:5px;border-radius:99px;background:rgba(148,163,184,.12);overflow:hidden;margin-bottom:8px}
+.bar-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#7c6cff,#22d3ee)}
+.pc-now{font-size:12px}
+.help-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
+.help-step{padding:12px 13px;border-radius:12px;background:rgba(7,11,22,.42);border:1px solid rgba(148,163,184,.09)}
+.help-step .num{width:21px;height:21px;border-radius:7px;display:grid;place-items:center;background:rgba(124,108,255,.18);color:#c7d2fe;font-size:11.5px;font-weight:800;margin-bottom:6px}
+.help-step b{display:block;font-size:12.5px;margin-bottom:2px}
+.help-step span{font-size:12px;color:var(--muted)}
+.cmd-box{display:flex;align-items:center;gap:9px;background:#070b16;border:1px solid var(--line);border-radius:11px;padding:10px 11px;margin-top:9px}
+.cmd-box code{font-family:var(--mono);font-size:11.5px;color:#c7d2fe;flex:1;overflow:auto;white-space:nowrap}
+.callout{padding:10px 12px;border-radius:11px;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.22);color:#fde68a;font-size:12.5px;margin-top:10px;line-height:1.5}
+.callout code{font-family:var(--mono);font-size:11.5px}
+/* move workflow */
+.migrate-hero{display:flex;flex-direction:column;gap:10px;margin-bottom:14px;padding:22px 24px;border-radius:var(--r);border:1px solid rgba(124,108,255,.28);background:linear-gradient(120deg, rgba(124,108,255,.16), rgba(34,211,238,.06) 55%, rgba(18,24,44,.6));box-shadow:0 16px 40px rgba(0,0,0,.25)}
+.migrate-hero h1{font-size:24px;letter-spacing:-.4px}
+.migrate-hero p{color:var(--muted);font-size:13px;line-height:1.6;max-width:880px}
+.migrate-stats{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.migrate-ok{margin-bottom:14px;padding:16px 18px;border-radius:var(--r);border:1px solid rgba(52,211,153,.38);background:linear-gradient(120deg, rgba(52,211,153,.15), rgba(18,24,44,.72));display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.migrate-ok h2{font-size:18px;color:#a7f3d0}
+.migrate-ok p{color:var(--muted);font-size:12.5px;line-height:1.55;margin-top:3px}
+.migrate-card{margin-bottom:14px}
+.migrate-list{display:flex;flex-direction:column;gap:10px}
+.mig-step{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(7,11,22,.4);border:1px solid rgba(148,163,184,.09)}
+.mig-check{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;flex:none;background:rgba(148,163,184,.12);color:var(--muted)}
+.mig-step.done .mig-check{background:rgba(52,211,153,.16);color:#6ee7b7;border:1px solid rgba(52,211,153,.32)}
+.mig-step-main{flex:1;min-width:0}
+.mig-step-title{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:680}
+.mig-step-detail{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.5}
+.mig-row{padding:12px 13px;border-radius:13px;background:rgba(7,11,22,.4);border:1px solid rgba(148,163,184,.09);display:flex;flex-direction:column;gap:9px}
+.mig-row-top{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+.mig-row-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.mig-row-title b{font-family:var(--mono);font-size:12.5px}
+.mig-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:8px;align-items:end}
+.mig-form label.field{font-size:11px}
+.mig-form label.field input{padding:7px 9px;font-size:12.5px}
+.mig-proj-group summary{cursor:pointer;color:var(--muted);font-size:12.5px;padding:3px 0}
+.mig-proj-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.mig-proj{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:6px 8px;border-radius:9px;background:rgba(148,163,184,.045);border:1px solid rgba(148,163,184,.07)}
+.mig-proj b{font-size:12.5px}
+.mig-proj .mono{font-size:11px;color:var(--dim);overflow-wrap:anywhere}
+.mig-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mig-actions .hint{flex-basis:100%;line-height:1.55}
+.migrate-old{margin-top:12px;padding:10px 12px;border-radius:11px;background:rgba(251,191,36,.07);border:1px solid rgba(251,191,36,.2);color:#fde68a;font-size:12.5px;line-height:1.55}
+/* toast, modal, gate */
+.toast{position:fixed;right:20px;bottom:20px;z-index:60;max-width:min(430px,calc(100vw - 32px));padding:12px 15px;border-radius:13px;background:#151d36;border:1px solid var(--line);box-shadow:0 18px 44px rgba(0,0,0,.45);font-size:13px;font-weight:560;opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .2s,transform .2s;line-height:1.45}
+.toast.show{opacity:1;transform:none}
+.toast.ok{border-color:rgba(52,211,153,.4);background:linear-gradient(180deg,#10251f,#101a2c)}
+.toast.bad{border-color:rgba(251,113,133,.42);background:linear-gradient(180deg,#2a1420,#111527)}
+.modal-back,.gate{position:fixed;inset:0;z-index:50;background:rgba(4,7,15,.72);backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center;padding:18px}
+.modal{width:min(440px,100%);padding:20px;display:flex;flex-direction:column;gap:11px;background:linear-gradient(180deg,#182040,#0d1226);border-color:rgba(148,163,184,.22)}
+.modal h3{font-size:17px;margin-bottom:2px}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:5px}
+.gate-card{width:min(420px,100%);background:linear-gradient(180deg,#182040,#0d1226);border:1px solid rgba(148,163,184,.22);border-radius:18px;padding:24px;display:flex;flex-direction:column;gap:12px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.gate-card h2{font-size:20px}
+.gate-card p{color:var(--muted);font-size:13px;line-height:1.5}
+@media (max-width:1080px){
+  .kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .kpi-grid.small,.file-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .net-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:820px){
+  header.top,.tabbar,main{padding-left:16px;padding-right:16px}
+  .grid2{grid-template-columns:1fr}
+  .help-grid{grid-template-columns:1fr}
+  .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .form-row{grid-template-columns:1fr}
+  .hero{padding:18px}
+  .hero h1{font-size:23px}
+  .file-row{flex-direction:column;align-items:flex-start;gap:5px}
+  .file-meta{justify-content:flex-start}
+  .root-row{flex-direction:column;align-items:flex-start}
+  .root-side{justify-content:flex-start;text-align:left}
+  .cmd-row{flex-direction:column}
+  .device-row{flex-wrap:wrap}
+  .device-side{justify-content:flex-start;padding-left:48px}
+}
+@media (max-width:520px){
+  .kpi-grid,.form-grid{grid-template-columns:1fr 1fr}
+  .kpi-value{font-size:22px}
+  .accounts-grid,.pc-grid,.net-summary{grid-template-columns:1fr}
+  .donut-wrap{gap:10px}
+  .donut{width:140px;height:140px}
+  .acc-stats{grid-template-columns:repeat(2,1fr)}
+  header.top{padding-top:16px}
+  .brand .tag{display:none}
+  .toast{left:16px;right:16px;bottom:16px}
+}
+@media (max-width:820px){
+  .migrate-hero{padding:18px}
+  .mig-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:520px){
+  .mig-form{grid-template-columns:1fr}
+  .mig-row-top{align-items:flex-start}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}
+}
+/* recap + live PC stats */
+.recap-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.recap-period{padding:16px 18px}
+.recap-period .recap-big{font-size:25px;font-weight:750;letter-spacing:-.4px;margin:5px 0 4px;font-variant-numeric:tabular-nums}
+.recap-period .recap-meta{color:var(--muted);font-size:12px;line-height:1.6}
+.recap-note{width:100%;min-height:70px;resize:vertical}
+.recap-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.recap-actions .hint{flex-basis:100%;line-height:1.55}
+.recap-day{margin-bottom:16px}
+.recap-day:last-child{margin-bottom:0}
+.recap-day-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:7px}
+.recap-day-head h3{font-size:14px}
+.recap-entry{display:flex;gap:10px;padding:9px 0;border-top:1px solid rgba(148,163,184,.1)}
+.recap-entry:first-child{border-top:0}
+.recap-time{font:11.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dim);min-width:42px;padding-top:2px}
+.recap-entry-main{flex:1;min-width:0}
+.recap-entry-title{font-weight:650;word-break:break-word}
+.recap-entry-title.note{white-space:pre-wrap;color:#a7f3d0}
+.recap-entry-detail{color:var(--muted);font-size:12px;line-height:1.5;margin-top:2px;word-break:break-word}
+.pc-live-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:11px 0 0}
+.pc-live-stats div{background:rgba(7,11,22,.44);border:1px solid rgba(148,163,184,.08);border-radius:9px;padding:7px 9px;min-width:0}
+.pc-live-stats span{display:block;font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;font-weight:650}
+.pc-live-stats b{display:block;font-size:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pc-live-line{font-size:11.5px;color:var(--muted);margin-top:7px;line-height:1.55}
+.pc-live-line .chip{font-size:10.5px;padding:2px 6px}
+.pc-live-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+@media(max-width:760px){
+  .recap-grid{grid-template-columns:1fr}
+  .pc-live-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .recap-time{min-width:36px}
+}
+/* drive view */
+.drive-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.drive-head h2{font-size:22px;letter-spacing:-.3px}
+.drive-head .sub{color:var(--muted);font-size:13px;margin-top:4px;max-width:640px;line-height:1.5}
+.drive-needs{display:flex;align-items:flex-start;gap:12px;flex-wrap:nowrap;padding:10px 14px;margin-bottom:14px;border-radius:14px;border:1px solid rgba(251,191,36,.26);background:rgba(251,191,36,.07)}
+.drive-needs-title{font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#fde68a;white-space:nowrap;padding-top:7px}
+.drive-needs-list{display:flex;gap:8px;flex-wrap:nowrap;flex:1;min-width:0;overflow-x:auto;padding-bottom:3px;scrollbar-width:thin;scrollbar-color:rgba(148,163,184,.3) transparent}
+.drive-needs-list::-webkit-scrollbar{height:4px}
+.drive-needs-list::-webkit-scrollbar-thumb{background:rgba(148,163,184,.3);border-radius:999px}
+.drive-needs-list::-webkit-scrollbar-track{background:transparent}
+.drive-need{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 10px;border-radius:9px;border:1px solid rgba(148,163,184,.18);background:rgba(7,11,22,.34);color:var(--text);text-align:left;font:inherit;cursor:pointer;flex:0 0 230px;max-width:230px}
+button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191,36,.1)}
+.drive-need b{font-size:12px;line-height:1.3}
+.drive-need span{font-size:11px;color:var(--muted);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.drive-need.error{border-color:rgba(251,113,133,.34)}
+.drive-lanes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:14px;align-items:stretch}
+.drive-lane{padding:15px;display:flex;flex-direction:column;gap:9px;min-width:0;cursor:pointer;transition:border-color .15s,transform .15s,box-shadow .15s}
+.drive-lane:hover{border-color:rgba(124,108,255,.45);transform:translateY(-1px)}
+.drive-lane.selected{border-color:rgba(34,211,238,.6);box-shadow:0 0 0 1px rgba(34,211,238,.28),0 14px 34px rgba(0,0,0,.24)}
+.drive-lane.running{background:linear-gradient(180deg,rgba(24,34,62,.92),rgba(13,18,35,.9))}
+.drive-lane:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+.drive-lane-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.drive-key{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font:700 11.5px var(--mono);color:#c7d2fe;background:rgba(124,108,255,.16);border:1px solid rgba(124,108,255,.32)}
+.drive-lane-id{display:flex;align-items:center;gap:10px;min-width:0}
+.drive-lane-id h3{font-size:16px;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drive-lane-id .mono{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drive-lane-state{font-size:12px;font-weight:650;color:#c7d2fe;line-height:1.35}
+.drive-lane-line{font:11.5px/1.45 var(--mono);color:var(--muted);background:rgba(7,11,22,.4);border:1px solid rgba(148,163,184,.09);border-radius:9px;padding:7px 9px;min-height:44px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.drive-lane-meta{display:flex;gap:5px;flex-wrap:wrap}
+.drive-lane-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:2px}
+.drive-lane-actions .btn{padding:7px 10px;font-size:12px}
+.drive-more{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 14px;margin-bottom:14px}
+.drive-more b{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.drive-drawer-back{position:fixed;inset:0;z-index:45;background:rgba(4,7,15,.58);backdrop-filter:blur(3px)}
+.drive-drawer{position:fixed;top:0;right:0;bottom:0;width:min(470px,100vw);z-index:46;border-radius:20px 0 0 20px;overflow-y:auto;padding:20px;background:linear-gradient(180deg,#182040,#0b1022);animation:driveIn .2s ease}
+@keyframes driveIn{from{transform:translateX(24px);opacity:.4}to{transform:none;opacity:1}}
+.drive-drawer-state{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.drive-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0 0 12px}
+.drive-facts div{background:rgba(7,11,22,.4);border:1px solid rgba(148,163,184,.09);border-radius:10px;padding:8px 10px;min-width:0}
+.drive-facts dt{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--dim);font-weight:650}
+.drive-facts dd{margin:2px 0 0;font-size:12.5px;overflow-wrap:anywhere}
+.drive-drawer-actions{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+.drive-log{margin:0;padding:12px;border-radius:11px;background:rgba(4,7,15,.55);border:1px solid rgba(148,163,184,.1);font:11.5px/1.55 var(--mono);color:#c6d2ee;white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto}
+@media (max-width:900px){.drive-lanes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){
+  .drive-lanes{grid-template-columns:1fr}
+  .drive-needs{flex-wrap:wrap;gap:6px}
+  .drive-needs-title{width:100%;padding-top:0}
+  .drive-needs-list{flex:1 1 100%;max-width:100%}
+  .drive-head h2{font-size:20px}
+  .drive-head .hero-actions{width:100%}
+  .drive-head .hero-actions .btn{flex:1;min-width:120px}
+  .drive-drawer{width:100vw;border-radius:0;padding:16px;padding-bottom:28px}
+  .drive-facts{grid-template-columns:1fr}
+  header.top{flex-wrap:wrap;gap:10px}
+  .tabbar{padding-left:10px;padding-right:10px}
+  nav.tabs{width:100%;border-radius:14px}
+  .section-head{flex-direction:column;align-items:flex-start;gap:10px}
+  .section-head .hero-actions{width:100%}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="logo">B</div>
+    <div>
+      <div class="name">Bufferx</div>
+      <div class="tag">Command center</div>
+    </div>
+  </div>
+  <div class="top-right">
+    <span class="pill live-pill" id="live-pill"><span class="dot"></span>Live</span>
+    <span class="muted small" id="updated">connecting…</span>
+    <button class="icon-btn" id="btn-refresh" data-action="refresh" title="Refresh now" aria-label="Refresh now">↻</button>
+  </div>
+</header>
+<div class="tabbar">
+<nav class="tabs" aria-label="Sections">
+  <button class="tab active" data-tab="drive">Drive <span class="badge" id="badge-drive">0</span></button>
+  <button class="tab" data-tab="overview">Overview</button>
+  <button class="tab" data-tab="migrate">Move workflow <span class="badge" id="badge-migrate">Move</span></button>
+  <button class="tab" data-tab="accounts">Accounts <span class="badge" id="badge-accounts">0</span></button>
+  <button class="tab" data-tab="work">Work <span class="badge" id="badge-work">0</span></button>
+  <button class="tab" data-tab="files">Files <span class="badge" id="badge-files">0</span></button>
+  <button class="tab" data-tab="network">Network <span class="badge" id="badge-network">LAN</span></button>
+  <button class="tab" data-tab="fleet">Fleet <span class="badge" id="badge-fleet">0/0</span></button>
+  <button class="tab" data-tab="recap">Recap <span class="badge" id="badge-recap">Recap</span></button>
+</nav>
+</div>
+<main>
+  <!-- DRIVE (default) -->
+  <section class="panel active" id="tab-drive">
+    <div id="drive-needs"></div>
+    <div class="drive-head">
+      <div><div class="eyebrow">Drive · default view</div><h2>Your accounts</h2><p class="sub">One lane per account. Start, stop and bring up the real window. Work happens in the real Freebuff app; Bufferx never sends prompts.</p></div>
+      <div class="hero-actions">
+        <button class="btn" data-action="start-all">Start all</button>
+        <button class="btn" data-action="stop-all">Stop all</button>
+        <button class="btn primary" data-action="drive-add">＋ Add account</button>
+      </div>
+    </div>
+    <div id="drive-lanes" class="drive-lanes"></div>
+    <div id="drive-more"></div>
+    <div id="drive-details-root"></div>
+  </section>
+
+  <!-- OVERVIEW -->
+  <section class="panel" id="tab-overview">
+    <div id="overview-hero" class="hero"></div>
+    <div id="kpis" class="kpi-grid"></div>
+    <div id="wait-banner"></div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-head"><h3>Focus rhythm</h3><span class="hint">session minutes per day · last 14 days</span></div>
+        <div id="chart-activity"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Time by account</h3><span class="hint">tracked session time · 14 days</span></div>
+        <div id="chart-accounts"></div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-head"><h3>Job outcomes</h3><span class="hint">queue history</span></div>
+        <div id="chart-jobs"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Fleet pulse</h3><span class="hint" id="fleet-mini-hint"></span></div>
+        <div id="fleet-mini" class="mini-list"></div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-head"><h3>Needs attention</h3><span class="hint">only when something needs you</span></div>
+        <div id="attention" class="mini-list"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Running now</h3><span class="hint">real Freebuff windows</span></div>
+        <div id="running-now" class="mini-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MOVE WORKFLOW -->
+  <section class="panel" id="tab-migrate">
+    <div id="migrate-root"></div>
+  </section>
+
+  <!-- RECAP & JOURNAL -->
+  <section class="panel" id="tab-recap">
+    <div id="recap-root"></div>
+  </section>
+
+  <!-- ACCOUNTS -->
+  <section class="panel" id="tab-accounts">
+    <div class="section-head">
+      <div><h2>Accounts</h2><p class="sub">One profile is one account with its own data folder. Sign in opens the real Freebuff window; type your password there. Bufferx never stores passwords.</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <button class="btn" data-action="start-all">Start all</button>
+        <button class="btn" data-action="stop-all">Stop all</button>
+        <button class="btn primary" data-action="add-toggle">＋ Add account</button>
+      </div>
+    </div>
+    <div id="add-form-wrap" class="card add-form hidden">
+      <div class="form-grid">
+        <label class="field">Profile name<input id="new-id" placeholder="e.g. work, alex" autocomplete="off"></label>
+        <label class="field">Label<input id="new-label" placeholder="Shown on the card" autocomplete="off"></label>
+        <label class="field">Email (optional)<input id="new-email" placeholder="for your notes only" autocomplete="off"></label>
+        <label class="field">Person (optional)<input id="new-person" placeholder="who owns it" autocomplete="off"></label>
+      </div>
+      <div class="acc-actions">
+        <button class="btn primary" data-action="create-account">Create profile</button>
+        <button class="btn ghost" data-action="cancel-add">Cancel</button>
+        <span class="hint" style="align-self:center">A profile stays on this PC; start it here and sign in once.</span>
+      </div>
+    </div>
+    <div id="accounts-grid" class="accounts-grid"></div>
+  </section>
+
+  <!-- WORK -->
+  <section class="panel" id="tab-work">
+    <div class="section-head">
+      <div><h2>Work queue</h2><p class="sub">Send a command to a free PC with the tools it needs. Jobs are human-started tool commands, not Freebuff prompts. Keep files on this PC with “send a copy” and review changes before they apply.</p></div>
+    </div>
+    <div class="card form-card">
+      <div class="card-head"><h3>Queue a job</h3><span class="hint">human-started</span></div>
+      <div class="form-row">
+        <input id="job-title" placeholder="Title (optional), for example: Run tests" autocomplete="off">
+        <select id="job-target" aria-label="Run on PC"></select>
+      </div>
+      <label class="field" for="job-command">Command <span class="hint" style="font-weight:500">· runs with cmd /C on Windows, sh -c on Linux</span></label>
+      <div class="cmd-row">
+        <input id="job-command" class="mono" placeholder="cargo test" autocomplete="off" spellcheck="false">
+        <button class="btn primary" id="btn-queue" data-action="queue-job">Queue job</button>
+      </div>
+      <div class="form-row">
+        <select id="job-project" aria-label="Project folder"></select>
+        <input id="job-require" placeholder="Required tags (optional), e.g. rust,node" autocomplete="off">
+      </div>
+      <label class="check" for="job-send">
+        <input type="checkbox" id="job-send">
+        <span><b>Send a copy of the files and bring changes back for review</b>
+          <span class="hint inline">The home folder stays untouched until you click Apply. Snapshot limit: 5 MB / 1,200 files, build caches skipped. Only changed and new files return; deletions are not applied.</span>
+        </span>
+      </label>
+      <p class="warn-line">Commands run as your OS user on the target PC with the tools already installed there. Only queue commands you trust.</p>
+    </div>
+    <div id="job-queue" class="queue-grid"></div>
+    <div class="card">
+      <div class="card-head"><h3>Job history</h3><span class="hint" id="job-history-hint"></span></div>
+      <div id="job-history" class="job-history"></div>
+    </div>
+  </section>
+
+  <!-- FILES -->
+  <section class="panel" id="tab-files">
+    <div class="section-head">
+      <div><h2>File map</h2><p class="sub">Which files live on which PC, grouped by project. Folders keep a home PC; work can run there, or send a copy of the files and return changes for review.</p></div>
+      <button class="btn primary" data-action="scan-files">Scan this PC</button>
+    </div>
+    <div id="file-summary" class="file-summary"></div>
+    <div class="grid2">
+      <div id="file-pcs" class="stack"></div>
+      <div class="card">
+        <div class="card-head"><h3>File types</h3><span class="hint">mapped files by extension</span></div>
+        <div id="chart-ext"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Find a file</h3><span class="hint">searches file names, paths and project names on every mapped PC</span></div>
+      <div class="search-row">
+        <input id="file-search" placeholder="Search files…" autocomplete="off" spellcheck="false">
+        <span class="muted small" id="file-count"></span>
+      </div>
+      <div id="file-results"></div>
+    </div>
+  </section>
+
+  <!-- NETWORK -->
+  <section class="panel" id="tab-network">
+    <div class="section-head">
+      <div><h2>Network</h2><p class="sub">All PCs and phones on this Wi-Fi or LAN. Find another Bufferx PC, pair it, then move clipboard text and files between any two joined PCs.</p></div>
+      <div class="hero-actions">
+        <button class="btn" data-action="network-refresh">Refresh</button>
+        <button class="btn primary" data-action="network-scan">Scan network</button>
+      </div>
+    </div>
+    <div id="net-summary" class="net-summary"></div>
+    <div id="net-join"></div>
+    <div id="net-pcs"></div>
+    <div id="net-transfer" class="transfer-grid"></div>
+    <div class="card" id="net-transfers-card">
+      <div class="card-head"><h3>File transfers</h3><button class="btn small ghost" data-action="transfer-clear">Clear finished</button></div>
+      <div id="net-transfers"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>All devices on this network</h3><span class="hint" id="net-devices-hint"></span></div>
+      <div id="net-devices" class="net-devices"></div>
+    </div>
+    <div class="card net-help">
+      <div class="card-head"><h3>How this works</h3></div>
+      <p class="hint">Scan sends one tiny UDP packet to each address in your local subnet, then reads this PC's neighbor table (ARP). It also asks only Bufferx's own ports (8787/8788) for a name, so another Bufferx PC can show up before it is paired. It does not log in anywhere. Phones show when they are awake on the same network. Vendor and device type are guesses from the MAC address; many phones use a private (random) MAC and show as “Private address”, and unknown devices may also be phones. Ping sends one ICMP echo. Clipboard and file transfers work only between Bufferx PCs that joined this panel and are online. Files are up to 16 MB each; clipboard text is up to 512 KB. Text, files and the token cross your local network over plain HTTP, not HTTPS; use it only on your home network. The panel saves its login link and token under <code>%APPDATA%\fbx</code> (<code>panel-link.txt</code>, <code>panel_token</code>); keep them private.</p>
+    </div>
+  </section>
+
+  <!-- FLEET -->
+  <section class="panel" id="tab-fleet">
+    <div class="section-head">
+      <div><h2>PCs and workers</h2><p class="sub">This PC runs jobs locally and coordinates the rest. An agent on another PC registers here, then takes queued jobs when it is free and has the right tags.</p></div>
+    </div>
+    <div id="fleet-grid" class="pc-grid"></div>
+    <div class="card" id="fleet-help"></div>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="modal-root"></div>
+<div id="token-gate" class="gate hidden">
+  <div class="gate-card">
+    <div class="brand"><div class="logo">B</div><div><div class="name">Bufferx</div><div class="tag">Token needed</div></div></div>
+    <h2>This panel is protected</h2>
+    <p>This panel uses a shared token. Paste the token to continue. The panel link printed in the terminal includes it. In LAN mode the link is also saved in <code>%APPDATA%\fbx\panel-link.txt</code> on the panel PC.</p>
+    <input id="token-input" type="password" placeholder="Shared token" autocomplete="off">
+    <button class="btn primary" id="token-save">Open panel</button>
+    <p class="hint" id="token-err"></p>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = function (id) { return document.getElementById(id); };
+  const esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  const PALETTE = ['#7c6cff', '#22d3ee', '#f472b6', '#fbbf24', '#34d399', '#60a5fa', '#fb923c', '#a78bfa', '#2dd4bf', '#f87171'];
+  const ICONS = {
+    users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+    flame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c4 0 7-2.7 7-6.5 0-3-1.8-5-3.6-6.7C13.9 7.4 13 5.4 13 3c-2.6 1.6-4.3 4-4.3 6.4 0 1 .2 1.8.6 2.6-1.2-.5-2-1.6-2.4-2.9C5.7 10.7 5 12.7 5 15.5 5 19.3 8 22 12 22Z"/></svg>',
+    bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg>',
+    folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>',
+    disk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>'
+  };
+  const NET_ICONS = {
+    phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
+    computer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 20h8M12 16.5V20"/></svg>',
+    router: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 13V9M17 13V9M4 9a11 11 0 0 1 16 0M7 5.5a6 6 0 0 1 10 0"/><circle cx="7.5" cy="16.5" r=".6" fill="currentColor"/></svg>',
+    unknown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2.9-1.2 1.8M12 16.5h.01"/></svg>'
+  };
+  let token = new URLSearchParams(location.search).get('token') || sessionStorage.getItem('fbx_token') || '';
+  if (token) sessionStorage.setItem('fbx_token', token);
+  let state = null;
+  let activeTab = (location.hash || '#drive').slice(1);
+  if (!['drive', 'overview', 'migrate', 'accounts', 'work', 'files', 'network', 'fleet', 'recap'].includes(activeTab)) activeTab = 'drive';
+  let driveSelId = '';
+  let driveDetailsId = '';
+  try { driveSelId = localStorage.getItem('fbx_drive_sel') || ''; } catch (e) {}
+  let optionsSig = '';
+  let filesLoaded = false;
+  let fileSeq = 0;
+  let networkData = null;
+  let migrateData = null;
+  let recapData = null;
+  let probeResults = {};
+  let netUi = { clipFrom: '', clipTo: '', fileFrom: '', fileTo: '' };
+  let netTransferSig = '';
+  let toastTimer = null;
+  let lastRefresh = 0;
+
+  function fmtSecs(sec) {
+    sec = Math.max(0, Math.round(Number(sec) || 0));
+    if (sec < 60) return sec + 's';
+    if (sec < 3600) return Math.floor(sec / 60) + 'm ' + String(sec % 60).padStart(2, '0') + 's';
+    const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+    return h + 'h ' + String(m).padStart(2, '0') + 'm';
+  }
+  function fmtWait(sec) {
+    if (sec == null) return '—';
+    if (sec <= 0) return 'now';
+    return '~' + fmtSecs(sec).replace(' 00s', '').replace('00m ', '');
+  }
+  function fmtMins(sec) {
+    sec = Number(sec) || 0;
+    if (sec < 60) return Math.round(sec) + 's';
+    if (sec < 3600) return Math.round(sec / 60) + 'm';
+    return (sec / 3600).toFixed(1) + 'h';
+  }
+  function fmtBytes(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+    return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+  }
+  function fmtAgo(ts) {
+    if (!ts) return '—';
+    const s = Math.max(0, Math.round(Date.now() / 1000 - ts));
+    if (s < 60) return s + 's ago';
+    if (s < 3600) return Math.floor(s / 60) + 'm ago';
+    if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+    return Math.floor(s / 86400) + 'd ago';
+  }
+  function fmtDate(ts) {
+    if (!ts) return '—';
+    return new Date(ts * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
+  function fmtTime(ts) {
+    if (!ts) return '—';
+    return new Date(ts * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+  function compact(n) {
+    n = Number(n) || 0;
+    if (n < 1000) return String(n);
+    if (n < 1000000) return (n / 1000).toFixed(n < 10000 ? 1 : 0) + 'k';
+    return (n / 1000000).toFixed(1) + 'm';
+  }
+  function colorFor(p) { return PALETTE[(p.color_index || 0) % PALETTE.length]; }
+  function pcById(id) { return state && state.pcs ? state.pcs.find(function (p) { return p.id === id; }) : null; }
+  function pcLabel(id) { if (!id) return '—'; const p = pcById(id); return p ? p.name : id; }
+
+  function toast(msg, kind) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.className = 'toast show ' + (kind || '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.className = 'toast ' + (kind || ''); }, 4200);
+  }
+  function showGate() { $('token-gate').classList.remove('hidden'); setTimeout(function () { $('token-input').focus(); }, 60); }
+
+  async function api(path, body, method) {
+    const opts = { method: method || (body === undefined ? 'GET' : 'POST'), headers: {} };
+    if (token) opts.headers['X-FBX-Token'] = token;
+    if (body !== undefined) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    const res = await fetch(path, opts);
+    if (res.status === 401) {
+      if (token) {
+        token = '';
+        sessionStorage.removeItem('fbx_token');
+        $('token-err').textContent = 'That token was rejected. Paste the current token from the terminal.';
+      }
+      showGate();
+      throw new Error('Token needed');
+    }
+    if (res.status === 204) return null;
+    let data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    if (!res.ok) throw new Error((data && data.error) || ('Request failed (' + res.status + ')'));
+    return data;
+  }
+
+  async function refresh(manual) {
+    if (manual) $('btn-refresh').classList.add('spinning');
+    try {
+      const s = await api('/api/state');
+      state = s;
+      lastRefresh = Date.now();
+      render(s);
+      $('live-pill').classList.remove('offline');
+      $('live-pill').innerHTML = '<span class="dot"></span>Live';
+      $('updated').textContent = 'updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      if (activeTab === 'files' && !filesLoaded) fetchFiles();
+      if (activeTab === 'network') openNetwork();
+      if (manual && activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
+      if (manual && activeTab === 'recap') { recapData = null; await loadRecap(true); }
+    } catch (e) {
+      if (e.message !== 'Token needed') {
+        $('live-pill').classList.add('offline');
+        $('live-pill').innerHTML = '<span class="dot"></span>Reconnecting';
+        $('updated').textContent = 'panel unreachable · retrying';
+      }
+    } finally {
+      if (manual) setTimeout(function () { $('btn-refresh').classList.remove('spinning'); }, 350);
+    }
+  }
+
+  function ringSvg(pct, color, size) {
+    size = size || 52;
+    const r = (size - 12) / 2, c = 2 * Math.PI * r, off = c * (1 - Math.max(0, Math.min(1, pct)));
+    return '<svg class="ring" width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '">' +
+      '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" fill="none" stroke="rgba(148,163,184,.15)" stroke-width="6"/>' +
+      '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '" transform="rotate(-90 ' + size / 2 + ' ' + size / 2 + ')"/>' +
+      '</svg>';
+  }
+  function sparklineSvg(values, color, height) {
+    const w = 120, h = height || 34;
+    const max = Math.max(1, ...values.map(function (v) { return Number(v) || 0; }));
+    const step = values.length > 1 ? w / (values.length - 1) : w;
+    const pts = values.map(function (v, i) {
+      const x = i * step, y = h - 3 - (Math.max(0, Number(v) || 0) / max) * (h - 6);
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    });
+    const area = '0,' + h + ' ' + pts.join(' ') + ' ' + w + ',' + h;
+    return '<svg class="sparkline" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">' +
+      '<polygon points="' + area + '" fill="' + color + '" opacity=".12"/>' +
+      '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
+      '</svg>';
+  }
+  function donut(items, opts) {
+    opts = opts || {};
+    const total = items.reduce(function (a, b) { return a + Math.max(0, Number(b.value) || 0); }, 0);
+    const r = 62, c = 2 * Math.PI * r, cx = 90, cy = 90;
+    let off = 0, segs = '';
+    if (total > 0) {
+      items.forEach(function (it) {
+        const val = Math.max(0, Number(it.value) || 0);
+        if (val <= 0) return;
+        const len = c * val / total;
+        segs += '<circle class="donut-seg" cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + it.color + '" stroke-width="22" stroke-dasharray="' + len.toFixed(2) + ' ' + (c - len).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 ' + cx + ' ' + cy + ')"><title>' + esc(it.label + ': ' + (opts.fmt ? opts.fmt(val) : val)) + '</title></circle>';
+        off += len;
+      });
+    } else {
+      segs = '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="rgba(148,163,184,.14)" stroke-width="22"/>';
+    }
+    const centerVal = opts.centerValue != null ? opts.centerValue : (total > 0 ? (opts.fmt ? opts.fmt(total) : total) : '—');
+    const centerLabel = opts.centerLabel || '';
+    let legend = '';
+    if (items.length) {
+      legend = '<ul class="legend">' + items.map(function (it) {
+        const val = Number(it.value) || 0;
+        const pct = total > 0 ? Math.round(100 * val / total) : 0;
+        return '<li><span class="swatch" style="background:' + it.color + '"></span><span class="leg-label">' + esc(it.label) + '</span><span class="leg-val">' + esc(opts.fmt ? opts.fmt(val) : val) + (total > 0 ? ' <em>' + pct + '%</em>' : '') + '</span></li>';
+      }).join('') + '</ul>';
+    }
+    if (total <= 0 && opts.empty) legend += '<p class="empty-note" style="margin-top:8px">' + esc(opts.empty) + '</p>';
+    return '<div class="donut-wrap"><svg viewBox="0 0 180 180" class="donut">' + segs +
+      '<text x="' + cx + '" y="' + (cy - 1) + '" text-anchor="middle" class="donut-val">' + esc(String(centerVal)) + '</text>' +
+      '<text x="' + cx + '" y="' + (cy + 16) + '" text-anchor="middle" class="donut-lab">' + esc(centerLabel) + '</text></svg>' +
+      '<div class="donut-side">' + legend + '</div></div>';
+  }
+
+  // ---------------- render ----------------
+  function render(s) {
+    $('badge-accounts').textContent = s.profiles.length;
+    $('badge-work').textContent = s.queue.queued + s.queue.running;
+    $('badge-files').textContent = compact(s.filemap.total_files);
+    $('badge-fleet').textContent = s.online_pcs + '/' + s.pcs.length;
+    renderDrive(s);
+    renderOverview(s);
+    renderAccounts(s);
+    renderWork(s);
+    renderFiles(s);
+    renderFleet(s);
+  }
+
+  function kpi(icon, label, value, sub, visual, accent) {
+    return '<div class="card kpi" style="--accent:' + (accent || '#7c6cff') + '">' +
+      '<div class="kpi-top"><span class="kpi-icon">' + (ICONS[icon] || ICONS.bolt) + '</span><span class="kpi-label">' + esc(label) + '</span></div>' +
+      '<div class="kpi-value">' + esc(value) + '</div><div class="kpi-sub">' + esc(sub) + '</div>' +
+      (visual ? '<div class="kpi-visual">' + visual + '</div>' : '') + '</div>';
+  }
+
+  function renderOverview(s) {
+    const running = s.profiles.filter(function (p) { return p.running; });
+    const hour = new Date().getHours();
+    const greet = hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    const queue = s.queue;
+    const nextTxt = queue.queued > 0
+      ? (queue.next_eta_secs != null ? 'Next job in ' + fmtWait(queue.next_eta_secs) : 'Next job waiting for a worker')
+      : (queue.running > 0 ? queue.running + ' job' + (queue.running === 1 ? '' : 's') + ' running' : 'Queue clear');
+    $('overview-hero').innerHTML =
+      '<div class="hero-copy"><div class="eyebrow">' + esc(greet) + ' · ' + esc(s.machine.name) + '</div>' +
+      '<h1>' + (running.length ? running.length + ' session' + (running.length === 1 ? '' : 's') + ' running.' : 'Your workshop is quiet.') + '</h1>' +
+      '<p class="hero-sub">' + esc(nextTxt) + ' · ' + s.online_pcs + ' of ' + s.pcs.length + ' PC' + (s.pcs.length === 1 ? '' : 's') + ' online · ' + s.filemap.total_files + ' file' + (s.filemap.total_files === 1 ? '' : 's') + ' mapped</p></div>' +
+      '<div class="hero-actions"><button class="btn primary" data-goto="work">＋ Queue a job</button><button class="btn" data-goto="accounts">Accounts</button><button class="btn" data-goto="migrate">Move workflow</button><button class="btn" data-goto="recap">Recap</button></div>';
+
+    const total = s.profiles.length;
+    const activePct = total ? running.length / total : 0;
+    const done = s.outcomes.done, failed = s.outcomes.failed;
+    const attempts = done + failed;
+    const successPct = attempts ? done / attempts : 0;
+    const ins = s.insights;
+    const spark = sparklineSvg(ins.daily.map(function (d) { return d.session_secs; }), '#22d3ee');
+    const dots = ins.daily.map(function (d) {
+      const active = d.session_secs > 0 || d.sessions > 0 || d.jobs_done > 0 || d.jobs_failed > 0 || d.launches > 0;
+      return '<span class="mini-bar ' + (active ? 'has' : '') + '" style="height:' + (active ? '100%' : '22%') + ';min-height:4px;flex:1" title="' + fmtDate(d.ts) + '"></span>';
+    }).join('');
+    const queueVal = queue.queued > 0 ? (queue.next_eta_secs != null ? fmtWait(queue.next_eta_secs) : 'waiting') : (queue.running > 0 ? queue.running + ' running' : 'Clear');
+    const queueSub = queue.queued > 0 ? (queue.next_basis || 'waiting for a free PC') : (queue.running > 0 ? 'no jobs queued behind it' : 'workers ready');
+    $('kpis').innerHTML =
+      kpi('users', 'Active accounts', running.length + ' / ' + total, s.signed_in_count + ' signed in · cap ' + s.meta.max_copies, ringSvg(activePct, '#7c6cff'), '#7c6cff') +
+      kpi('clock', 'Focus today', fmtSecs(ins.today_session_secs), 'this week ' + fmtSecs(ins.week_session_secs) + ' · ' + ins.total_sessions + ' session' + (ins.total_sessions === 1 ? '' : 's'), spark, '#22d3ee') +
+      kpi('check', 'Job success', attempts ? Math.round(successPct * 100) + '%' : '—', done + ' done · ' + failed + ' failed' + (ins.jobs_avg_secs != null ? ' · avg ' + fmtSecs(ins.jobs_avg_secs) : ''), ringSvg(successPct, '#34d399'), '#34d399') +
+      kpi('flame', 'Streak', ins.streak_days + ' day' + (ins.streak_days === 1 ? '' : 's'), ins.active_days + ' active of last ' + s.meta.window_days + ' days', '<div style="display:flex;gap:3px;align-items:flex-end;width:100%;height:26px">' + dots + '</div>', '#fb923c') +
+      kpi('bolt', 'Queue', queueVal, queueSub, '', '#fbbf24');
+
+    let banner;
+    if (queue.queued > 0) {
+      const big = queue.next_eta_secs != null ? '~' + fmtWait(queue.next_eta_secs).replace(/^~/, '') : 'Waiting';
+      banner = '<div class="card wait-box" style="margin-bottom:14px"><span class="wait-big">' + esc(big) + '</span><div class="wait-basis"><b style="color:var(--text)">' + queue.queued + ' job' + (queue.queued === 1 ? '' : 's') + ' queued' + (queue.next_eta_secs != null ? ' · estimated wait for ' + esc(queue.next_id || 'next job') : '') + '</b><br>' + esc(queue.next_basis || 'Waiting for a PC.') + '<br><span class="hint">Estimate from recent job durations, running time and queue ahead. It sharpens as jobs finish.</span></div><button class="btn" data-goto="work">Open queue</button></div>';
+    } else if (queue.running > 0) {
+      banner = '<div class="card ok-card" style="margin-bottom:14px"><span class="ok-mark">⚡</span><div>' + queue.running + ' job' + (queue.running === 1 ? '' : 's') + ' running now · queue is clear behind it.</div></div>';
+    } else {
+      banner = '<div class="card ok-card" style="margin-bottom:14px"><span class="ok-mark">✓</span><div>Queue is clear · ' + s.online_pcs + ' PC' + (s.online_pcs === 1 ? '' : 's') + ' online. A new job starts on the next poll.</div></div>';
+    }
+    $('wait-banner').innerHTML = banner;
+
+    // activity chart
+    const daily = ins.daily;
+    const W = 560, H = 200, padL = 36, padR = 10, padT = 14, padB = 26;
+    const innerW = W - padL - padR, innerH = H - padT - padB;
+    const maxVal = Math.max(60, ...daily.map(function (d) { return d.session_secs; }));
+    const step = innerW / daily.length;
+    const barW = Math.min(24, step * 0.56);
+    let grid = '';
+    for (let g = 0; g <= 2; g++) {
+      const y = padT + innerH - innerH * g / 2;
+      const val = maxVal * g / 2;
+      grid += '<line class="grid" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y + '" y2="' + y + '"/>' +
+        '<text class="axis" x="' + (padL - 6) + '" y="' + (y + 3.5) + '" text-anchor="end">' + (val >= 90 ? Math.round(val / 60) + 'm' : Math.round(val) + 's') + '</text>';
+    }
+    let bars = '';
+    let totalSecs = 0;
+    daily.forEach(function (d, i) {
+      totalSecs += d.session_secs;
+      const h = Math.max(3, (d.session_secs / maxVal) * innerH);
+      const x = padL + step * i + (step - barW) / 2;
+      const y = padT + innerH - h;
+      const dt = new Date(d.ts * 1000);
+      const wd = dt.toLocaleDateString([], { weekday: 'short' });
+      const date = dt.toLocaleDateString([], { month: 'short', day: 'numeric' });
+      const showLabel = i === daily.length - 1 || i % 2 === 0;
+      bars += '<g><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="5" fill="url(#barGrad)" opacity="' + (d.session_secs > 0 ? '1' : '.28') + '"><title>' + esc(date + ': ' + fmtSecs(d.session_secs) + ' · ' + d.sessions + ' session(s) · ' + d.jobs_done + ' job(s) done') + '</title></rect>' +
+        (showLabel ? '<text class="axis" x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle">' + esc(wd) + '</text>' : '') + '</g>';
+    });
+    $('chart-activity').innerHTML = '<div class="chart-wrap"><svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet">' +
+      '<defs><linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#8b7dff"/><stop offset="100%" stop-color="#22d3ee"/></linearGradient></defs>' +
+      grid + '<line class="baseline" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + innerH) + '" y2="' + (padT + innerH) + '"/>' + bars + '</svg>' +
+      (totalSecs === 0 ? '<div class="chart-empty">No tracked session time yet.<br>Start a profile and your rhythm appears here.</div>' : '') + '</div>';
+
+    // account share donut
+    const shareItems = s.insights.account_share.map(function (a) {
+      const p = s.profiles.find(function (x) { return x.id === a.id; });
+      return { label: a.label, value: a.secs, color: p ? colorFor(p) : '#7c6cff' };
+    });
+    $('chart-accounts').innerHTML = donut(shareItems, {
+      fmt: fmtSecs, centerValue: shareItems.reduce(function (a, b) { return a + b.value; }, 0) > 0 ? fmtSecs(shareItems.reduce(function (a, b) { return a + b.value; }, 0)) : '—',
+      centerLabel: 'tracked', empty: 'Start a profile to track time per account.'
+    });
+
+    // job outcomes donut
+    const out = s.outcomes;
+    const jobItems = [
+      { label: 'Done', value: out.done, color: '#34d399' },
+      { label: 'Failed', value: out.failed, color: '#fb7185' },
+      { label: 'Running', value: out.running, color: '#7c6cff' },
+      { label: 'Queued', value: out.queued, color: '#fbbf24' },
+      { label: 'Canceled', value: out.canceled, color: '#64748b' }
+    ];
+    $('chart-jobs').innerHTML = donut(jobItems, {
+      fmt: function (v) { return String(v); }, centerValue: String(out.done + out.failed), centerLabel: 'finished',
+      empty: 'Queue a job to see done and failed outcomes.'
+    });
+
+    // fleet mini
+    $('fleet-mini-hint').textContent = s.online_pcs + ' online of ' + s.pcs.length;
+    $('fleet-mini').innerHTML = s.pcs.map(function (p) {
+      const tags = (p.tags || []).join(', ') || 'no tags';
+      const side = p.current_job
+        ? '<span class="pill running"><span class="dot"></span>' + esc(p.current_title || p.current_job) + '</span>'
+        : '<span class="muted">' + p.jobs_done + ' done' + (p.avg_secs ? ' · avg ' + fmtSecs(p.avg_secs) : '') + '</span>';
+      return '<div class="pc-row"><span class="dot ' + (p.online ? 'on' : '') + '"></span><div class="pc-row-main"><b>' + esc(p.name) + (p.local ? ' <span class="muted small">· this PC</span>' : '') + '</b><span class="muted">' + esc(tags) + '</span><div class="pc-live-line" style="margin-top:2px">' + pcStatsChips(p, true) + '</div></div><div class="pc-row-side">' + side + '</div></div>';
+    }).join('') || '<div class="empty-note">No PCs registered.</div>';
+
+    // attention
+    if (!s.attention.length) {
+      $('attention').innerHTML = '<div class="ok-card"><span class="ok-mark">✓</span><div>All clear. Nothing needs you right now.</div></div>';
+    } else {
+      $('attention').innerHTML = s.attention.map(function (a) {
+        const mark = a.kind === 'error' ? '!' : a.kind === 'warn' ? '!' : 'i';
+        return '<div class="attn-item ' + esc(a.kind) + '"><span class="attn-ico">' + mark + '</span><div class="attn-body"><b>' + esc(a.title) + '</b><span>' + esc(a.detail) + '</span></div></div>';
+      }).join('');
+    }
+
+    // running now
+    if (!running.length) {
+      $('running-now').innerHTML = '<div class="empty-note">No Freebuff windows running from Bufferx. Open Accounts and press Sign in / Start.</div>';
+    } else {
+      $('running-now').innerHTML = running.map(function (p) {
+        return '<div class="run-row"><div class="avatar" style="--accent:' + colorFor(p) + ';background:linear-gradient(135deg,' + colorFor(p) + ',#22d3ee)">' + esc((p.label || p.id).slice(0, 2).toUpperCase()) + '</div>' +
+          '<div class="run-main"><b>' + esc(p.label) + '</b><span>port ' + esc(p.port || '—') + ' · ' + fmtSecs(p.uptime_secs) + ' · ' + fmtBytes(p.mem_bytes) + '</span></div>' +
+          '<button class="btn danger small" data-action="stop" data-id="' + esc(p.id) + '">Stop</button></div>';
+      }).join('');
+    }
+  }
+
+  function openKeys(root) {
+    return Array.from(root.querySelectorAll('details[open]')).map(function (d) { return d.dataset.key; }).filter(Boolean);
+  }
+  function restoreOpen(root, keys) {
+    if (!keys.length) return;
+    Array.from(root.querySelectorAll('details[data-key]')).forEach(function (d) {
+      if (keys.indexOf(d.dataset.key) >= 0) d.open = true;
+    });
+  }
+
+  function renderAccounts(s) {
+    const grid = $('accounts-grid');
+    if (!s.profiles.length) {
+      grid.innerHTML = '<div class="card empty-card" style="grid-column:1/-1"><b>No profiles yet</b>Create a profile for each account, then press Sign in / Start. Each profile gets its own data folder and login.<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-action="add-toggle">＋ Add your first account</button><button class="btn" data-goto="migrate">Move workflow</button></div></div>';
+      return;
+    }
+    const open = openKeys(grid);
+    grid.innerHTML = s.profiles.map(function (p) {
+      const col = colorFor(p);
+      const init = (p.label || p.id).trim().slice(0, 2).toUpperCase() || '?';
+      const statePill = p.running
+        ? '<span class="pill ok"><span class="dot"></span>Running</span>'
+        : '<span class="pill"><span class="dot"></span>Stopped</span>';
+      const maxDaily = Math.max(1, ...p.daily_secs);
+      const miniBars = p.daily_secs.map(function (v, i) {
+        const when = fmtDate(s.insights.daily[i] ? s.insights.daily[i].ts : 0);
+        return '<span class="mini-bar ' + (v > 0 ? 'has' : '') + '" style="height:' + Math.max(10, Math.round(v / maxDaily * 100)) + '%;background:' + (v > 0 ? 'linear-gradient(180deg,' + col + ',rgba(34,211,238,.65))' : '') + '" title="' + esc(when + ': ' + fmtSecs(v)) + '"></span>';
+      }).join('');
+      let chips = '';
+      chips += '<span class="chip ' + (p.signed_in ? 'ok' : '') + '">' + (p.signed_in ? 'Signed in · ' + p.account_ids.length + ' account' + (p.account_ids.length === 1 ? '' : 's') + ' seen' : 'Not signed in yet') + '</span>';
+      if (p.running && p.port) chips += '<span class="chip">port ' + p.port + '</span>';
+      if (p.running) chips += '<span class="chip">' + fmtBytes(p.mem_bytes) + '</span><span class="chip">up ' + fmtSecs(p.uptime_secs) + '</span>';
+      if (p.person) chips += '<span class="chip">' + esc(p.person) + '</span>';
+      if (p.email) chips += '<span class="chip">' + esc(p.email) + '</span>';
+      const actions = p.running
+        ? '<button class="btn primary" data-action="focus" data-id="' + esc(p.id) + '">Open window</button><button class="btn danger" data-action="stop" data-id="' + esc(p.id) + '">Stop</button><button class="btn" data-action="restart" data-id="' + esc(p.id) + '">Restart</button>'
+        : '<button class="btn primary" data-action="start" data-id="' + esc(p.id) + '">Sign in / Start</button>';
+      const healthClass = p.health === 'warn' ? 'warn' : p.health === 'good' ? 'good' : '';
+      return '<article class="card account-card" style="--accent:' + col + '">' +
+        '<div class="acc-head"><div class="avatar" style="background:linear-gradient(135deg,' + col + ',rgba(34,211,238,.85))">' + esc(init) + '</div>' +
+        '<div class="acc-title"><h3>' + esc(p.label) + '</h3><div class="mono">@' + esc(p.id) + '</div></div><div class="acc-status">' + statePill + '</div></div>' +
+        '<div class="health ' + healthClass + '">' + esc(p.health_text) + (p.running && p.pid ? ' · pid ' + p.pid : '') + (p.last_used ? ' · last used ' + fmtAgo(p.last_used) : '') + '</div>' +
+        '<div class="chips">' + chips + '</div>' +
+        '<div class="acc-stats">' +
+          '<div><span>Today</span><b>' + fmtSecs(p.session_secs_today) + '</b></div>' +
+          '<div><span>7 days</span><b>' + fmtSecs(p.session_secs_7d) + '</b></div>' +
+          '<div><span>Sessions</span><b>' + p.sessions + '</b></div>' +
+          '<div><span>Avg start</span><b>' + (p.avg_start_secs != null ? fmtSecs(p.avg_start_secs) : '—') + '</b></div>' +
+        '</div>' +
+        '<div class="spark-bars" title="Session time, last 14 days">' + miniBars + '</div>' +
+        (p.note ? '<p class="note">' + esc(p.note) + '</p>' : '') +
+        '<div class="acc-actions">' + actions + '<button class="btn" data-action="folder" data-id="' + esc(p.id) + '">Open folder</button><button class="btn ghost" data-action="edit" data-id="' + esc(p.id) + '">Edit</button></div>' +
+        (p.running ? '' : '<div class="hint" style="margin-top:8px">Sign in opens the real Freebuff window. Type your login there once.</div>') +
+        '<details class="log" data-key="log-' + esc(p.id) + '"><summary>Recent log' + (p.recent_errors ? ' · ' + p.recent_errors + ' error line(s)' : '') + '</summary><pre>' + esc(p.log_tail || 'No log yet. The log fills when this profile starts.') + '</pre></details>' +
+        '</article>';
+    }).join('');
+    restoreOpen(grid, open);
+  }
+
+  function driveNeedProfile(s, a) {
+    if (a && a.profile_id) {
+      const byId = s.profiles.find(function (p) { return p.id === a.profile_id; });
+      if (byId) return byId;
+    }
+    const title = String((a && a.title) || '');
+    return s.profiles.find(function (p) {
+      const n = p.label || p.id;
+      return title === n + ' needs a look' || title === n + ' is not signed in';
+    });
+  }
+  function selectDriveLane(id, openDetails) {
+    driveSelId = id;
+    try { localStorage.setItem('fbx_drive_sel', id); } catch (e) {}
+    if (openDetails) driveDetailsId = id;
+    if (state) { renderDrive(state); renderDriveDetails(state); }
+  }
+  function openDriveDetails(id) {
+    driveDetailsId = id;
+    selectDriveLane(id, true);
+    const closeBtn = document.querySelector('.drive-drawer button[data-action="drive-close"]');
+    if (closeBtn) { try { closeBtn.focus(); } catch (e) {} }
+  }
+  function closeDriveDetails() {
+    driveDetailsId = '';
+    if (state) renderDriveDetails(state);
+  }
+  function drivePill(p) {
+    return p.running
+      ? '<span class="pill ok"><span class="dot on"></span>Running</span>'
+      : '<span class="pill"><span class="dot"></span>Stopped</span>';
+  }
+  function renderDrive(s) {
+    const lanes = $('drive-lanes');
+    if (!lanes) return;
+    const total = s.profiles.length;
+    const running = s.profiles.filter(function (p) { return p.running; }).length;
+    $('badge-drive').textContent = total ? running + '/' + total : '0';
+    const needs = s.attention || [];
+    const needsHtml = needs.length
+      ? '<div class="drive-needs" aria-label="Needs you"><span class="drive-needs-title">Needs you</span><div class="drive-needs-list">' + needs.map(function (a) {
+          const p = driveNeedProfile(s, a);
+          const body = '<b>' + esc(a.title || '') + '</b><span>' + esc(a.detail || '') + '</span>';
+          return p
+            ? '<button class="drive-need ' + esc(a.kind || 'info') + '" data-action="drive-select" data-id="' + esc(p.id) + '">' + body + '</button>'
+            : '<div class="drive-need ' + esc(a.kind || 'info') + '">' + body + '</div>';
+        }).join('') + '</div></div>'
+      : '';
+    if ($('drive-needs').innerHTML !== needsHtml) $('drive-needs').innerHTML = needsHtml;
+    if (!s.profiles.some(function (p) { return p.id === driveSelId; })) driveSelId = total ? s.profiles[0].id : '';
+    const activeEl = document.activeElement;
+    const activeLane = activeEl && activeEl.closest ? activeEl.closest('#drive-lanes .drive-lane') : null;
+    const keepLaneId = activeLane ? activeLane.dataset.driveId : '';
+    const keepAction = activeLane && activeEl !== activeLane ? activeEl.getAttribute('data-action') : '';
+    const keepActionId = activeLane && activeEl !== activeLane ? activeEl.getAttribute('data-id') : '';
+    if (!total) {
+      lanes.innerHTML = '<div class="card empty-card" style="grid-column:1/-1"><b>No accounts yet</b>Create a profile for each account, then press Sign in / Start. Each profile gets its own data folder and login in the real Freebuff app.<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-action="drive-add">＋ Add your first account</button><button class="btn" data-goto="migrate">Move workflow</button></div></div>';
+      $('drive-more').innerHTML = '';
+      renderDriveDetails(s);
+      return;
+    }
+    lanes.innerHTML = s.profiles.slice(0, 4).map(function (p, i) {
+      const col = colorFor(p);
+      const init = (p.label || p.id).trim().slice(0, 2).toUpperCase() || '?';
+      const lines = String(p.log_tail || '').split(/\r?\n/).filter(function (x) { return x.trim(); });
+      const last = p.last_line || lines[lines.length - 1] || (p.running ? 'Waiting for output…' : 'No output yet.');
+      const primary = p.running
+        ? '<button class="btn primary small" data-action="focus" data-id="' + esc(p.id) + '">Open window</button>'
+        : '<button class="btn primary small" data-action="start" data-id="' + esc(p.id) + '">' + (p.signed_in ? 'Start' : 'Sign in / Start') + '</button>';
+      const secondary = p.running
+        ? '<button class="btn small danger" data-action="stop" data-id="' + esc(p.id) + '">Stop</button>'
+        : '';
+      return '<article class="card drive-lane' + (p.running ? ' running' : '') + (p.id === driveSelId ? ' selected' : '') + '" data-drive-id="' + esc(p.id) + '" tabindex="0" aria-label="Account lane ' + (i + 1) + ': ' + esc(p.label) + '">' +
+        '<div class="drive-lane-top"><span class="drive-key" title="Press ' + (i + 1) + ' to select">' + (i + 1) + '</span>' + drivePill(p) + '</div>' +
+        '<div class="drive-lane-id"><div class="avatar" style="background:linear-gradient(135deg,' + col + ',rgba(34,211,238,.85))">' + esc(init) + '</div><div style="min-width:0"><h3>' + esc(p.label) + '</h3><div class="mono small muted">@' + esc(p.id) + (p.person ? ' · ' + esc(p.person) : '') + '</div></div></div>' +
+        '<div class="drive-lane-state">' + esc(p.health_text || (p.running ? 'Running' : 'Stopped')) + (p.running && p.port ? ' · port ' + esc(p.port) : '') + '</div>' +
+        '<div class="drive-lane-line" title="Last log line">' + esc(last) + '</div>' +
+        '<div class="drive-lane-meta"><span class="chip">Today ' + fmtSecs(p.session_secs_today) + '</span>' + (p.running ? '<span class="chip">' + fmtBytes(p.mem_bytes) + '</span>' : '') + (p.signed_in ? '' : '<span class="chip warn">Not signed in</span>') + '</div>' +
+        '<div class="drive-lane-actions">' + primary + '<button class="btn small" data-action="drive-open-details" data-id="' + esc(p.id) + '">Details</button>' + secondary + '</div>' +
+        '</article>';
+    }).join('');
+    const rest = s.profiles.slice(4);
+    $('drive-more').innerHTML = rest.length
+      ? '<div class="card drive-more"><b>' + rest.length + ' more</b>' + rest.map(function (p) {
+          return '<button class="btn small' + (p.id === driveSelId ? ' primary' : '') + '" data-action="drive-select" data-id="' + esc(p.id) + '">' + esc(p.label) + (p.running ? ' · running' : '') + '</button>';
+        }).join('') + '</div>'
+      : '';
+    if (keepLaneId) {
+      let again = null;
+      if (keepAction) again = lanes.querySelector('[data-action="' + keepAction + '"][data-id="' + keepActionId + '"]');
+      if (!again) again = lanes.querySelector('.drive-lane[data-drive-id="' + keepLaneId + '"]');
+      if (again) { try { again.focus(); } catch (e) {} }
+    }
+    renderDriveDetails(s);
+  }
+  function renderDriveDetails(s) {
+    const root = $('drive-details-root');
+    if (!root) return;
+    if (!driveDetailsId) { root.innerHTML = ''; root.dataset.sig = ''; return; }
+    const p = s.profiles.find(function (x) { return x.id === driveDetailsId; });
+    if (!p) { root.innerHTML = ''; root.dataset.sig = ''; return; }
+    const sig = JSON.stringify([p.id, p.label, p.running, p.health_text, p.port, p.pid, p.mem_bytes, p.uptime_secs, p.last_used, p.person, p.email, p.dir, p.note, p.recent_errors, p.log_tail, p.signed_in]);
+    if (root.dataset.sig === sig && root.children.length) return;
+    const prevDrawer = root.querySelector('.drive-drawer');
+    const prevScroll = prevDrawer ? prevDrawer.scrollTop : 0;
+    const activeEl = document.activeElement;
+    const activeAction = activeEl && root.contains(activeEl) ? activeEl.getAttribute('data-action') : '';
+    const activeActionId = activeEl && root.contains(activeEl) ? (activeEl.getAttribute('data-id') || '') : '';
+    root.dataset.sig = sig;
+    const col = colorFor(p);
+    const init = (p.label || p.id).trim().slice(0, 2).toUpperCase() || '?';
+    const rows = [
+      ['State', p.health_text || (p.running ? 'Running' : 'Stopped')],
+      ['Port', p.running && p.port ? String(p.port) : '—'],
+      ['Process', p.running && p.pid ? String(p.pid) : '—'],
+      ['Memory', p.running ? fmtBytes(p.mem_bytes) : '—'],
+      ['Uptime', p.running ? fmtSecs(p.uptime_secs) : '—'],
+      ['Last used', p.last_used ? fmtAgo(p.last_used) : '—'],
+      ['Person', p.person || '—'],
+      ['Email', p.email || '—'],
+      ['Folder', p.dir || '—']
+    ].map(function (r) { return '<div><dt>' + esc(r[0]) + '</dt><dd' + (r[0] === 'Folder' ? ' class="mono" style="font-size:11px"' : '') + '>' + esc(r[1]) + '</dd></div>'; }).join('');
+    const actions = p.running
+      ? '<button class="btn primary" data-action="focus" data-id="' + esc(p.id) + '">Open window</button><button class="btn" data-action="restart" data-id="' + esc(p.id) + '">Restart</button><button class="btn danger" data-action="stop" data-id="' + esc(p.id) + '">Stop</button>'
+      : '<button class="btn primary" data-action="start" data-id="' + esc(p.id) + '">' + (p.signed_in ? 'Start' : 'Sign in / Start') + '</button>';
+    root.innerHTML = '<div class="drive-drawer-back" data-action="drive-close"></div>' +
+      '<aside class="drive-drawer card" role="dialog" aria-modal="true" aria-label="Details for ' + esc(p.label) + '">' +
+      '<div class="card-head"><h3>Account details</h3><button class="btn small" data-action="drive-close">Close ×</button></div>' +
+      '<div class="drive-lane-id" style="margin-bottom:10px"><div class="avatar" style="background:linear-gradient(135deg,' + col + ',rgba(34,211,238,.85))">' + esc(init) + '</div><div style="min-width:0"><h3>' + esc(p.label) + '</h3><div class="mono small muted">@' + esc(p.id) + '</div></div></div>' +
+      '<div class="drive-drawer-state">' + drivePill(p) + '<span class="hint">' + esc(p.health_text || '') + '</span></div>' +
+      (p.signed_in ? '' : '<p class="hint" style="margin-bottom:10px">Sign in opens the real Freebuff window. Type your password there once. Bufferx never stores it.</p>') +
+      '<dl class="drive-facts">' + rows + '</dl>' +
+      (p.note ? '<p class="note" style="margin-bottom:10px">' + esc(p.note) + '</p>' : '') +
+      '<div class="drive-drawer-actions">' + actions + '<button class="btn" data-action="folder" data-id="' + esc(p.id) + '">Open folder</button><button class="btn ghost" data-action="edit" data-id="' + esc(p.id) + '">Edit label</button></div>' +
+      '<div class="card-head" style="margin-top:14px"><h3>Recent log</h3><span class="hint">' + (p.recent_errors ? p.recent_errors + ' error line(s)' : 'live tail') + '</span></div>' +
+      '<pre class="drive-log">' + esc(p.log_tail || 'No log yet. The log fills when this profile starts.') + '</pre>' +
+      '</aside>';
+    const drawer = root.querySelector('.drive-drawer');
+    if (drawer) drawer.scrollTop = prevScroll;
+    if (activeAction) {
+      let again = null;
+      if (activeActionId) again = root.querySelector('button[data-action="' + activeAction + '"][data-id="' + activeActionId + '"]');
+      if (!again) again = root.querySelector('.drive-drawer button[data-action="' + activeAction + '"]');
+      if (!again) again = root.querySelector('.drive-drawer button[data-action="drive-close"]');
+      if (again) { try { again.focus(); } catch (e) {} }
+    }
+  }
+
+  async function loadMigrate(force) {
+    if (!force && migrateData) { renderMigrate(); return; }
+    const root = $('migrate-root');
+    if (!root) return;
+    if (!migrateData) root.innerHTML = '<div class="card empty-note">Loading your Freebuff accounts and projects…</div>';
+    try {
+      const r = await api('/api/migrate');
+      migrateData = r || null;
+      renderMigrate();
+    } catch (e) {
+      if (e.message !== 'Token needed') {
+        root.innerHTML = '<div class="card empty-card"><b>Move workflow is not available yet</b>' + esc(e.message || 'Could not read the move-workflow plan.') + '</div>';
+        toast(e.message || 'Could not load move-workflow plan', 'bad');
+      }
+    }
+  }
+
+  function renderMigrate() {
+    const root = $('migrate-root');
+    if (!root) return;
+    const m = migrateData;
+    if (!m) {
+      root.innerHTML = '<div class="card empty-note">Loading your Freebuff accounts and projects…</div>';
+      return;
+    }
+    const sum = m.summary || {};
+    const steps = m.steps || [];
+    const accounts = m.accounts || [];
+    const profiles = m.profiles || [];
+    const projects = m.projects || [];
+    const req = steps.filter(function (s) { return s.required; });
+    const doneReq = req.filter(function (s) { return s.done; }).length;
+    const leftReq = Math.max(0, req.length - doneReq);
+    const badge = $('badge-migrate');
+    if (badge) badge.textContent = sum.ready ? 'Ready' : (req.length ? doneReq + '/' + req.length : 'Move');
+    const nextStep = req.find(function (s) { return !s.done; });
+    let html = '';
+
+    html += '<div class="migrate-hero">' +
+      '<div class="eyebrow">Move workflow</div>' +
+      '<h1>Move your Freebuff workflow into Bufferx</h1>' +
+      '<p>Bufferx reads what is already on this PC. It does not copy logins, delete projects, or change the main Freebuff app. Sign in once in each profile, then run your day from this panel.</p>' +
+      '<div class="migrate-stats">' +
+        '<span class="chip">' + esc(String(sum.accounts_found || 0)) + ' Freebuff account' + ((sum.accounts_found || 0) === 1 ? '' : 's') + ' found</span>' +
+        '<span class="chip">' + esc(String(sum.accounts_linked || 0)) + ' linked to profiles</span>' +
+        '<span class="chip">' + esc(String(sum.profiles_total || 0)) + ' profile' + ((sum.profiles_total || 0) === 1 ? '' : 's') + ' · ' + esc(String(sum.profiles_signed_in || 0)) + ' signed in</span>' +
+        '<span class="chip">' + esc(String(sum.projects_total || 0)) + ' project' + ((sum.projects_total || 0) === 1 ? '' : 's') + '</span>' +
+        '<span class="chip">' + esc(String(sum.files_mapped || 0)) + ' file' + ((sum.files_mapped || 0) === 1 ? '' : 's') + ' mapped</span>' +
+        ((sum.projects_truncated || 0) > 0 ? '<span class="chip warn">file map cap reached · ' + esc(String(sum.projects_truncated)) + ' folder' + (sum.projects_truncated === 1 ? '' : 's') + ' cut off</span>' : '') +
+      '</div>' +
+      (sum.ready
+        ? '<p class="hint" style="color:#a7f3d0">All required steps are green. Use the success card below when you retire the old workflow.</p>'
+        : '<p class="hint">' + esc(leftReq + ' required step' + (leftReq === 1 ? '' : 's') + ' left' + (nextStep ? ' · Next: ' + nextStep.title : '')) + '</p>') +
+      '</div>';
+
+    if (sum.ready) {
+      html += '<div class="migrate-ok"><div><h2>Ready to retire the old workflow</h2><p>Accounts are signed in and project folders are mapped.' + ((sum.projects_truncated || 0) > 0 ? ' Note: the file map hit its 10,000-file cap, so some folders are listed but cut off; Files search may miss files in them.' : '') + ' Start and stop accounts in Accounts, queue tool jobs in Work, and use Network for clipboard. Stop using the old workflow.</p></div><button class="btn primary" data-goto="accounts">Open Accounts</button></div>';
+    }
+
+    html += '<div class="card migrate-card"><div class="card-head"><h3>Progress</h3><span class="hint">' + esc(sum.ready ? 'All required steps done' : leftReq + ' required left') + '</span></div><div class="migrate-list">';
+    if (!steps.length) {
+      html += '<div class="empty-note">Loading…</div>';
+    } else {
+      html += steps.map(function (st) {
+        const act = st.action === 'accounts' ? 'Go to Accounts' : st.action === 'files' ? 'Go to Files' : st.action === 'network' ? 'Go to Network' : '';
+        const reqChip = st.required ? (st.done ? 'required · done' : 'required') : (st.done ? 'optional · done' : 'optional');
+        return '<div class="mig-step ' + (st.done ? 'done' : '') + '">' +
+          '<span class="mig-check" aria-hidden="true">' + (st.done ? '✓' : '○') + '</span>' +
+          '<div class="mig-step-main"><div class="mig-step-title"><span>' + esc(st.title) + '</span>' +
+          '<span class="chip ' + (st.required && st.done ? 'ok' : '') + '">' + esc(reqChip) + '</span></div>' +
+          '<div class="mig-step-detail">' + esc(st.detail) + '</div></div>' +
+          (act ? '<button class="btn small" data-goto="' + esc(st.action) + '">' + esc(act) + '</button>' : '') +
+          '</div>';
+      }).join('');
+    }
+    html += '</div></div>';
+
+    html += '<div class="card migrate-card"><div class="card-head"><h3>1 · Accounts found in Freebuff</h3><span class="hint">one profile per account · saved on this PC</span></div>';
+    if (!accounts.length) {
+      html += '<div class="empty-note">No Freebuff accounts found on this PC yet. Add one manually in Accounts.<div style="margin-top:10px"><button class="btn primary small" data-goto="accounts">Open Accounts</button></div></div>';
+    } else {
+      html += '<div class="migrate-list">' + accounts.map(function (a, i) {
+        const names = a.project_names || [];
+        const shown = names.slice(0, 8).map(function (n) { return '<span class="chip">' + esc(n) + '</span>'; }).join('');
+        const more = names.length > 8 ? '<span class="muted small">+' + (names.length - 8) + ' more</span>' : '';
+        const linkedIds = a.linked_profiles || [];
+        const pendingIds = a.pending_profiles || [];
+        let linked;
+        if (linkedIds.length) linked = '<span class="chip ok">Linked to profile: ' + esc(linkedIds.join(', ')) + '</span>';
+        else if (pendingIds.length) linked = '<span class="chip">Profile ' + esc(pendingIds.join(', ')) + ' created · sign in below</span>';
+        else linked = '<span class="chip warn">No profile linked yet</span>';
+        let body = '<div class="mig-row-top"><div class="mig-row-title"><b>' + esc(a.short || a.id) + '</b>' + linked +
+          '<span class="chip">' + esc(String(a.projects || 0)) + ' project' + ((a.projects || 0) === 1 ? '' : 's') + '</span>' +
+          '<span class="chip">' + esc(String(a.exclusive || 0)) + ' exclusive</span></div></div>' +
+          '<div class="chips">' + shown + more + '</div>';
+        if (!linkedIds.length && !pendingIds.length) {
+          body += '<div class="mig-form" data-mig-row="' + i + '" data-account-short="' + esc(a.short || a.id) + '">' +
+            '<label class="field">Profile name<input data-field="id" value="' + esc(a.suggested_id || '') + '" autocomplete="off" spellcheck="false"></label>' +
+            '<label class="field">Label<input data-field="label" value="' + esc(a.suggested_label || '') + '" autocomplete="off"></label>' +
+            '<label class="field">Email (optional)<input data-field="email" value="" autocomplete="off" placeholder="for your notes only"></label>' +
+            '<label class="field">Person (optional)<input data-field="person" value="" autocomplete="off" placeholder="who owns it"></label>' +
+            '<button class="btn primary" data-action="migrate-create" data-index="' + i + '">Create profile</button>' +
+            '</div>';
+        }
+        return '<div class="mig-row">' + body + '</div>';
+      }).join('') + '</div>' +
+      '<p class="hint" style="margin-top:10px">Already created a profile? Sign in below with that account; it links here automatically.</p>';
+    }
+    html += '</div>';
+
+    const need = Math.max(sum.accounts_found || 0, 1);
+    html += '<div class="card migrate-card"><div class="card-head"><h3>2 · Sign in once in each profile</h3><span class="hint">' + esc(String(sum.profiles_signed_in || 0)) + ' of ' + esc(String(need)) + ' signed in · ' + esc(String(sum.accounts_linked || 0)) + ' of ' + esc(String(sum.accounts_found || 0)) + ' accounts linked</span></div>';
+    if (!profiles.length) {
+      html += '<div class="empty-note">No profiles yet. Create one above or add it manually in Accounts.<div style="margin-top:10px"><button class="btn small" data-goto="accounts">Open Accounts</button></div></div>';
+    } else {
+      html += '<div class="migrate-list">' + profiles.map(function (p) {
+        const signed = !!p.signed_in;
+        let side = '';
+        if (!signed && !p.running) side = '<button class="btn primary small" data-action="start" data-id="' + esc(p.id) + '">Sign in / Start</button>';
+        else if (!signed && p.running) side = '<span class="chip warn">Window open · sign in there</span>';
+        return '<div class="mig-row"><div class="mig-row-top"><div class="mig-row-title"><b>' + esc(p.label || p.id) + '</b><span class="muted mono small">@' + esc(p.id) + '</span>' +
+          '<span class="chip ' + (signed ? 'ok' : '') + '">' + (signed ? 'Signed in' : 'Not signed in yet') + '</span>' +
+          '<span class="chip">' + (p.running ? 'running' : 'stopped') + '</span></div>' + (side ? '<div>' + side + '</div>' : '') + '</div></div>';
+      }).join('') + '</div>' +
+      '<p class="hint" style="margin-top:10px">Sign in only in the real Freebuff window. Bufferx never types or stores your password.</p>';
+    }
+    html += '</div>';
+
+    const groups = {};
+    projects.forEach(function (p) {
+      const key = p.account_id ? String(p.account_id).slice(0, 8) : 'No account';
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(p);
+    });
+    const groupKeys = Object.keys(groups).sort();
+    let projHtml = '';
+    if (!projects.length) {
+      projHtml = '<div class="empty-note">No Freebuff projects found yet.</div>';
+    } else {
+      projHtml = groupKeys.map(function (k) {
+        const list = groups[k];
+        const items = list.map(function (p) {
+          const pol = p.policy === 'exclusive' ? 'exclusive' : p.policy === 'shared' ? 'shared' : (p.policy || 'unknown');
+          return '<div class="mig-proj"><b>' + esc(p.name || 'Project') + '</b><span class="chip ' + (p.policy === 'shared' ? 'ok' : '') + '">' + esc(pol) + '</span>' +
+            (p.exists === false ? '<span class="chip warn">missing on disk</span>' : '') +
+            '<span class="mono">' + esc(p.path || '') + '</span></div>';
+        }).join('');
+        return '<details class="mig-proj-group" data-key="mig-' + esc(k) + '"><summary>' + esc(k) + ' · ' + list.length + ' project' + (list.length === 1 ? '' : 's') + '</summary><div class="mig-proj-list">' + items + '</div></details>';
+      }).join('');
+    }
+    html += '<div class="card migrate-card"><div class="card-head"><h3>3 · Map project files</h3><span class="hint">local folder map for Files and Work</span></div>' +
+      '<div class="migrate-stats" style="margin-bottom:10px">' +
+      '<span class="chip">' + esc(String(sum.projects_total || 0)) + ' total</span>' +
+      '<span class="chip">' + esc(String(sum.projects_exclusive || 0)) + ' exclusive</span>' +
+      '<span class="chip">' + esc(String(sum.projects_shared || 0)) + ' shared</span>' +
+      '<span class="chip ' + ((sum.projects_missing || 0) ? 'warn' : '') + '">' + esc(String(sum.projects_missing || 0)) + ' missing on disk</span>' +
+      '<span class="chip ' + ((sum.projects_on_disk || 0) > 0 && (sum.projects_mapped || 0) >= sum.projects_on_disk ? 'ok' : '') + '">' + esc(String(sum.projects_mapped || 0)) + ' of ' + esc(String(sum.projects_on_disk || 0)) + ' project folders mapped</span>' +
+      '<span class="chip ' + ((sum.files_mapped || 0) ? 'ok' : '') + '">' + esc(String(sum.files_mapped || 0)) + ' files in map</span>' +
+      ((sum.projects_truncated || 0) > 0 ? '<span class="chip warn">' + esc(String(sum.projects_truncated)) + ' folder' + (sum.projects_truncated === 1 ? '' : 's') + ' cut off by file-map cap</span>' : '') +
+      '</div>' +
+      '<div class="mig-actions"><button class="btn primary" data-action="migrate-scan">Scan project files</button><button class="btn" data-goto="files">Open Files</button>' +
+      '<span class="hint">Scan maps files in your discovered project folders. It does not rename, move or change project files.</span></div>' +
+      '<div style="margin-top:12px">' + projHtml + '</div></div>';
+
+    html += '<div class="card migrate-card"><div class="card-head"><h3>4 · Daily work in Bufferx</h3><span class="hint">retire the old workflow</span></div>' +
+      '<p class="hint" style="line-height:1.6;margin-bottom:10px">Use Accounts to start or stop profiles, Work for human-confirmed shell/tool jobs, Files to search mapped projects, and Network to pair another PC and send clipboard. Pairing the 3060 is optional for one-PC work.</p>' +
+      '<div class="mig-actions"><button class="btn" data-goto="accounts">Accounts</button><button class="btn" data-goto="work">Work</button><button class="btn" data-goto="files">Files</button><button class="btn" data-goto="network">Network</button></div>' +
+      '<div class="migrate-old">Your old Freebuff main app and project files are untouched. Keep the old workflow until the steps above are green, then stop using it.</div>' +
+      (sum.ready ? '<div class="migrate-ok" style="margin:12px 0 0"><div><h2>Ready to retire the old workflow</h2><p>Stop using the old workflow. Run your day from Bufferx.</p></div><button class="btn primary" data-goto="accounts">Open Accounts</button></div>' : '') +
+      '</div>';
+
+    if ((m.warnings || []).length) {
+      html += '<div class="callout"><b>Notes:</b> ' + m.warnings.map(function (w) { return esc(w); }).join(' · ') + '</div>';
+    }
+    root.innerHTML = html;
+  }
+
+  function jobHistoryCard(s, j) {
+    const pc = pcLabel(j.pc);
+    const statusClass = j.status === 'done' ? 'ok' : j.status === 'failed' ? 'bad' : '';
+    const targetTxt = j.target === 'auto' ? 'any free PC' : pcLabel(j.target);
+    let ret = '';
+    if (j.returned_paths && j.returned_paths.length) {
+      const applied = j.apply_state === 'applied';
+      const discarded = j.apply_state === 'discarded';
+      ret = '<div class="returned"><div class="returned-head"><b>' + j.returned_paths.length + ' changed file' + (j.returned_paths.length === 1 ? '' : 's') + ' returned for review</b>' +
+        (j.apply_state ? '<span class="pill ' + (applied ? 'ok' : '') + '">' + esc(j.apply_state) + '</span>' : '') + '</div>' +
+        '<div class="paths">' + j.returned_paths.slice(0, 30).map(function (p) { return '<code>' + esc(p) + '</code>'; }).join('') + (j.returned_paths.length > 30 ? '<span class="muted small">+' + (j.returned_paths.length - 30) + ' more</span>' : '') + '</div>' +
+        (!j.apply_state ? '<div class="returned-actions"><button class="btn primary small" data-action="job-apply" data-id="' + esc(j.id) + '">Apply changes</button><button class="btn small" data-action="job-discard" data-id="' + esc(j.id) + '">Discard</button></div>' : '') +
+        (discarded ? '' : '<div class="hint">Applies into ' + esc(j.root || 'the project folder') + '. Overwrites only the listed files; deletions are not applied.</div>') +
+        '</div>';
+    } else if (j.apply_state === 'discarded') {
+      ret = '<div class="muted small" style="margin-top:8px">Returned files: discarded</div>';
+    } else if (j.apply_state === 'applied') {
+      ret = '<div class="muted small" style="margin-top:8px">Returned files: applied</div>';
+    }
+    return '<div class="card job-card">' +
+      '<div class="job-top"><span class="pill ' + statusClass + '">' + esc(j.status) + '</span><span class="job-title">' + esc(j.title) + '</span><span class="job-id">' + esc(j.id) + '</span></div>' +
+      '<div class="job-cmd">' + esc(j.command) + '</div>' +
+      '<div class="job-meta"><span>ran on <b>' + esc(pc) + '</b></span><span>target ' + esc(targetTxt) + '</span>' + (j.duration_secs != null ? '<span>' + fmtSecs(j.duration_secs) + '</span>' : '') + (j.exit_code != null ? '<span>exit ' + j.exit_code + '</span>' : '') + '<span>' + fmtTime(j.ended) + '</span>' + (j.send_files ? '<span>sent copy</span>' : '') + '</div>' +
+      (j.error ? '<div class="error-line">' + esc(j.error) + '</div>' : '') +
+      ret +
+      '<details class="log" data-key="out-' + esc(j.id) + '"><summary>Output' + (j.output ? '' : ' (empty)') + '</summary><pre>' + esc(j.output || '(no output)') + '</pre></details>' +
+      '</div>';
+  }
+
+  function renderWork(s) {
+    // selects: rebuild only when options change, preserving the current pick
+    const roots = s.filemap.roots || [];
+    const sig = JSON.stringify([s.pcs.map(function (p) { return [p.id, p.name, p.online, p.local]; }), roots.map(function (r) { return [r.root, r.project, r.pc]; })]);
+    if (sig !== optionsSig) {
+      optionsSig = sig;
+      const tSel = $('job-target');
+      const prevT = tSel.value || 'auto';
+      tSel.innerHTML = '<option value="auto">Any free PC (auto)</option>' + s.pcs.map(function (p) {
+        return '<option value="' + esc(p.id) + '">' + esc(p.name) + (p.local ? ' (this PC)' : '') + (p.online ? '' : ' · offline') + '</option>';
+      }).join('');
+      tSel.value = Array.from(tSel.options).some(function (o) { return o.value === prevT; }) ? prevT : 'auto';
+      const pSel = $('job-project');
+      const prevP = pSel.value || '';
+      pSel.innerHTML = '<option value="">No folder (worker default folder, or project root on this PC)</option>' + roots.map(function (r) {
+        return '<option value="' + esc(r.root) + '" data-project="' + esc(r.project) + '">' + esc(r.project) + ' · ' + esc(r.pc) + ' — ' + esc(r.root) + '</option>';
+      }).join('');
+      pSel.value = Array.from(pSel.options).some(function (o) { return o.value === prevP; }) ? prevP : '';
+    }
+
+    const queued = s.jobs.filter(function (j) { return j.status === 'queued'; });
+    const running = s.jobs.filter(function (j) { return j.status === 'running'; });
+    if (!queued.length && !running.length) {
+      $('job-queue').innerHTML = '<div class="card empty-card"><b>No jobs in the queue</b>Queue a command above. The first free PC with the right tags takes it.</div>';
+    } else {
+      let html = '';
+      running.forEach(function (j) {
+        const elapsed = (j.elapsed_secs || 0) + Math.max(0, Math.round(Date.now() / 1000 - s.now));
+        html += '<div class="card job-card"><div class="job-top"><span class="pill running"><span class="dot"></span>Running</span><span class="job-title">' + esc(j.title) + '</span><span class="job-id">' + esc(j.id) + '</span></div>' +
+          '<div class="job-cmd">' + esc(j.command) + '</div>' +
+          '<div class="job-meta"><span>on <b>' + esc(pcLabel(j.pc)) + '</b></span><span>running ~' + fmtSecs(elapsed) + '</span>' + (j.send_files ? '<span>working on a copy · results return for review</span>' : '') + '</div>' +
+          '<div class="progress"></div></div>';
+      });
+      queued.forEach(function (j) {
+        const w = j.wait || {};
+        const big = w.estimate_secs != null ? '~' + fmtWait(w.estimate_secs).replace(/^~/, '') : 'no estimate yet';
+        const targetTxt = j.target === 'auto' ? 'any free PC' : pcLabel(j.target);
+        html += '<div class="card job-card"><div class="job-top"><span class="pill warn"><span class="dot"></span>Queued</span><span class="job-title">' + esc(j.title) + '</span><span class="job-id">' + esc(j.id) + '</span><button class="btn ghost small" data-action="job-cancel" data-id="' + esc(j.id) + '">Cancel</button></div>' +
+          '<div class="job-cmd">' + esc(j.command) + '</div>' +
+          '<div class="job-meta"><span>target <b>' + esc(targetTxt) + '</b></span>' + ((j.require || []).length ? '<span>needs tags ' + esc(j.require.join(', ')) + '</span>' : '') + '<span>queued ' + fmtAgo(j.created) + '</span></div>' +
+          '<div class="wait-box"><span class="wait-big">' + esc(big) + '</span><div class="wait-basis"><b style="color:var(--text)">Estimated wait</b> ' + esc(w.basis || 'Waiting for a free PC.') + '<br><span class="hint">Uses average job durations, running time and queue ahead. Shows “no estimate” until there is history.</span></div></div>' +
+          '</div>';
+      });
+      $('job-queue').innerHTML = html;
+    }
+
+    const hist = s.jobs.filter(function (j) { return ['done', 'failed', 'canceled'].includes(j.status); }).slice(0, 25);
+    $('job-history-hint').textContent = hist.length ? 'showing ' + hist.length + ' · all-time ' + s.insights.jobs_done + ' done, ' + s.insights.jobs_failed + ' failed' : '';
+    const history = $('job-history');
+    const open = openKeys(history);
+    if (!hist.length) {
+      history.innerHTML = '<div class="empty-note">Finished jobs appear here with their output. Jobs that send files also show the returned files here for review.</div>';
+    } else {
+      history.innerHTML = hist.map(function (j) { return jobHistoryCard(s, j); }).join('');
+    }
+    restoreOpen(history, open);
+  }
+
+  function renderFiles(s) {
+    const fm = s.filemap;
+    $('file-summary').innerHTML =
+      kpi('folder', 'Files tracked', String(fm.total_files), fm.roots.length + ' project folder' + (fm.roots.length === 1 ? '' : 's') + ' on ' + fm.pcs.length + ' PC' + (fm.pcs.length === 1 ? '' : 's'), '', '#22d3ee') +
+      '<div class="card kpi" style="--accent:#7c6cff"><div class="kpi-top"><span class="kpi-icon">' + ICONS.disk + '</span><span class="kpi-label">Mapped size</span></div><div class="kpi-value">' + fmtBytes(fm.total_bytes) + '</div><div class="kpi-sub">' + (fm.truncated_roots ? fm.truncated_roots + ' folder(s) hit the 2,500-file cap' : 'all folders scanned in full') + '</div></div>' +
+      '<div class="card kpi" style="--accent:#fbbf24"><div class="kpi-top"><span class="kpi-icon">' + ICONS.bolt + '</span><span class="kpi-label">Last scan</span></div><div class="kpi-value">' + (fm.generated ? fmtAgo(fm.generated) : '—') + '</div><div class="kpi-sub">' + (fm.generated ? fmtTime(fm.generated) : 'No scan yet') + '</div></div>' +
+      '<div class="card kpi" style="--accent:#34d399"><div class="kpi-top"><span class="kpi-icon">' + ICONS.users + '</span><span class="kpi-label">PCs mapped</span></div><div class="kpi-value">' + fm.pcs.length + '</div><div class="kpi-sub">' + esc(fm.pcs.join(', ') || 'none yet') + '</div></div>';
+
+    const byPc = {};
+    fm.roots.forEach(function (r) { (byPc[r.pc] = byPc[r.pc] || []).push(r); });
+    const pcs = Object.keys(byPc);
+    if (!fm.roots.length) {
+      $('file-pcs').innerHTML = '<div class="card empty-card"><b>No files mapped yet</b>Scan this PC to list every project folder, file count and size. Agents on other PCs can send their map too.<div style="margin-top:12px"><button class="btn primary" data-action="scan-files">Scan this PC</button></div></div>';
+    } else {
+      $('file-pcs').innerHTML = pcs.map(function (pc) {
+        const roots = byPc[pc];
+        const total = roots.reduce(function (a, r) { return a + r.files; }, 0);
+        return '<div class="card"><div class="card-head"><h3><span class="dot on"></span> ' + esc(pc) + '</h3><span class="hint">' + total + ' files · ' + roots.length + ' folder' + (roots.length === 1 ? '' : 's') + '</span></div>' +
+          roots.map(function (r) {
+            return '<div class="root-row"><div><b>' + esc(r.project) + '</b><div class="muted mono small">' + esc(r.root) + '</div></div>' +
+              '<div class="root-side"><span>' + r.files + ' files · ' + fmtBytes(r.bytes) + '</span>' + (r.truncated ? '<span class="pill warn">cap reached</span>' : '') +
+              '<button class="btn ghost small" data-action="file-project" data-project="' + esc(r.project) + '">Find files</button></div></div>';
+          }).join('') + '</div>';
+      }).join('');
+    }
+    const extItems = fm.extensions.map(function (e, i) {
+      return { label: '.' + e.ext, value: e.files, color: PALETTE[i % PALETTE.length] };
+    });
+    $('chart-ext').innerHTML = donut(extItems, {
+      fmt: function (v) { return compact(v) + ' files'; }, centerValue: compact(fm.total_files), centerLabel: 'files',
+      empty: 'Scan this PC to see file types.'
+    });
+    if (!fm.roots.length) {
+      $('file-results').innerHTML = '';
+      $('file-count').textContent = '';
+    }
+  }
+
+  // ---------------- recap & journal ----------------
+  async function loadRecap(force) {
+    if (!force && recapData) { renderRecap(); return; }
+    const root = $('recap-root');
+    if (!root) return;
+    if (!recapData) root.innerHTML = '<div class="card empty-note">Loading your recap…</div>';
+    try {
+      const r = await api('/api/recap');
+      recapData = r || null;
+      renderRecap();
+    } catch (e) {
+      if (e.message !== 'Token needed') {
+        root.innerHTML = '<div class="card empty-card"><b>Recap is not available yet</b>' + esc(e.message || 'Could not load the recap.') + '</div>';
+        toast(e.message || 'Could not load recap', 'bad');
+      }
+    }
+  }
+
+  function recapClock(ts) {
+    const d = new Date((Number(ts) || 0) * 1000);
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function recapKind(kind) {
+    return ({ session: 'session', started: 'started', job_done: 'job done', job_failed: 'job failed', launch_failed: 'start failed', profile_added: 'profile', note: 'note', live: 'live' })[kind] || kind || 'event';
+  }
+  function recapEntryHtml(e) {
+    const kind = String(e.kind || '');
+    const chipClass = (kind === 'job_failed' || kind === 'launch_failed') ? 'warn' : (kind === 'job_done' ? 'ok' : '');
+    const titleClass = kind === 'note' ? 'recap-entry-title note' : 'recap-entry-title';
+    return '<div class="recap-entry"><span class="recap-time">' + esc(recapClock(e.ts)) + '</span>' +
+      '<div class="recap-entry-main"><div class="' + titleClass + '">' + esc(e.title || '') + '</div>' +
+      (e.detail ? '<div class="recap-entry-detail">' + esc(e.detail) + '</div>' : '') + '</div>' +
+      '<span class="chip ' + chipClass + '">' + esc(recapKind(kind)) + '</span></div>';
+  }
+  function recapDayBlock(d, todayDay) {
+    const entries = d.entries || [];
+    const heading = d.day === todayDay ? 'Today' : (d.day === todayDay - 1 ? 'Yesterday' : d.date);
+    const profiles = (d.profiles || []).slice(0, 4).map(function (p) {
+      return '<span class="chip">' + esc(p.label) + ' · ' + esc(fmtSecs(p.secs)) + '</span>';
+    }).join('');
+    const body = entries.length
+      ? entries.map(recapEntryHtml).join('')
+      : '<div class="empty-note">' + (d.day === todayDay ? 'Nothing recorded yet. Start a profile or queue a job, or add a note above.' : 'No activity recorded.') + '</div>';
+    return '<div class="recap-day"><div class="recap-day-head"><h3>' + esc(heading) + '</h3>' +
+      '<span class="muted small">' + esc(d.date) + ' · ' + esc(fmtSecs(d.focus_secs)) + ' focus · ' + (d.sessions || 0) + ' sessions · ' + ((d.jobs_done || 0) + (d.jobs_failed || 0)) + ' jobs · ' + (d.notes || 0) + ' notes</span></div>' +
+      (profiles ? '<div class="chips" style="margin-bottom:6px">' + profiles + '</div>' : '') + body + '</div>';
+  }
+  function recapPeriodCard(title, d, opts) {
+    opts = opts || {};
+    if (!d) {
+      return '<div class="card recap-period"><div class="muted small">' + esc(title) + '</div><div class="recap-big">—</div><div class="recap-meta">No earlier session recorded yet. Start a profile or add a note.</div></div>';
+    }
+    const jobs = (d.jobs_done || 0) + (d.jobs_failed || 0);
+    const meta = (d.sessions || 0) + ' sessions · ' + jobs + ' jobs · ' + (d.notes || 0) + ' notes' +
+      (opts.week ? ' · ' + (d.active_days || 0) + ' active days' : '') +
+      (d.live_secs ? (d.sessions ? ' · includes live session' : ' · 1 live session now') : '');
+    const top = d.top_profile || ((d.profiles || [])[0] && (d.profiles || [])[0].label) || '';
+    return '<div class="card recap-period"><div class="muted small">' + esc(title) + '</div><div class="recap-big">' + esc(fmtSecs(d.focus_secs || 0)) + '</div>' +
+      '<div class="recap-meta">' + esc(meta) + (top ? '<br>Top: ' + esc(top) : '') + (opts.week ? '<br>' + esc(d.days || 7) + ' day window' : '') + '</div></div>';
+  }
+  function renderRecap() {
+    const root = $('recap-root');
+    if (!root) return;
+    const r = recapData;
+    if (!r) {
+      root.innerHTML = '<div class="card empty-note">Loading your recap…</div>';
+      return;
+    }
+    const today = r.today || {};
+    const week = r.week || {};
+    const todayDay = today.day != null ? today.day : Math.floor(Date.now() / 86400000);
+    const days = (r.days || []).slice();
+    if (!days.some(function (d) { return d.day === todayDay; }) && today.day != null) days.unshift(today);
+    const todayActive = !!(today.active || (today.entries || []).length || today.focus_secs || today.notes);
+    const badge = $('badge-recap');
+    if (badge) badge.textContent = todayActive ? 'Today' : 'Recap';
+    let html = '<div class="migrate-hero"><div class="eyebrow">Recap & journal</div><h1>What got done</h1>' +
+      '<p>Bufferx records profile sessions, jobs and your notes on this PC. Nothing is public until you share it. Use this page for a quick recap, a last-session check, or a shareable work page.</p>' +
+      '<div class="migrate-stats"><span class="chip">' + esc(r.date || '') + '</span><span class="chip">' + esc(String(r.totals && r.totals.active_days || 0)) + ' active days tracked</span><span class="chip">' + esc(String(r.totals && r.totals.notes || 0)) + ' notes</span></div></div>';
+    html += '<div class="recap-grid">' + recapPeriodCard('Today', today) + recapPeriodCard('Last session', r.last_session) + recapPeriodCard('This week', week, { week: true }) + '</div>';
+    html += '<div class="card"><div class="card-head"><h3>Add a note</h3><span class="hint">saved only on this PC</span></div>' +
+      '<label class="field">What did you do?<textarea id="recap-note-text" class="recap-note" maxlength="500" placeholder="What did you do? e.g. set up the Omarchy hub and ran a job there"></textarea></label>' +
+      '<div class="recap-actions"><label class="field" style="max-width:220px">Tag (optional)<input id="recap-note-tag" maxlength="24" placeholder="e.g. hub" autocomplete="off"></label><button class="btn primary" data-action="recap-note">Add note</button></div></div>';
+    html += '<div class="card"><div class="card-head"><h3>Share this recap</h3><span class="hint">opt-in export</span></div>' +
+      '<div class="recap-actions"><button class="btn" data-action="recap-copy">Copy recap</button><button class="btn" data-action="recap-md">Download Markdown</button><button class="btn" data-action="recap-html">Download HTML share page</button></div>' +
+      '<p class="hint" style="margin-top:8px">The HTML file is one self-contained page. Put it on your website or send it to a friend. Nothing leaves this PC until you press one of these buttons.</p></div>';
+    html += '<div class="card"><div class="card-head"><h3>Timeline</h3><span class="hint">newest first · local time</span></div>' +
+      (days.length ? days.map(function (d) { return recapDayBlock(d, todayDay); }).join('') : '<div class="empty-note">Nothing recorded yet. Start a profile or queue a job, or add a note above.</div>') + '</div>';
+    root.innerHTML = html;
+  }
+
+  function downloadText(filename, content, mime) {
+    const blob = new Blob([content || ''], { type: mime || 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename || 'bufferx-recap.txt';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  // ---------------- live PC stats ----------------
+  function pcStatBits(p) {
+    const st = (p && p.stats) || {};
+    const has = !!((Number(st.updated) || 0) > 0 || (Number(st.mem_total_gb) || 0) > 0);
+    const num = function (v) { return (v == null || !isFinite(Number(v))) ? null : Number(v); };
+    const cpu = num(st.cpu_pct);
+    const memTotal = num(st.mem_total_gb);
+    const memUsed = num(st.mem_used_gb);
+    const memPct = num(st.mem_used_pct);
+    const diskTotal = num(st.disk_total_gb);
+    const diskFree = num(st.disk_free_gb);
+    const diskPct = num(st.disk_used_pct);
+    const uptime = num(st.uptime_secs);
+    const load = num(st.load1);
+    return {
+      has: has,
+      cpu: cpu == null ? '—' : Math.round(cpu) + '%',
+      ram: (memTotal != null && memTotal > 0 && memUsed != null) ? (memUsed.toFixed(1) + ' / ' + memTotal.toFixed(1) + ' GB') : (p && p.ram_gb ? '— / ' + Number(p.ram_gb).toFixed(1) + ' GB' : '—'),
+      ramPct: memPct == null ? '' : ' (' + Math.round(memPct) + '%)',
+      disk: (diskTotal != null && diskTotal > 0 && diskFree != null) ? (diskFree.toFixed(1) + ' GB free') : '—',
+      diskPct: diskPct == null ? '' : ' · ' + Math.round(diskPct) + '% used',
+      uptime: uptime == null ? '—' : fmtSecs(uptime),
+      load: load == null ? null : load.toFixed(2),
+      updated: st.updated ? fmtAgo(st.updated) : '',
+      tools: Array.isArray(st.tools) ? st.tools : []
+    };
+  }
+  function pcStatsChips(p, compact) {
+    const b = pcStatBits(p);
+    if (!b.has) return '<span class="chip">' + (p && p.local ? 'Stats —' : 'Waiting for stats') + '</span>';
+    let out = '<span class="chip">CPU ' + esc(b.cpu) + '</span>' +
+      '<span class="chip">RAM ' + esc(b.ram + b.ramPct) + '</span>' +
+      '<span class="chip">Disk ' + esc(b.disk + b.diskPct) + '</span>';
+    if (!compact) out += '<span class="chip">Up ' + esc(b.uptime) + '</span>' + (b.load != null ? '<span class="chip">Load ' + esc(b.load) + '</span>' : '');
+    return out;
+  }
+  function renderFleet(s) {
+    const maxDone = Math.max(1, ...s.pcs.map(function (p) { return p.jobs_done || 0; }));
+    $('fleet-grid').innerHTML = s.pcs.map(function (p) {
+      const tags = (p.tags || []).map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join('') || '<span class="chip">no tags</span>';
+      const extra = (p.os ? '<span class="chip">' + esc(p.os) + (p.arch ? ' · ' + esc(p.arch) : '') + '</span>' : '') + (p.version ? '<span class="chip">v' + esc(p.version) + '</span>' : '') + (p.ip ? '<span class="chip mono">' + esc(p.ip) + '</span>' : '');
+      const bits = pcStatBits(p);
+      const nowLine = p.current_job
+        ? '<span class="pill running"><span class="dot"></span>Running ' + esc(p.current_title || p.current_job) + '</span>'
+        : p.online ? '<span class="muted">Ready for work</span>'
+        : '<span class="muted">Last seen ' + fmtAgo(p.last_seen) + '</span>';
+      const statsLine = bits.has
+        ? 'Live stats updated ' + esc(bits.updated || 'just now') + (bits.load != null ? ' · load ' + esc(bits.load) : '') + ' · ' + esc(p.cpu || 'CPU unknown')
+        : (p.local ? 'Collecting live stats from this PC…' : 'Waiting for stats from this agent. Check that its agent window or service is running.');
+      return '<article class="card pc-card ' + (p.online ? '' : 'offline') + '">' +
+        '<div class="pc-head"><div><h3><span class="dot ' + (p.online ? 'on' : '') + '"></span>' + esc(p.name) + '</h3><div class="muted mono small">' + esc(p.id) + (p.local ? ' · panel PC · local worker' : ' · agent · remote PC') + '</div></div>' +
+        '<span class="pill ' + (p.online ? 'ok' : '') + '">' + (p.online ? 'online' : 'offline') + '</span></div>' +
+        '<div class="chips">' + tags + extra + '</div>' +
+        '<div class="pc-live-chips">' + pcStatsChips(p, false) + '</div>' +
+        '<div class="pc-live-line">' + esc(statsLine) + '</div>' +
+        '<div class="pc-stats"><div><span>Jobs done</span><b>' + p.jobs_done + '</b></div><div><span>Failed</span><b>' + p.jobs_failed + '</b></div><div><span>Avg job</span><b>' + (p.avg_secs != null ? fmtSecs(p.avg_secs) : '—') + '</b></div></div>' +
+        '<div class="bar-track"><div class="bar-fill" style="width:' + Math.round((p.jobs_done || 0) / maxDone * 100) + '%"></div></div>' +
+        '<div class="pc-now">' + nowLine + '</div></article>';
+    }).join('') || '<div class="card empty-card" style="grid-column:1/-1"><b>No PCs yet</b>This panel registers its own PC when it starts.</div>';
+
+    const remoteCount = s.pcs.filter(function (p) { return p.remote; }).length;
+    if (!remoteCount) {
+      $('fleet-grid').innerHTML += '<div class="callout" style="grid-column:1/-1"><b>No other PCs yet.</b> This panel can only show another PC\'s live stats after its agent joins. Open <b>Network → Pair a PC</b> on that PC. For the Omarchy hub, use the <b>Hub setup</b> one-liner on the join page; it installs the agent as a user service and starts sending CPU, memory, disk and tool stats.</div>';
+    }
+
+    const loopback = s.meta.loopback;
+    let help = '';
+    if (loopback) {
+      const fleetPort = location.port || '8787';
+      const fleetLanCmd = 'fbx panel --lan --port ' + fleetPort;
+      help += '<div class="callout"><b>This panel only listens on 127.0.0.1.</b> Other PCs cannot reach it yet. Stop it with Ctrl+C, then start it for the home LAN:<div class="cmd-box"><code>' + esc(fleetLanCmd) + '</code><button class="btn small" data-copy="' + esc(fleetLanCmd) + '">Copy</button></div> Open the printed link (also saved in <code>%APPDATA%\\fbx\\panel-link.txt</code>), then copy the <b>Pair a PC</b> link in the Network tab. If you change the port, allow that port in Windows Firewall for <code>LocalSubnet</code>.</div>';
+    }
+    const addr = s.meta.url_for_agent || 'http://<panel-PC-IP>:8787';
+    const tok = s.meta.token_required ? ' --token <your-token>' : '';
+    const cmd = 'fbx agent --coord ' + addr + ' --id other-pc --name "Other PC" --tags rust,node --scan' + tok;
+    help += '<div class="card-head" style="margin-top:4px"><h3>Add another PC</h3><span class="hint">same home LAN · no internet exposure</span></div>' +
+      '<div class="help-grid">' +
+      '<div class="help-step"><div class="num">1</div><b>Register it</b><span>Easiest: open the <b>Pair a PC</b> link from the Network tab on the other PC and run the join script. For the Omarchy hub, use the <b>Hub setup</b> one-liner on that page; it installs the agent as a user service. Or copy <code>fbx.exe</code> and run the agent command below. It registers, optionally sends its file map with <code>--scan</code>, then waits and sends live stats.</span></div>' +
+      '<div class="help-step"><div class="num">2</div><b>Route work</b><span>Queue a job with “Any free PC” and optional tags. The first online, idle PC with those tags takes it. Wait time uses real past job durations.</span></div>' +
+      '<div class="help-step"><div class="num">3</div><b>Keep files home</b><span>Check “send a copy” when queueing. Only changed and new files return. Nothing is written into your project until you press Apply.</span></div>' +
+      '</div>' +
+      '<div class="cmd-box"><code>' + esc(cmd) + '</code><button class="btn small" data-copy="' + esc(cmd) + '">Copy</button></div>' +
+      (s.meta.token_required ? '<p class="hint" style="margin-top:8px">Replace &lt;your-token&gt; with the same token you gave <code>fbx panel</code>. Treat the token like a password: anyone who has it can queue commands on this PC.</p>' : '') +
+      '<p class="hint" style="margin-top:8px">This PC is already a worker: it takes jobs for itself with the tags shown on its card (' + esc((s.meta.local_tags || []).join(', ') || 'none') + '). Restart with <code>--tags</code> to choose different tags.</p>';
+    $('fleet-help').innerHTML = help;
+  }
+
+  function netIcon(kind) { return kind === 'private' ? NET_ICONS.phone : (NET_ICONS[kind] || NET_ICONS.unknown); }
+  function probeText(ip) {
+    const r = probeResults[ip];
+    if (!r) return '';
+    if (r.loading) return '<span class="muted small">Pinging…</span>';
+    if (r.reachable) {
+      let t = r.latency_ms != null ? r.latency_ms + ' ms' : 'Reply';
+      if (r.ttl != null) t += ' · TTL ' + r.ttl;
+      if (r.hostname) t += ' · ' + r.hostname;
+      return '<span class="pill ok"><span class="dot"></span>' + esc(t) + '</span>';
+    }
+    return '<span class="pill bad" title="' + esc(r.error || 'No reply') + '">No reply</span>';
+  }
+  function probeSlot(ip) {
+    if (!ip) return '';
+    return '<span class="probe-slot" data-probe-ip="' + esc(ip) + '">' + probeText(ip) + '</span>';
+  }
+  function updateProbe(ip) {
+    document.querySelectorAll('[data-probe-ip]').forEach(function (el) {
+      if (el.dataset.probeIp === ip) el.innerHTML = probeText(ip);
+    });
+  }
+
+  async function loadNetwork(scan) {
+    try {
+      const r = scan ? await api('/api/network/scan', {}) : await api('/api/network');
+      networkData = r;
+      if (scan) probeResults = {};
+      renderNetwork();
+      return true;
+    } catch (e) {
+      if (e.message !== 'Token needed') {
+        toast(e.message || 'Network request failed', 'bad');
+        if (!networkData && $('net-summary')) {
+          $('net-summary').innerHTML = '<div class="card empty-card" style="grid-column:1/-1"><b>Network info not available</b>' + esc(e.message || '') + '</div>';
+        }
+      }
+      return false;
+    }
+  }
+
+  function renderNetwork() {
+    const n = networkData;
+    if (!n) return;
+    const info = n.info || {};
+    const c = info.counts || {};
+    const devices = n.devices || [];
+    const pcs = n.pcs || [];
+    $('badge-network').textContent = devices.length ? String(devices.length) : 'LAN';
+    const phones = c.phones || 0;
+    const privateMacs = c.private || 0;
+    const other = (c.routers || 0) + (c.unknown || 0);
+    const agentSub = (c.agents_total || 0)
+      ? ((c.agents_online || 0) + ' of ' + c.agents_total + ' agents online' + ((c.agents_online || 0) > 0 ? ' · clipboard and files ready' : ' · start an agent to transfer'))
+      : 'No other agents yet · pair a PC to transfer';
+    $('net-summary').innerHTML =
+      '<div class="card net-kpi"><div class="kpi-top"><span class="kpi-icon">' + netIcon('computer') + '</span><span class="kpi-label">This PC</span></div><div class="net-val mono">' + esc(info.local_ip || '—') + '</div><div class="net-sub">' + esc(info.hostname || '') + (info.subnet ? ' · ' + esc(info.subnet) : '') + (info.interface ? ' · ' + esc(info.interface) : '') + '</div></div>' +
+      '<div class="card net-kpi"><div class="kpi-top"><span class="kpi-icon" style="color:#6ee7b7">' + netIcon('router') + '</span><span class="kpi-label">Router</span></div><div class="net-val mono">' + esc(info.gateway || '—') + '</div><div class="net-sub">Default gateway on this network</div></div>' +
+      '<div class="card net-kpi"><div class="kpi-top"><span class="kpi-icon" style="color:#f9a8d4">' + netIcon('phone') + '</span><span class="kpi-label">Devices seen</span></div><div class="net-val">' + devices.length + '</div><div class="net-sub">' + phones + ' phone guess' + (phones === 1 ? '' : 'es') + ' · ' + privateMacs + ' private MAC · ' + (c.computers || 0) + ' computers · ' + other + ' other</div></div>' +
+      '<div class="card net-kpi"><div class="kpi-top"><span class="kpi-icon" style="color:#93c5fd">' + netIcon('computer') + '</span><span class="kpi-label">Bufferx PCs</span></div><div class="net-val">' + (c.pcs_online || 0) + ' <span class="muted" style="font-size:13px;font-weight:600">of ' + pcs.length + ' online</span></div><div class="net-sub">' + esc(agentSub) + ((c.panels_found || 0) ? ' · ' + c.panels_found + ' panel' + (c.panels_found === 1 ? '' : 's') + ' found on LAN' : '') + '</div></div>';
+
+    const join = n.join || {};
+    let joinHtml = '';
+    if (join.enabled && join.url) {
+      joinHtml = '<div class="card join-card">' +
+        '<div class="card-head"><h3>Pair a PC</h3><span class="chip ok">LAN ready</span></div>' +
+        '<p class="hint"><b>On the other PC, open this link.</b> It gives a one-click Windows join script, a PowerShell one-liner and Omarchy/Linux steps. Keep the link private; it contains the panel token.</p>' +
+        '<div class="join-row"><code class="join-link" id="join-url">' + esc(join.url) + '</code><button class="btn primary small" data-copy="' + esc(join.url) + '">Copy link</button><a class="btn small" href="' + esc(join.url) + '" target="_blank" rel="noopener">Open</a></div>' +
+        '<ol class="join-steps"><li>Open the link on the other PC (the 3060 hub or any PC on this Wi-Fi).</li><li>Download <b>Join-Bufferx.cmd</b> and open it, or paste the one-line PowerShell / Linux command.</li><li>Keep the agent window open. That PC appears below with a green online dot.</li><li>Use <b>Clipboard between PCs</b> or <b>Files between PCs</b> below to move text or files to or from that PC.</li></ol>' +
+        '<p class="hint" style="margin-top:10px">If the link does not open on the other PC, allow Bufferx through Windows Firewall on this PC (home/private network only) and check both PCs are on the same Wi-Fi.</p>' +
+        '<p class="hint">For the Omarchy hub, open the link and use the <b>Hub setup</b> one-liner. It installs the agent as a user service, so live stats and jobs keep working after a reboot.</p>' +
+        '</div>';
+    } else {
+      const port = join.port || 8787;
+      const lanCmd = 'fbx panel --lan --port ' + port;
+      joinHtml = '<div class="card join-card off">' +
+        '<div class="card-head"><h3>Pair a PC</h3><span class="chip warn">LAN is off</span></div>' +
+        '<p class="hint">This panel only listens on this PC, so another PC cannot connect and clipboard has no target. Stop the panel and restart it with this command. It opens the panel on your Wi-Fi and saves a token.</p>' +
+        '<div class="join-row"><code class="join-link" id="join-lan-cmd">' + esc(lanCmd) + '</code><button class="btn small" data-copy="' + esc(lanCmd) + '">Copy command</button></div>' +
+        '<p class="hint">Then reload the Network tab and copy the <b>Pair a PC</b> link. On Windows, allow Bufferx through the firewall on your home/private network.</p>' +
+        '</div>';
+    }
+    if ($('net-join')) $('net-join').innerHTML = joinHtml;
+
+    let pcsHtml = '<div class="net-section-head"><h3>Bufferx PCs</h3><span class="hint">Use <b>Clipboard between PCs</b> and <b>Files between PCs</b> below, or the buttons on a PC card for quick clipboard moves.</span></div>';
+    if (!pcs.length) {
+      pcsHtml += '<div class="empty-note">No PCs registered. Open the Pair a PC link on another PC; its live CPU, memory, disk and tool stats appear here after its agent joins.</div>';
+    } else {
+      pcsHtml += '<div class="pc-grid net-grid">' + pcs.map(function (p) {
+        const tags = (p.tags || []).map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join('');
+        const online = !!p.online;
+        const oldAgent = p.remote && p.can_transfer === false;
+        let action = '';
+        if (p.remote && oldAgent) {
+          action = '<span class="chip warn">Old agent · update it to send files and copy its clipboard</span>' +
+            '<button class="btn primary small" data-action="clip-send" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '"' + (online ? '' : ' disabled title="Start fbx agent on this PC first."') + '>Send clipboard</button>' +
+            ((join.enabled && join.url) ? '<button class="btn small" data-copy="' + esc(join.url) + '">Copy join link</button>' : '<span class="hint">Run the new join script on that PC.</span>');
+        } else if (p.remote) {
+          action = '<button class="btn primary small" data-action="clip-send" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '"' + (online ? '' : ' disabled title="Start fbx agent on this PC first."') + '>Send clipboard</button>' +
+            '<button class="btn small" data-action="clip-pull" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '"' + (online ? '' : ' disabled title="Start fbx agent on this PC first."') + '>Copy from PC</button>';
+        } else {
+          action = '<span class="chip ok">This PC · clipboard source</span>';
+          if (join.enabled && join.url) action += '<button class="btn small" data-copy="' + esc(join.url) + '">Copy join link</button>';
+        }
+        if (p.ip) action += '<button class="btn small" data-action="net-probe" data-ip="' + esc(p.ip) + '">Ping</button>' + probeSlot(p.ip);
+        let clipChip = '';
+        if (p.clipboard) {
+          const clipDir = p.clipboard.direction === 'from' ? 'Clipboard copied from this PC' : 'Clipboard delivered';
+          clipChip = p.clipboard.ok
+            ? '<span class="chip ok">' + clipDir + ' ' + fmtAgo(p.clipboard.at) + ' · ' + (p.clipboard.chars || 0) + ' chars</span>'
+            : '<span class="chip warn" title="' + esc(p.clipboard.error || '') + '">Clipboard failed: ' + esc(String(p.clipboard.error || 'could not set clipboard').slice(0, 56)) + '</span>';
+        }
+        return '<article class="card net-pc-card' + (online ? '' : ' offline') + '">' +
+          '<div class="pc-head"><div><h3><span class="dot ' + (online ? 'on' : '') + '"></span>' + esc(p.name) + '</h3><div class="muted mono small">' + esc(p.ip || 'no IP yet') + ' · ' + (p.local ? 'panel PC' : 'agent') + '</div></div><span class="pill ' + (online ? 'ok' : '') + '">' + (online ? 'online' : 'offline') + '</span></div>' +
+          '<div class="chips">' + (p.os ? '<span class="chip">' + esc(p.os) + '</span>' : '') + tags + '<span class="chip">' + (p.jobs_done || 0) + ' jobs done</span>' + (p.current_job ? '<span class="chip warn">busy</span>' : '') + (oldAgent ? '<span class="chip warn">Old agent</span>' : '') + clipChip + '</div>' +
+          '<div class="pc-live-chips">' + pcStatsChips(p, false) + '</div>' +
+          '<div class="pc-live-line">' + esc(pcStatBits(p).has ? 'Stats updated ' + (pcStatBits(p).updated || 'just now') : (p.local ? 'Collecting live stats…' : 'Waiting for stats from this agent')) + '</div>' +
+          '<div class="net-pc-actions">' + action + '</div></article>';
+      }).join('') + '</div>';
+    }
+    $('net-pcs').innerHTML = pcsHtml;
+    renderNetTransfer(n);
+    renderTransferList(n);
+
+    const scannedTxt = info.scanned
+      ? 'Scanned ' + fmtAgo(info.scanned_at) + (info.scan_ms ? ' in ' + (info.scan_ms / 1000).toFixed(1) + 's' : '')
+      : 'Quick view from the neighbor table · scan to find phones';
+    $('net-devices-hint').textContent = scannedTxt;
+    if (!devices.length) {
+      $('net-devices').innerHTML = '<div class="empty-note">No devices seen yet. Press <b>Scan network</b> while this PC is on the same Wi-Fi or LAN. Phones must be awake and connected.</div>';
+    } else {
+      $('net-devices').innerHTML = devices.map(function (d) {
+        const kind = d.kind || 'unknown';
+        const title = d.pc_name ? d.pc_name : (d.vendor && d.vendor !== 'Unknown device' ? d.vendor : 'Unknown device');
+        const labelPrefix = d.kind_label && d.kind_label !== 'Device' ? esc(d.kind_label) + ' · ' : '';
+        let badges = '';
+        if (d.is_local) badges += '<span class="chip ok">This PC</span>';
+        else if (d.pc_id) badges += '<span class="chip ok">Bufferx PC</span>';
+        else if (d.bufferx_panel) badges += '<span class="chip warn" title="Run the Pair a PC link on that PC to join this panel.">Bufferx panel · not paired</span>';
+        if (d.is_gateway) badges += '<span class="chip">Gateway</span>';
+        const sub = '<span class="mono">' + esc(d.ip) + '</span>' + (d.mac ? ' · <span class="mono">' + esc(d.mac) + '</span>' : '') + (d.state && d.state !== 'agent' ? ' · ' + esc(d.state) : '');
+        const joinBtn = (!d.pc_id && d.bufferx_panel && join.enabled && join.url) ? '<button class="btn small" data-copy="' + esc(join.url) + '">Copy join link</button>' : '';
+        return '<div class="device-row">' +
+          '<div class="device-ico ' + esc(kind) + '">' + netIcon(kind) + '</div>' +
+          '<div class="device-main"><div class="device-name"><b>' + esc(title) + '</b>' + badges + '</div><div class="device-sub">' + labelPrefix + sub + '</div></div>' +
+          '<div class="device-side">' + probeSlot(d.ip) + joinBtn + '<button class="btn small" data-action="net-probe" data-ip="' + esc(d.ip) + '">Ping</button><button class="btn small ghost" data-copy="' + esc(d.ip) + '">Copy IP</button></div>' +
+          '</div>';
+      }).join('');
+    }
+  }
+
+  function netLocalId() {
+    const n = networkData || {};
+    if (n.local_id) return n.local_id;
+    const p = (n.pcs || []).find(function (x) { return x.local; });
+    return p ? p.id : '';
+  }
+  function netOnlineIds() {
+    return ((networkData && networkData.pcs) || []).filter(function (p) { return p.online; }).map(function (p) { return p.id; });
+  }
+  function netCapableIds() {
+    return ((networkData && networkData.pcs) || []).filter(function (p) { return p.online && (!p.remote || p.can_transfer !== false); }).map(function (p) { return p.id; });
+  }
+  function netAltId(avoid, capableOnly) {
+    const ids = capableOnly ? netCapableIds() : netOnlineIds();
+    const local = netLocalId();
+    if (local && local !== avoid && ids.indexOf(local) >= 0) return local;
+    return ids.find(function (id) { return id !== avoid; }) || '';
+  }
+  let networkScanning = false;
+  async function openNetwork() {
+    const ok = await loadNetwork(false);
+    if (!ok || networkScanning) return;
+    if (networkData && networkData.info && !networkData.info.scanned) {
+      networkScanning = true;
+      try { await loadNetwork(true); } finally { networkScanning = false; }
+    }
+  }
+  function netPcName(id) {
+    const p = ((networkData && networkData.pcs) || []).find(function (x) { return x.id === id; });
+    return p ? p.name : id;
+  }
+  function transferStatusText(s) {
+    return ({ queued: 'waiting', sending: 'sending', reading: 'reading', done: 'done', failed: 'failed' })[s] || s || 'pending';
+  }
+  function readFileBase64(file) {
+    return new Promise(function (resolve, reject) {
+      const fr = new FileReader();
+      fr.onload = function () {
+        const s = String(fr.result || '');
+        const i = s.indexOf(',');
+        resolve(i >= 0 ? s.slice(i + 1) : s);
+      };
+      fr.onerror = function () { reject(new Error('Could not read ' + file.name)); };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function renderNetTransfer(n) {
+    const root = $('net-transfer');
+    if (!root) return;
+    const pcs = n.pcs || [];
+    const localId = netLocalId();
+    const online = pcs.filter(function (p) { return p.online; });
+    const oldOnline = online.filter(function (p) { return p.remote && p.can_transfer === false; });
+    const capable = online.filter(function (p) { return !p.remote || p.can_transfer !== false; });
+    const others = capable.filter(function (p) { return p.remote; });
+    const othersAny = online.filter(function (p) { return p.remote; });
+    const sig = localId + '|' + online.map(function (p) { return p.id + ':' + p.name + ':' + (p.can_transfer === false ? 'old' : 'new'); }).join(',') + '|' + (others.length ? '1' : '0');
+    if (sig === netTransferSig && root.children.length) {
+      // Keep the file input and focus while the page auto-refreshes.
+      updateFileTransferFields();
+      return;
+    }
+    netTransferSig = sig;
+    const join = n.join || {};
+    const updateBtn = (join.enabled && join.url) ? '<button class="btn primary small" data-copy="' + esc(join.url) + '">Copy join link</button>' : '';
+    if (!others.length) {
+      if (othersAny.length) {
+        const fromId = localId || (capable[0] && capable[0].id) || '';
+        const toId = (othersAny.find(function (p) { return p.id !== fromId; }) || othersAny[0] || {}).id || '';
+        netUi.clipFrom = fromId;
+        netUi.clipTo = toId;
+        const fromOpts = capable.map(function (p) {
+          return '<option value="' + esc(p.id) + '"' + (p.id === fromId ? ' selected' : '') + '>' + esc(p.name + (p.local ? ' (this PC)' : '')) + '</option>';
+        }).join('');
+        const toOpts = othersAny.map(function (p) {
+          return '<option value="' + esc(p.id) + '"' + (p.id === toId ? ' selected' : '') + '>' + esc(p.name + ' (old agent)') + '</option>';
+        }).join('');
+        root.innerHTML = '<div class="card transfer-card"><div class="card-head"><h3>Clipboard between PCs</h3><span class="chip">Text · up to 512 KB</span></div>' +
+          '<p class="hint">Old agent PCs can still receive clipboard text from this PC. Copy the text on this PC, then press Transfer clipboard. Pulling from an old agent or sending files needs an update.</p>' +
+          '<div class="transfer-row"><label>From<select id="clip-from">' + fromOpts + '</select></label><label>To<select id="clip-to">' + toOpts + '</select></label></div>' +
+          '<div class="transfer-row"><button class="btn primary small" data-action="clip-transfer">Transfer clipboard</button></div></div>' +
+          '<div class="card transfer-card"><div class="card-head"><h3>Update the other PC first</h3><span class="chip warn">Old agent</span></div>' +
+          '<p class="hint"><b>' + esc(othersAny.map(function (p) { return p.name; }).join(', ')) + '</b> runs an old Bufferx agent. Open the Pair a PC link on that PC and run the join script again to update it. Then files and clipboard pull work here.</p>' +
+          (updateBtn ? '<div class="transfer-row">' + updateBtn + '</div>' : '') + '</div>';
+      } else {
+        root.innerHTML = '<div class="card transfer-card" style="grid-column:1/-1"><div class="card-head"><h3>Move clipboard and files between PCs</h3><span class="chip warn">No other PC online</span></div>' +
+          '<p class="hint">No other Bufferx PC is online yet. On the other PC, open the <b>Pair a PC</b> link above and run the join script or Linux command. Then the PC shows green under <b>Bufferx PCs</b> and transfer controls show here.</p></div>';
+      }
+      return;
+    }
+    const capableIds = capable.map(function (p) { return p.id; });
+    const onlineIds = online.map(function (p) { return p.id; });
+    const pick = function (cur, fallback) { return (cur && capableIds.indexOf(cur) >= 0) ? cur : fallback; };
+    const pickAny = function (cur, fallback) { return (cur && onlineIds.indexOf(cur) >= 0) ? cur : fallback; };
+    netUi.clipFrom = pick(netUi.clipFrom, localId || (capable[0] && capable[0].id) || '');
+    netUi.clipTo = pickAny(netUi.clipTo, (online.find(function (p) { return p.id !== netUi.clipFrom; }) || {}).id || '');
+    netUi.fileFrom = pick(netUi.fileFrom, localId || (capable[0] && capable[0].id) || '');
+    netUi.fileTo = pick(netUi.fileTo, (others.find(function (p) { return p.id !== netUi.fileFrom; }) || {}).id || '');
+    if (netUi.clipTo === netUi.clipFrom) netUi.clipTo = (online.find(function (p) { return p.id !== netUi.clipFrom; }) || {}).id || '';
+    if (netUi.fileTo === netUi.fileFrom) netUi.fileTo = (others.find(function (p) { return p.id !== netUi.fileFrom; }) || {}).id || '';
+    const optsFor = function (list, sel) {
+      return list.map(function (p) {
+        return '<option value="' + esc(p.id) + '"' + (p.id === sel ? ' selected' : '') + '>' + esc(p.name + (p.local ? ' (this PC)' : '')) + '</option>';
+      }).join('');
+    };
+    const oldNote = oldOnline.length
+      ? '<p class="hint" style="margin-top:8px;color:#fde68a">Old agent on ' + esc(oldOnline.map(function (p) { return p.name; }).join(', ')) + ': it can receive clipboard text only. Copy the join link and run it on that PC again to send files, pull its clipboard or send files from it.</p>' + (updateBtn ? '<div class="transfer-row" style="margin-top:8px">' + updateBtn + '</div>' : '')
+      : '';
+    root.innerHTML =
+      '<div class="card transfer-card"><div class="card-head"><h3>Clipboard between PCs</h3><span class="chip">Text · up to 512 KB</span></div>' +
+      '<p class="hint">Copy the text on the <b>From</b> PC first, then press Transfer. Pulling from another PC sets this PC\'s clipboard; Linux needs <code>wl-clipboard</code>.</p>' +
+      '<div class="transfer-row"><label>From<select id="clip-from">' + optsFor(capable, netUi.clipFrom) + '</select></label><label>To<select id="clip-to">' + optsFor(online, netUi.clipTo) + '</select></label></div>' +
+      (oldOnline.length ? '<p class="hint" style="margin-top:8px;color:#fde68a">Old agent PCs can receive clipboard text, but cannot be a clipboard source until updated.</p>' : '') +
+      '<div class="transfer-row"><button class="btn primary small" data-action="clip-transfer">Transfer clipboard</button></div></div>' +
+      '<div class="card transfer-card"><div class="card-head"><h3>Files between PCs</h3><span class="chip">Up to 16 MB each</span></div>' +
+      '<p class="hint">From this PC, pick one or more files: each saves in <code>Downloads/Bufferx</code> on the To PC. From another PC, type the full path there: it comes here with a Download button, or relays to the other PC.</p>' +
+      '<div class="transfer-row"><label>From<select id="file-from">' + optsFor(capable, netUi.fileFrom) + '</select></label><label>To<select id="file-to">' + optsFor(capable, netUi.fileTo) + '</select></label></div>' +
+      '<div class="transfer-row" id="file-local-row"><label>Files on this PC<input type="file" id="file-pick" multiple></label></div>' +
+      '<div class="transfer-row" id="file-remote-row"><label>Full file path on the From PC<input id="file-path" placeholder="C:/Users/you/file.pdf or ~/file.pdf"></label></div>' +
+      '<div class="transfer-row"><button class="btn primary small" data-action="transfer-send">Send file</button></div>' + oldNote + '</div>';
+    updateFileTransferFields();
+  }
+
+  function updateFileTransferFields() {
+    const localId = netLocalId();
+    const from = $('file-from') ? $('file-from').value : '';
+    const localRow = $('file-local-row');
+    const remoteRow = $('file-remote-row');
+    if (localRow) localRow.classList.toggle('hidden', from !== localId);
+    if (remoteRow) remoteRow.classList.toggle('hidden', !from || from === localId);
+    const btn = document.querySelector('[data-action="transfer-send"]');
+    if (btn) btn.textContent = from === localId ? 'Send file' : (($('file-to') && $('file-to').value === localId) ? 'Fetch file here' : 'Relay file');
+  }
+
+  function renderTransferList(n) {
+    const el = $('net-transfers');
+    if (!el) return;
+    const items = n.transfers || [];
+    if (!items.length) {
+      el.innerHTML = '<div class="empty-note">No file transfers yet. Send or fetch a file above; each transfer shows its status and saved path here.</div>';
+      return;
+    }
+    const localId = netLocalId();
+    el.innerHTML = items.map(function (t) {
+      const from = netPcName(t.from);
+      const to = netPcName(t.to);
+      const status = t.status;
+      let detail = '';
+      if (status === 'failed' && t.error) detail = '<span class="muted small">' + esc(from + ' → ' + to) + ' · ' + esc(t.error) + '</span>';
+      else if (status === 'done' && t.saved_path) detail = '<span class="muted small">' + esc(from + ' → ' + to) + ' · ' + (t.to === localId ? 'ready to download' : 'saved at ' + esc(t.saved_path)) + '</span>';
+      else detail = '<span class="muted small">' + esc(from + ' → ' + to) + (t.bytes ? ' · ' + fmtBytes(t.bytes) : '') + '</span>';
+      const chipClass = status === 'done' ? 'ok' : (status === 'failed' ? 'warn' : '');
+      let side = '<span class="chip ' + chipClass + '">' + esc(transferStatusText(status)) + '</span>';
+      if (t.can_download) side += '<button class="btn small primary" data-action="transfer-download" data-id="' + esc(t.id) + '">Download</button>';
+      return '<div class="transfer-item"><div class="transfer-main"><b>' + esc(t.name) + '</b>' + detail + '</div><div class="transfer-side">' + side + '</div></div>';
+    }).join('');
+  }
+
+  async function fetchFiles() {
+    const q = $('file-search').value.trim();
+    const seq = ++fileSeq;
+    try {
+      const r = await api('/api/files?limit=140&q=' + encodeURIComponent(q));
+      if (seq !== fileSeq) return;
+      filesLoaded = true;
+      const hits = (r && r.hits) || [];
+      $('file-count').textContent = hits.length ? hits.length + ' shown' : (q ? 'no matches' : 'no files yet');
+      if (!hits.length) {
+        $('file-results').innerHTML = '<div class="empty-note">' + (q ? 'No file matches “' + esc(q) + '”. Try part of a file name or project name.' : 'No files mapped yet. Click Scan this PC.') + '</div>';
+      } else {
+        $('file-results').innerHTML = '<div class="file-table">' + hits.map(function (h) {
+          const base = h.rel.split('/').pop();
+          return '<div class="file-row"><div class="file-main"><b>' + esc(base) + '</b><span class="muted mono small">' + esc(h.rel) + '</span></div>' +
+            '<div class="file-meta"><span class="chip">' + esc(h.project) + '</span><span class="chip">' + esc(h.pc) + '</span><span class="muted small">' + fmtBytes(h.size) + ' · ' + fmtDate(h.modified) + '</span></div></div>';
+        }).join('') + '</div>';
+      }
+    } catch (e) {
+      if (e.message !== 'Token needed') $('file-results').innerHTML = '<div class="empty-note">Search failed: ' + esc(e.message) + '</div>';
+    }
+  }
+
+  // ---------------- actions ----------------
+  async function runBtn(btn, busyText, fn) {
+    if (btn && btn.dataset.busy) return;
+    if (btn) { btn.dataset.busy = '1'; btn.disabled = true; if (busyText) btn.textContent = busyText; }
+    try { await fn(); }
+    catch (e) { if (e.message !== 'Token needed') toast(e.message || 'Something went wrong', 'bad'); }
+    finally { if (btn) { delete btn.dataset.busy; btn.disabled = false; if (btn.isConnected && busyText) btn.textContent = btn.dataset.orig || btn.textContent; } }
+  }
+
+  function openEdit(id) {
+    const p = state.profiles.find(function (x) { return x.id === id; });
+    if (!p) return;
+    $('modal-root').innerHTML = '<div class="modal-back" data-modal-back><div class="modal card"><h3>Edit account</h3>' +
+      '<label class="field">Label<input id="edit-label" autocomplete="off"></label>' +
+      '<label class="field">Email<input id="edit-email" autocomplete="off"></label>' +
+      '<label class="field">Person<input id="edit-person" autocomplete="off"></label>' +
+      '<label class="field">Note<textarea id="edit-note" rows="2"></textarea></label>' +
+      '<div class="modal-actions"><button class="btn ghost" data-action="cancel-edit">Cancel</button><button class="btn primary" data-action="save-account" data-id="' + esc(p.id) + '">Save</button></div>' +
+      '<p class="hint">Profile @' + esc(p.id) + ' · ' + esc(p.dir) + '</p></div></div>';
+    $('edit-label').value = p.label || '';
+    $('edit-email').value = p.email || '';
+    $('edit-person').value = p.person || '';
+    $('edit-note').value = p.note || '';
+    $('edit-label').focus();
+  }
+
+  async function queueJob(btn) {
+    const command = $('job-command').value.trim();
+    if (!command) { toast('Type a command first, for example: cargo test', 'bad'); $('job-command').focus(); return; }
+    const pSel = $('job-project');
+    const root = pSel.value || '';
+    const send = $('job-send').checked;
+    if (send && !root) { toast('Pick a project folder to send files (or uncheck “send a copy”).', 'bad'); pSel.focus(); return; }
+    const projectName = root ? (pSel.options[pSel.selectedIndex].dataset.project || '') : '';
+    const req = $('job-require').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    const body = {
+      confirm_human: true,
+      title: $('job-title').value.trim(),
+      command: command,
+      target: $('job-target').value || 'auto',
+      require: req,
+      root: root || undefined,
+      project: projectName || undefined,
+      send_files: send
+    };
+    await runBtn(btn, 'Queueing…', async function () {
+      const r = await api('/api/jobs', body);
+      toast(r.message || 'Queued', 'ok');
+      $('job-title').value = '';
+      $('job-command').value = '';
+      $('job-send').checked = false;
+      await refresh();
+    });
+  }
+
+  async function handleAction(action, data, btn) {
+    if (data && data.orig === undefined && btn && btn.tagName === 'BUTTON') btn.dataset.orig = btn.textContent.trim();
+    switch (action) {
+      case 'refresh': await refresh(true); break;
+      case 'drive-add': {
+        switchTab('accounts');
+        const w = $('add-form-wrap');
+        if (w) { w.classList.remove('hidden'); $('new-id').focus(); }
+        break;
+      }
+      case 'drive-open-details': openDriveDetails(data.id); break;
+      case 'drive-close': closeDriveDetails(); break;
+      case 'drive-select': selectDriveLane(data.id, true); break;
+      case 'focus': await runBtn(btn, 'Focusing…', async function () {
+        const r = await api('/api/profile/focus', { id: data.id });
+        toast(r.message || 'Window is in front', 'ok');
+        await refresh();
+      }); break;
+      case 'add-toggle': {
+        const w = $('add-form-wrap');
+        w.classList.toggle('hidden');
+        if (!w.classList.contains('hidden')) $('new-id').focus();
+        break;
+      }
+      case 'cancel-add': $('add-form-wrap').classList.add('hidden'); break;
+      case 'create-account': await runBtn(btn, 'Creating…', async function () {
+        const body = { id: $('new-id').value.trim().toLowerCase(), label: $('new-label').value.trim(), email: $('new-email').value.trim(), person: $('new-person').value.trim() };
+        const r = await api('/api/profile/add', body);
+        toast(r.message || 'Profile created', 'ok');
+        $('new-id').value = ''; $('new-label').value = ''; $('new-email').value = ''; $('new-person').value = '';
+        $('add-form-wrap').classList.add('hidden');
+        await refresh();
+        if (activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
+      }); break;
+      case 'start': await runBtn(btn, 'Starting…', async function () {
+        const r = await api('/api/profile/start', { id: data.id });
+        toast(r.message || 'Started', 'ok');
+        await refresh();
+        if (activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
+      }); break;
+      case 'stop': await runBtn(btn, 'Stopping…', async function () {
+        const r = await api('/api/profile/stop', { id: data.id });
+        toast(r.message || 'Stopped', 'ok');
+        await refresh();
+        if (activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
+      }); break;
+      case 'restart': await runBtn(btn, 'Restarting…', async function () {
+        const r = await api('/api/profile/restart', { id: data.id });
+        toast(r.message || 'Restarted', 'ok');
+        await refresh();
+        if (activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
+      }); break;
+      case 'start-all': await runBtn(btn, 'Starting all…', async function () {
+        const r = await api('/api/profiles/start-all', {});
+        toast(r.message || 'Started', (r.failed && r.failed.length) ? 'bad' : 'ok');
+        await refresh();
+        if (activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
+      }); break;
+      case 'stop-all': {
+        if (!confirm('Stop every running Freebuff profile?')) break;
+        await runBtn(btn, 'Stopping all…', async function () {
+          const r = await api('/api/profiles/stop-all', {});
+          toast(r.message || 'Stopped', (r.failed && r.failed.length) ? 'bad' : 'ok');
+          await refresh();
+          if (activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
+        }); break;
+      }
+      case 'migrate-create': await runBtn(btn, 'Creating…', async function () {
+        const row = btn.closest('.mig-form');
+        if (!row) return;
+        const val = function (f) {
+          const el = row.querySelector('[data-field="' + f + '"]');
+          return el ? el.value.trim() : '';
+        };
+        const id = val('id').toLowerCase();
+        if (!id) { toast('Type a profile name first', 'bad'); return; }
+        const short = row.getAttribute('data-account-short') || '';
+        const body = { id: id, label: val('label'), email: val('email'), person: val('person'), note: 'Move workflow: Freebuff account ' + short };
+        const r = await api('/api/profile/add', body);
+        toast(r.message || 'Profile created', 'ok');
+        await refresh();
+        migrateData = null;
+        await loadMigrate(true);
+      }); break;
+      case 'migrate-scan': await runBtn(btn, 'Scanning…', async function () {
+        const r = await api('/api/files/scan', {});
+        toast(r.message || 'Scanned', 'ok');
+        filesLoaded = false;
+        await refresh();
+        migrateData = null;
+        await loadMigrate(true);
+      }); break;
+      case 'recap-note': await runBtn(btn, 'Saving…', async function () {
+        const textEl = $('recap-note-text');
+        const tagEl = $('recap-note-tag');
+        const text = textEl ? textEl.value.trim() : '';
+        const tag = tagEl ? tagEl.value.trim() : '';
+        if (!text) { toast('Write a short note first', 'bad'); if (textEl) textEl.focus(); return; }
+        const r = await api('/api/recap/note', { text: text, tag: tag });
+        toast(r.message || 'Note saved', 'ok');
+        recapData = null;
+        await loadRecap(true);
+      }); break;
+      case 'recap-copy': await runBtn(btn, 'Copying…', async function () {
+        const r = await api('/api/recap/export?format=md');
+        await copyText(r.content || '');
+      }); break;
+      case 'recap-md': await runBtn(btn, 'Preparing…', async function () {
+        const r = await api('/api/recap/export?format=md');
+        downloadText(r.filename || 'bufferx-recap.md', r.content || '', 'text/markdown');
+        toast('Markdown recap downloaded', 'ok');
+      }); break;
+      case 'recap-html': await runBtn(btn, 'Preparing…', async function () {
+        const r = await api('/api/recap/export?format=html');
+        downloadText(r.filename || 'bufferx-recap.html', r.content || '', 'text/html');
+        toast('HTML share page downloaded', 'ok');
+      }); break;
+      case 'folder': await runBtn(btn, null, async function () {
+        const r = await api('/api/profile/open', { id: data.id });
+        toast(r.message || 'Opened', 'ok');
+      }); break;
+      case 'edit': openEdit(data.id); break;
+      case 'cancel-edit': $('modal-root').innerHTML = ''; break;
+      case 'save-account': await runBtn(btn, 'Saving…', async function () {
+        const r = await api('/api/profile/update', { id: data.id, label: $('edit-label').value, email: $('edit-email').value, person: $('edit-person').value, note: $('edit-note').value });
+        $('modal-root').innerHTML = '';
+        toast(r.message || 'Saved', 'ok');
+        await refresh();
+        if (activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
+      }); break;
+      case 'queue-job': await queueJob(btn); break;
+      case 'job-cancel': await runBtn(btn, 'Canceling…', async function () {
+        const r = await api('/api/jobs/cancel', { id: data.id });
+        toast(r.message || 'Canceled', 'ok');
+        await refresh();
+      }); break;
+      case 'job-apply': {
+        if (!confirm('Apply returned changes into the project folder?\n\nExisting files with the same names are overwritten. Deleted files are not applied.')) break;
+        await runBtn(btn, 'Applying…', async function () {
+          const r = await api('/api/jobs/apply', { id: data.id });
+          toast(r.message || 'Applied', 'ok');
+          await refresh();
+        }); break;
+      }
+      case 'job-discard': await runBtn(btn, 'Discarding…', async function () {
+        const r = await api('/api/jobs/discard', { id: data.id });
+        toast(r.message || 'Discarded', 'ok');
+        await refresh();
+      }); break;
+      case 'scan-files': await runBtn(btn, 'Scanning…', async function () {
+        const r = await api('/api/files/scan', {});
+        toast(r.message || 'Scanned', 'ok');
+        filesLoaded = false;
+        await refresh();
+        await fetchFiles();
+      }); break;
+      case 'file-project': switchTab('files'); $('file-search').value = data.project || ''; await fetchFiles(); break;
+      case 'network-refresh': await loadNetwork(false); break;
+      case 'network-scan': await runBtn(btn, 'Scanning…', async function () {
+        const ok = await loadNetwork(true);
+        if (ok) toast('Network scan finished', 'ok');
+      }); break;
+      case 'net-probe': {
+        const ip = data.ip;
+        if (!ip) break;
+        probeResults[ip] = { loading: true };
+        updateProbe(ip);
+        if (btn) btn.disabled = true;
+        try {
+          const r = await api('/api/network/probe', { ip: ip });
+          probeResults[ip] = r;
+        } catch (e) {
+          probeResults[ip] = { reachable: false, error: e.message || 'Ping failed' };
+          if (e.message !== 'Token needed') toast(e.message || 'Ping failed', 'bad');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+        updateProbe(ip);
+        break;
+      }
+      case 'clip-send': await runBtn(btn, 'Sending…', async function () {
+        const r = await api('/api/clipboard/send', { target: data.id });
+        toast(r.message || ('Clipboard queued for ' + (data.name || 'PC')), 'ok');
+        [900, 2000, 3500, 5500].forEach(function (ms) {
+          setTimeout(function () { if (activeTab === 'network') loadNetwork(false); }, ms);
+        });
+      }); break;
+      case 'clip-pull': await runBtn(btn, 'Asking…', async function () {
+        const r = await api('/api/clipboard/transfer', { from: data.id, to: netLocalId() });
+        toast(r.message || ('Asked ' + (data.name || 'the PC') + ' for its clipboard'), 'ok');
+        [1200, 2500, 4000, 6000].forEach(function (ms) {
+          setTimeout(function () { if (activeTab === 'network') loadNetwork(false); }, ms);
+        });
+      }); break;
+      case 'clip-transfer': await runBtn(btn, 'Transferring…', async function () {
+        const from = $('clip-from') ? $('clip-from').value : '';
+        const to = $('clip-to') ? $('clip-to').value : '';
+        if (!from || !to) { toast('Choose two different PCs', 'bad'); return; }
+        if (from === to) { toast('Choose two different PCs', 'bad'); return; }
+        const r = await api('/api/clipboard/transfer', { from: from, to: to });
+        toast(r.message || 'Clipboard transfer queued', 'ok');
+        [1200, 2500, 4000, 6000].forEach(function (ms) {
+          setTimeout(function () { if (activeTab === 'network') loadNetwork(false); }, ms);
+        });
+      }); break;
+      case 'transfer-send': await runBtn(btn, 'Sending…', async function () {
+        const from = $('file-from') ? $('file-from').value : '';
+        const to = $('file-to') ? $('file-to').value : '';
+        if (!from || !to) { toast('Choose two different PCs', 'bad'); return; }
+        if (from === to) { toast('Choose two different PCs', 'bad'); return; }
+        if (from === netLocalId()) {
+          const input = $('file-pick');
+          const files = input && input.files ? Array.prototype.slice.call(input.files) : [];
+          if (!files.length) { toast('Choose a file first', 'bad'); return; }
+          for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+            if (file.size > 16 * 1024 * 1024) { toast(file.name + ' is larger than 16 MB', 'bad'); return; }
+            const b64 = await readFileBase64(file);
+            const r = await api('/api/transfers', { from: from, to: to, name: file.name, data: b64 });
+            toast(r.message || ('Queued ' + file.name), 'ok');
+          }
+          input.value = '';
+        } else {
+          const pathEl = $('file-path');
+          const path = pathEl ? pathEl.value.trim() : '';
+          if (!path) { toast('Type the full path of the file on that PC', 'bad'); if (pathEl) pathEl.focus(); return; }
+          const r = await api('/api/transfers', { from: from, to: to, path: path });
+          toast(r.message || 'File request queued', 'ok');
+          pathEl.value = '';
+        }
+        await loadNetwork(false);
+        [1500, 3000, 5000].forEach(function (ms) {
+          setTimeout(function () { if (activeTab === 'network') loadNetwork(false); }, ms);
+        });
+      }); break;
+      case 'transfer-download': {
+        const id = data.id;
+        if (!id) break;
+        if (btn) btn.disabled = true;
+        try {
+          const res = await fetch('/api/transfers/download?id=' + encodeURIComponent(id), { headers: token ? { 'X-FBX-Token': token } : {} });
+          if (res.status === 401) { showGate(); throw new Error('Token needed'); }
+          if (!res.ok) {
+            let msg = 'Download failed';
+            try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (e) {}
+            throw new Error(msg);
+          }
+          const blob = await res.blob();
+          const item = ((networkData && networkData.transfers) || []).find(function (t) { return t.id === id; });
+          const name = (item && item.name) || 'file';
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+          toast('Downloaded ' + name, 'ok');
+        } catch (e) {
+          if (e.message !== 'Token needed') toast(e.message || 'Download failed', 'bad');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+        break;
+      }
+      case 'transfer-clear': await runBtn(btn, 'Clearing…', async function () {
+        const r = await api('/api/transfers/clear', {});
+        toast(r.message || 'Cleared finished transfers', 'ok');
+        await loadNetwork(false);
+      }); break;
+      default: break;
+    }
+  }
+
+  function switchTab(name) {
+    if (!['drive', 'overview', 'migrate', 'accounts', 'work', 'files', 'network', 'fleet', 'recap'].includes(name)) return;
+    activeTab = name;
+    try { history.replaceState(null, '', '#' + name); } catch (e) {}
+    document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === name); });
+    document.querySelectorAll('.panel').forEach(function (p) { p.classList.toggle('active', p.id === 'tab-' + name); });
+    if (name === 'files' && state && !filesLoaded) fetchFiles();
+    if (name === 'network') openNetwork();
+    if (name === 'migrate') loadMigrate(true);
+    if (name === 'recap') loadRecap(true);
+  }
+
+  async function copyText(t) {
+    try { await navigator.clipboard.writeText(t); toast('Copied to clipboard', 'ok'); return; } catch (e) {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove(); toast('Copied to clipboard', 'ok');
+    } catch (e) { toast('Copy failed — select the text and copy it', 'bad'); }
+  }
+
+  // ---------------- events ----------------
+  document.addEventListener('click', function (e) {
+    const lane = e.target.closest('[data-drive-id]');
+    if (lane && !e.target.closest('button')) { openDriveDetails(lane.dataset.driveId); return; }
+    const tab = e.target.closest('[data-tab]');
+    if (tab) { switchTab(tab.dataset.tab); return; }
+    const go = e.target.closest('[data-goto]');
+    if (go) { switchTab(go.dataset.goto); return; }
+    const cp = e.target.closest('[data-copy]');
+    if (cp) { copyText(cp.dataset.copy); return; }
+    if (e.target.closest('[data-modal-back]') && e.target === e.target.closest('[data-modal-back]')) { $('modal-root').innerHTML = ''; return; }
+    const btn = e.target.closest('[data-action]');
+    if (btn) { handleAction(btn.dataset.action, btn.dataset, btn); }
+  });
+  document.addEventListener('focusin', function (e) {
+    const lane = e.target && e.target.closest ? e.target.closest('.drive-lane') : null;
+    if (!lane || !lane.dataset.driveId || lane.dataset.driveId === driveSelId) return;
+    driveSelId = lane.dataset.driveId;
+    try { localStorage.setItem('fbx_drive_sel', driveSelId); } catch (err) {}
+    document.querySelectorAll('.drive-lane').forEach(function (l) { l.classList.toggle('selected', l.dataset.driveId === driveSelId); });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      if ($('modal-root').innerHTML) { $('modal-root').innerHTML = ''; return; }
+      if (driveDetailsId) { closeDriveDetails(); return; }
+    }
+    const gateOpen = $('token-gate') && !$('token-gate').classList.contains('hidden');
+    if (e.key === 'Enter' && gateOpen) { $('token-save').click(); return; }
+    if (activeTab !== 'drive' || gateOpen || !state || $('modal-root').innerHTML) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName) || '';
+    if (/^(INPUT|SELECT|TEXTAREA|BUTTON|A)$/.test(tag)) return;
+    if (/^[1-4]$/.test(e.key)) {
+      const p = state.profiles[Number(e.key) - 1];
+      if (p) { e.preventDefault(); selectDriveLane(p.id, false); }
+      return;
+    }
+    if (e.key === 'Enter') {
+      const laneEl = e.target && e.target.closest ? e.target.closest('.drive-lane') : null;
+      const laneId = (laneEl && laneEl.dataset.driveId) || driveSelId;
+      const p = state.profiles.find(function (x) { return x.id === laneId; });
+      if (!p) return;
+      e.preventDefault();
+      if (p.running) handleAction('focus', { id: p.id }, null);
+      else handleAction('start', { id: p.id }, null);
+    }
+  });
+  function samePcFix(which) {
+    if (which === 'clip-from') {
+      netUi.clipFrom = $('clip-from') ? $('clip-from').value : '';
+      if (netUi.clipTo === netUi.clipFrom) { const alt = netAltId(netUi.clipFrom); if (alt) { netUi.clipTo = alt; if ($('clip-to')) $('clip-to').value = alt; } }
+    }
+    if (which === 'clip-to') {
+      netUi.clipTo = $('clip-to') ? $('clip-to').value : '';
+      if (netUi.clipFrom === netUi.clipTo) { const alt = netAltId(netUi.clipTo, true); if (alt) { netUi.clipFrom = alt; if ($('clip-from')) $('clip-from').value = alt; } }
+    }
+    if (which === 'file-from') {
+      netUi.fileFrom = $('file-from') ? $('file-from').value : '';
+      if (netUi.fileTo === netUi.fileFrom) { const alt = netAltId(netUi.fileFrom, true); if (alt) { netUi.fileTo = alt; if ($('file-to')) $('file-to').value = alt; } }
+      updateFileTransferFields();
+    }
+    if (which === 'file-to') {
+      netUi.fileTo = $('file-to') ? $('file-to').value : '';
+      if (netUi.fileFrom === netUi.fileTo) { const alt = netAltId(netUi.fileTo, true); if (alt) { netUi.fileFrom = alt; if ($('file-from')) $('file-from').value = alt; } }
+      updateFileTransferFields();
+    }
+  }
+  document.addEventListener('change', function (e) {
+    const t = e.target;
+    if (!t || !t.id) return;
+    if (['clip-from', 'clip-to', 'file-from', 'file-to'].includes(t.id)) samePcFix(t.id);
+  });
+  let searchTimer = null;
+  $('file-search').addEventListener('input', function () {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () { fetchFiles(); }, 220);
+  });
+  $('job-command').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); handleAction('queue-job', {}, $('btn-queue')); }
+  });
+  $('token-save').addEventListener('click', async function () {
+    const v = $('token-input').value.trim();
+    if (!v) { $('token-err').textContent = 'Enter the shared token shown in the terminal.'; return; }
+    $('token-err').textContent = 'Checking…';
+    try {
+      const res = await fetch('/api/state', { headers: { 'X-FBX-Token': v } });
+      if (!res.ok) {
+        $('token-err').textContent = res.status === 401
+          ? 'That token did not work. Copy it from the line that starts “Bufferx panel”.'
+          : 'The panel answered ' + res.status + '. Check the terminal.';
+        return;
+      }
+      token = v;
+      sessionStorage.setItem('fbx_token', v);
+      location.reload();
+    } catch (e) {
+      $('token-err').textContent = 'Could not reach the panel: ' + e.message;
+    }
+  });
+
+  // ---------------- boot ----------------
+  document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === activeTab); });
+  document.querySelectorAll('.panel').forEach(function (p) { p.classList.toggle('active', p.id === 'tab-' + activeTab); });
+  refresh();
+  if (activeTab === 'network') openNetwork();
+  if (activeTab === 'migrate') loadMigrate(true);
+  if (activeTab === 'recap') loadRecap(true);
+  setInterval(function () {
+    if (!document.hidden && $('token-gate').classList.contains('hidden')) refresh();
+  }, 3500);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && $('token-gate').classList.contains('hidden')) refresh();
+  });
+})();
+</script>
+</body>
+</html>

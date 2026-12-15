@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join Bufferx · {{HOST}}</title>
+<style>
+:root{
+  --bg:#070a14; --panel:rgba(18,24,44,.86); --line:rgba(148,163,184,.16);
+  --text:#e9eeff; --muted:#8d9ab8; --accent:#7c6cff; --accent2:#22d3ee;
+  --green:#34d399; --amber:#fbbf24; --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; min-height:100vh; color:var(--text); font-size:15px; line-height:1.55;
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  background:
+    radial-gradient(900px 560px at 88% -12%, rgba(124,108,255,.26), transparent 60%),
+    radial-gradient(760px 520px at -8% 24%, rgba(34,211,238,.14), transparent 55%),
+    var(--bg);
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:780px;margin:0 auto;padding:34px 20px 60px}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.logo{
+  width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-weight:800;font-size:20px;color:#fff;
+  background:linear-gradient(135deg,#7c6cff 0%,#5b8cff 48%,#22d3ee 100%);
+  box-shadow:0 10px 26px rgba(124,108,255,.45), inset 0 1px 0 rgba(255,255,255,.35);
+}
+.brand .name{font-weight:750;font-size:17px}
+.brand .tag{font-size:11.5px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+.card{background:linear-gradient(180deg, rgba(24,32,60,.9), rgba(13,18,35,.9));border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 14px 34px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.05);margin-bottom:16px}
+h1{font-size:25px;line-height:1.2;margin:0 0 8px;letter-spacing:-.3px}
+h2{font-size:15px;margin:0 0 10px}
+p{margin:0 0 10px}
+.hint{font-size:12.5px;color:var(--muted)}
+.mono{font-family:var(--mono)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:650;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.28);color:#a7f3d0;margin-bottom:12px}
+.addr{font-family:var(--mono);color:#c7d2fe;font-size:13px;overflow-wrap:anywhere}
+.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:rgba(148,163,184,.08);color:var(--text);padding:9px 14px;border-radius:10px;font-weight:650;font-size:13px;cursor:pointer;text-decoration:none;transition:transform .12s,background .15s}
+.btn:hover{background:rgba(148,163,184,.16)}
+.btn:active{transform:scale(.97)}
+.btn:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+.btn.primary{background:linear-gradient(135deg,#7c6cff,#5b8cff);border-color:transparent;color:#fff;box-shadow:0 7px 20px rgba(124,108,255,.32)}
+.btn.small{padding:5px 9px;font-size:12px;border-radius:8px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(7,11,22,.66);border:1px solid rgba(148,163,184,.14);border-radius:10px;padding:10px 12px;font-family:var(--mono);font-size:12px;line-height:1.55;color:#c7d2fe;margin:8px 0}
+ol{margin:8px 0 0;padding-left:20px;color:var(--muted);font-size:13px}
+ol b{color:var(--text)}
+.notice{padding:12px 14px;border-radius:12px;font-size:13px;margin-bottom:14px;border:1px solid rgba(251,191,36,.32);background:rgba(251,191,36,.08);color:#fde68a}
+.notice code{font-family:var(--mono);font-size:12px;color:#fff}
+.notice.bad{border-color:rgba(251,113,133,.35);background:rgba(251,113,133,.1);color:#fecdd3}
+hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+.hidden{display:none!important}
+.small{font-size:12.5px;color:var(--muted)}
+a{color:var(--accent2)}
+.footer{font-size:12px;color:var(--muted);margin-top:14px;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <div class="logo">B</div>
+    <div><div class="name">Bufferx</div><div class="tag">Connect a PC</div></div>
+  </div>
+
+  {{NOTICE}}
+
+  <div class="{{JOIN_CLASS}}">
+    <div class="card">
+      <span class="pill">Home Wi-Fi / LAN only</span>
+      <h1>Connect this PC to {{HOST}}</h1>
+      <p>This PC will join the Bufferx panel at <span class="addr">{{BASE}}</span>. After it connects, you can move clipboard text both ways, send or fetch files up to 16 MB each, and run human-confirmed jobs from the panel PC.</p>
+      <ol>
+        <li><b>Windows:</b> download and open <b>Join-Bufferx.cmd</b> (or use the PowerShell line below).</li>
+        <li><b>Omarchy / Linux:</b> run the one-line install and agent command below inside the desktop terminal. On the 3060 hub, use the <b>Omarchy hub</b> service line instead.</li>
+        <li><b>Keep the agent window open.</b> Close it or press Ctrl+C to stop this PC from taking clipboard text and jobs.</li>
+        <li>On the panel PC, open the <b>Network</b> tab: this PC appears under <b>Bufferx PCs</b> with a green online dot. Use <b>Clipboard between PCs</b> to move text either way, and <b>Files between PCs</b> to send a file here or fetch one from this PC. Received files save in <code>Downloads/Bufferx</code>.</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h2>Windows (quickest)</h2>
+      <div class="row">
+        <a class="btn primary" href="{{CMD_URL}}" download="Join-Bufferx.cmd">Download Join-Bufferx.cmd</a>
+        {{WINDOWS_DOWNLOAD}}
+      </div>
+      <p class="hint">Save <b>Join-Bufferx.cmd</b> and open it. It downloads Bufferx into your Temp folder and starts the agent. Windows may ask you to keep the file; choose <b>Keep</b>. If a firewall prompt appears, allow it on your home/private network only.</p>
+      <hr>
+      <h2>Or paste one line into PowerShell</h2>
+      <pre id="ps-cmd">{{PS_CMD}}</pre>
+      <div class="row"><button class="btn small" data-copy-id="ps-cmd">Copy PowerShell command</button></div>
+      <p class="hint">Right-click Start → Terminal (or PowerShell), paste the line, press Enter. Keep the window open.</p>
+      <div class="row"><button class="btn small" data-copy-id="agent-cmd">Copy manual agent command</button></div>
+      <pre id="agent-cmd" class="hidden">{{AGENT_CMD}}</pre>
+    </div>
+
+    <div class="card">
+      <h2>Omarchy / Linux</h2>
+      <div class="row">{{LINUX_DOWNLOAD}}</div>
+      <pre id="linux-cmd">{{LINUX_CMD}}</pre>
+      <div class="row"><button class="btn small" data-copy-id="linux-cmd">Copy Linux command</button></div>
+      <p class="hint">Omarchy is Wayland: run this inside the desktop terminal, not over SSH. Install <code>wl-clipboard</code> first if clipboard delivery says it is missing (<code>sudo pacman -S wl-clipboard</code>). To keep the agent on after logout or reboot, enable desktop autologin and start the agent in the desktop session with <code>WAYLAND_DISPLAY</code> and <code>XDG_RUNTIME_DIR</code> set.</p>
+    </div>
+
+    <div class="card">
+      <h2>Omarchy hub (3060) · background service</h2>
+      <p class="hint">Use this on the Tool Hub. It downloads the Linux app to <code>~/.local/bin/fbx</code>, writes a systemd user service, and starts it. No sudo. Run it inside the Omarchy desktop terminal so clipboard works.</p>
+      <pre id="hub-cmd">{{HUB_CMD}}</pre>
+      <div class="row"><button class="btn small" data-copy-id="hub-cmd">Copy hub setup command</button></div>
+      <p class="hint">The hub appears in <b>Fleet</b> with live CPU, RAM, disk, uptime and tool tags. Check logs with <code>journalctl --user -u fbx-agent -f</code>. The agent never runs Freebuff accounts; it only lends tools through human-confirmed jobs.</p>
+    </div>
+
+    <div class="footer">
+      This link contains the panel token. Keep it on your home network and do not share it. Traffic uses plain HTTP, not HTTPS. If the link does not open on this PC, check that both PCs are on the same Wi-Fi and that Bufferx is allowed through the firewall on the panel PC. The panel PC is running Bufferx on port {{PORT}}.
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+  }
+  function copyFrom(id, btn) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var text = el.textContent;
+    var done = function () { var old = btn.textContent; btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = old; }, 1400); };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+    } else {
+      fallbackCopy(text); done();
+    }
+  }
+  document.querySelectorAll('[data-copy-id]').forEach(function (btn) {
+    btn.addEventListener('click', function () { copyFrom(btn.getAttribute('data-copy-id'), btn); });
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,656 @@
+//! Auto-discovery: read the machine, not the user.
+//!
+//! Reads the main Freebuff state, every profile state, project markers
+//! (`.freebuff/project-id`, `.freebuff/fbx-policy.json`) and git remotes.
+//! Writes a registry the panel can use. No tokens, no passwords.
+
+use crate::lock;
+use crate::proc;
+use crate::store;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+#[derive(Serialize, Clone, Debug)]
+pub struct Pc {
+    pub name: String,
+    pub os: String,
+    pub arch: String,
+    pub cpu: String,
+    pub ram_gb: f64,
+    pub user: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct ProfileInfo {
+    pub id: String,
+    pub label: String,
+    pub running: bool,
+    pub pid: Option<u32>,
+    pub port: Option<u16>,
+    pub account_ids: Vec<String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct AccountInfo {
+    pub id: String,
+    pub profiles: Vec<String>,
+    pub projects: usize,
+    pub exclusive: usize,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ProjectInfo {
+    pub path: String,
+    pub name: String,
+    pub id: Option<String>,
+    pub account_id: Option<String>,
+    pub api_host: Option<String>,
+    pub policy: String,
+    pub policy_file: bool,
+    pub allowed_accounts: Vec<String>,
+    pub exists: bool,
+    pub git_remote: Option<String>,
+    pub copies: Vec<String>,
+    /// PC that holds the live copy. Defaults to this PC for a local project.
+    #[serde(default)]
+    pub home_pc: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct Discovery {
+    pub version: u32,
+    pub generated: u64,
+    pub pc: Pc,
+    pub profiles: Vec<ProfileInfo>,
+    pub accounts: Vec<AccountInfo>,
+    pub projects: Vec<ProjectInfo>,
+    pub warnings: Vec<String>,
+}
+
+pub fn run() -> Discovery {
+    let mut warnings = Vec::new();
+    let mut projects: BTreeMap<String, ProjectInfo> = BTreeMap::new();
+    let pc_name = hostname();
+    let old_home = load_home_pcs();
+    let old_projects = load_registry_projects();
+
+    match lock::main_state_path() {
+        Ok(path) => {
+            if path.exists() {
+                read_state(&path, "main", &mut projects, &mut warnings);
+            } else {
+                warnings.push(format!("main state not found: {}", path.display()));
+            }
+        }
+        Err(e) => warnings.push(format!("main state: {}", e)),
+    }
+
+    let mut profiles = Vec::new();
+    for p in store::list().unwrap_or_default() {
+        let state = store::state_file(&p.id);
+        let account_ids = if state.exists() {
+            read_state(&state, &p.id, &mut projects, &mut warnings)
+        } else {
+            Vec::new()
+        };
+        let rs = store::read_run(&p.id);
+        let running = rs.as_ref().map(|r| proc::alive(r.pid)).unwrap_or(false);
+        profiles.push(ProfileInfo {
+            id: p.id.clone(),
+            label: if p.label.is_empty() {
+                p.id.clone()
+            } else {
+                p.label.clone()
+            },
+            running,
+            pid: if running { rs.as_ref().map(|r| r.pid) } else { None },
+            port: if running {
+                rs.as_ref().and_then(|r| r.port)
+            } else {
+                None
+            },
+            account_ids,
+        });
+    }
+
+    let mut project_list: Vec<ProjectInfo> = projects.into_values().collect();
+    for p in &mut project_list {
+        p.exists = Path::new(&p.path).exists();
+        p.git_remote = git_remote(&p.path);
+
+        let marker = Path::new(&p.path).join(".freebuff").join("project-id");
+        if let Ok(text) = fs::read_to_string(&marker) {
+            let text = text.trim();
+            if !text.is_empty() {
+                p.id = Some(text.to_string());
+            }
+        }
+
+        let policy_path = Path::new(&p.path)
+            .join(".freebuff")
+            .join("fbx-policy.json");
+        if policy_path.exists() {
+            p.policy_file = true;
+            if let Ok(text) = fs::read_to_string(&policy_path) {
+                if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                    if let Some(s) = v.get("policy").and_then(|x| x.as_str()) {
+                        p.policy = s.to_string();
+                    }
+                    if let Some(arr) = v
+                        .get("accounts")
+                        .or_else(|| v.get("allowed_accounts"))
+                        .or_else(|| v.get("allowedAccounts"))
+                        .and_then(|x| x.as_array())
+                    {
+                        p.allowed_accounts = arr
+                            .iter()
+                            .filter_map(|x| x.as_str())
+                            .map(String::from)
+                            .collect();
+                    }
+                }
+            }
+        }
+        if !p.policy_file || p.policy == "unknown" {
+            p.policy = if p.account_id.is_some() {
+                "exclusive".to_string()
+            } else {
+                "shared".to_string()
+            };
+        }
+        p.home_pc = pick_home_pc(&old_home, p.id.as_deref(), &p.path, &pc_name);
+    }
+    merge_registry_projects(&mut project_list, &old_projects, &pc_name);
+    project_list.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then(a.path.cmp(&b.path))
+    });
+
+    let mut accounts: BTreeMap<String, AccountInfo> = BTreeMap::new();
+    for p in &project_list {
+        if let Some(id) = &p.account_id {
+            let e = accounts.entry(id.clone()).or_insert_with(|| AccountInfo {
+                id: id.clone(),
+                profiles: Vec::new(),
+                projects: 0,
+                exclusive: 0,
+            });
+            e.projects += 1;
+            if p.policy == "exclusive" {
+                e.exclusive += 1;
+            }
+        }
+    }
+    for prof in &profiles {
+        for id in &prof.account_ids {
+            let e = accounts.entry(id.clone()).or_insert_with(|| AccountInfo {
+                id: id.clone(),
+                profiles: Vec::new(),
+                projects: 0,
+                exclusive: 0,
+            });
+            if !e.profiles.contains(&prof.id) {
+                e.profiles.push(prof.id.clone());
+            }
+        }
+    }
+
+    Discovery {
+        version: 1,
+        generated: store::now(),
+        pc: Pc {
+            name: pc_name,
+            os: std::env::consts::OS.to_string(),
+            arch: std::env::consts::ARCH.to_string(),
+            cpu: cpu_name(),
+            ram_gb: (ram_bytes() as f64 / (1024.0 * 1024.0 * 1024.0) * 10.0).round() / 10.0,
+            user: username(),
+        },
+        profiles,
+        accounts: accounts.into_values().collect(),
+        projects: project_list,
+        warnings,
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct AccountsFile {
+    version: u32,
+    accounts: Vec<AccountEntry>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct AccountEntry {
+    id: String,
+    #[serde(default)]
+    email: String,
+    #[serde(default)]
+    label: String,
+    #[serde(default)]
+    profiles: Vec<String>,
+    #[serde(default)]
+    projects: usize,
+}
+
+/// Write the account map. Keeps an email or label that is already there.
+pub fn save_accounts(d: &Discovery) -> Result<std::path::PathBuf, String> {
+    let path = store::accounts_path();
+    let mut old: BTreeMap<String, AccountEntry> = BTreeMap::new();
+    if let Ok(text) = fs::read_to_string(&path) {
+        if let Ok(file) = serde_json::from_str::<AccountsFile>(&text) {
+            for a in file.accounts {
+                old.insert(a.id.clone(), a);
+            }
+        }
+    }
+    let accounts = d
+        .accounts
+        .iter()
+        .map(|a| {
+            let prev = old.remove(&a.id);
+            AccountEntry {
+                id: a.id.clone(),
+                email: prev.as_ref().map(|p| p.email.clone()).unwrap_or_default(),
+                label: prev.as_ref().map(|p| p.label.clone()).unwrap_or_default(),
+                profiles: a.profiles.clone(),
+                projects: a.projects,
+            }
+        })
+        .collect();
+    let file = AccountsFile {
+        version: 1,
+        accounts,
+    };
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let text = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
+    fs::write(&path, text).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+pub fn save(d: &Discovery) -> Result<std::path::PathBuf, String> {
+    let path = store::registry_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let text = serde_json::to_string_pretty(d).map_err(|e| e.to_string())?;
+    fs::write(&path, text).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+fn read_state(
+    path: &Path,
+    source: &str,
+    out: &mut BTreeMap<String, ProjectInfo>,
+    warnings: &mut Vec<String>,
+) -> Vec<String> {
+    let mut ids = Vec::new();
+    let text = match fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) => {
+            warnings.push(format!("cannot read {}: {}", path.display(), e));
+            return ids;
+        }
+    };
+    let v: Value = match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(e) => {
+            warnings.push(format!("bad json in {}: {}", path.display(), e));
+            return ids;
+        }
+    };
+    let projects = match v.get("projects").and_then(|p| p.as_object()) {
+        Some(p) => p,
+        None => return ids,
+    };
+    for (key, rec) in projects {
+        let name = rec
+            .get("name")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string();
+        let id = rec.get("id").and_then(|x| x.as_str()).map(String::from);
+        let account = rec
+            .get("accountId")
+            .and_then(|x| x.as_str())
+            .map(String::from);
+        let api = rec.get("apiHost").and_then(|x| x.as_str()).map(String::from);
+        let source_path = rec
+            .get("sources")
+            .and_then(|s| s.as_array())
+            .and_then(|a| {
+                a.iter()
+                    .find_map(|x| x.get("localPath").and_then(|v| v.as_str()))
+            })
+            .map(String::from);
+        if let Some(a) = &account {
+            if !ids.contains(a) {
+                ids.push(a.clone());
+            }
+        }
+        let entry = out
+            .entry(lock::norm(key))
+            .or_insert_with(|| ProjectInfo {
+                path: source_path.clone().unwrap_or_else(|| key.clone()),
+                name: name.clone(),
+                id: id.clone(),
+                account_id: account.clone(),
+                api_host: api.clone(),
+                policy: "unknown".to_string(),
+                policy_file: false,
+                allowed_accounts: Vec::new(),
+                exists: false,
+                git_remote: None,
+                copies: Vec::new(),
+                home_pc: String::new(),
+            });
+        if let Some(sp) = &source_path {
+            if entry.path == *key {
+                entry.path = sp.clone();
+            }
+        }
+        if entry.name.is_empty() {
+            entry.name = name;
+        }
+        if entry.id.is_none() {
+            entry.id = id;
+        }
+        if entry.account_id.is_none() {
+            entry.account_id = account;
+        }
+        if entry.api_host.is_none() {
+            entry.api_host = api;
+        }
+        if !entry.copies.contains(&source.to_string()) {
+            entry.copies.push(source.to_string());
+        }
+    }
+    ids
+}
+
+/// Read the last registry's project records. Live state wins, but records that
+/// exist only in the registry are kept so a missing state file cannot drop them.
+fn load_registry_projects() -> Vec<ProjectInfo> {
+    let text = match fs::read_to_string(store::registry_path()) {
+        Ok(t) => t,
+        Err(_) => return Vec::new(),
+    };
+    let v: Value = match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(_) => return Vec::new(),
+    };
+    v.get("projects")
+        .and_then(|x| x.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|p| serde_json::from_value::<ProjectInfo>(p.clone()).ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn same_project(a: &ProjectInfo, b: &ProjectInfo) -> bool {
+    if let (Some(x), Some(y)) = (&a.id, &b.id) {
+        if x == y {
+            return true;
+        }
+    }
+    lock::norm(&a.path) == lock::norm(&b.path)
+}
+
+fn merge_registry_projects(live: &mut Vec<ProjectInfo>, old: &[ProjectInfo], pc: &str) {
+    for rec in old {
+        if let Some(cur) = live.iter_mut().find(|p| same_project(p, rec)) {
+            if cur.home_pc.is_empty() && !rec.home_pc.is_empty() {
+                cur.home_pc = rec.home_pc.clone();
+            }
+            for c in &rec.copies {
+                if !cur.copies.contains(c) {
+                    cur.copies.push(c.clone());
+                }
+            }
+        } else {
+            let mut added = rec.clone();
+            added.exists = Path::new(&added.path).exists();
+            if added.home_pc.is_empty() {
+                added.home_pc = pc.to_string();
+            }
+            live.push(added);
+        }
+    }
+}
+
+/// Read `home_pc` values from the last registry so a later rerun does not
+/// overwrite a home PC chosen for a project.
+fn load_home_pcs() -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let text = match fs::read_to_string(store::registry_path()) {
+        Ok(t) => t,
+        Err(_) => return out,
+    };
+    let v: Value = match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(_) => return out,
+    };
+    if let Some(arr) = v.get("projects").and_then(|x| x.as_array()) {
+        for p in arr {
+            let home = p
+                .get("home_pc")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .trim();
+            if home.is_empty() {
+                continue;
+            }
+            if let Some(id) = p.get("id").and_then(|x| x.as_str()) {
+                out.insert(format!("id:{}", id), home.to_string());
+            }
+            if let Some(path) = p.get("path").and_then(|x| x.as_str()) {
+                out.insert(format!("path:{}", lock::norm(path)), home.to_string());
+            }
+        }
+    }
+    out
+}
+
+fn pick_home_pc(old: &BTreeMap<String, String>, id: Option<&str>, path: &str, pc: &str) -> String {
+    if let Some(id) = id {
+        if let Some(home) = old.get(&format!("id:{}", id)) {
+            return home.clone();
+        }
+    }
+    if let Some(home) = old.get(&format!("path:{}", lock::norm(path))) {
+        return home.clone();
+    }
+    pc.to_string()
+}
+
+fn git_remote(path: &str) -> Option<String> {
+    let cfg = Path::new(path).join(".git").join("config");
+    let text = fs::read_to_string(cfg).ok()?;
+    let mut in_origin = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            in_origin = t.eq_ignore_ascii_case("[remote \"origin\"]");
+        } else if in_origin {
+            if let Some(url) = t.strip_prefix("url =") {
+                return Some(sanitize_remote(url.trim()));
+            }
+        }
+    }
+    None
+}
+
+/// Drop userinfo from a remote URL so a token can never reach the registry.
+fn sanitize_remote(url: &str) -> String {
+    if let Some((scheme, rest)) = url.split_once("://") {
+        if let Some(at) = rest.find('@') {
+            let slash = rest.find('/').unwrap_or(rest.len());
+            if at < slash {
+                return format!("{}://{}", scheme, &rest[at + 1..]);
+            }
+        }
+    }
+    url.to_string()
+}
+
+fn hostname() -> String {
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_else(|_| {
+            fs::read_to_string("/etc/hostname")
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default()
+        })
+}
+
+fn username() -> String {
+    std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .unwrap_or_default()
+}
+
+#[cfg(windows)]
+fn ram_bytes() -> u64 {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    unsafe {
+        let mut m: MEMORYSTATUSEX = std::mem::zeroed();
+        m.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+        if GlobalMemoryStatusEx(&mut m) != 0 {
+            m.ullTotalPhys
+        } else {
+            0
+        }
+    }
+}
+
+#[cfg(unix)]
+fn ram_bytes() -> u64 {
+    if let Ok(text) = fs::read_to_string("/proc/meminfo") {
+        for line in text.lines() {
+            if let Some(rest) = line.strip_prefix("MemTotal:") {
+                let kb: u64 = rest
+                    .split_whitespace()
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0);
+                return kb.saturating_mul(1024);
+            }
+        }
+    }
+    0
+}
+
+#[cfg(windows)]
+fn cpu_name() -> String {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    let sub = wide("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0");
+    let val = wide("ProcessorNameString");
+    let mut buf = [0u16; 256];
+    let mut len = (buf.len() * 2) as u32;
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            sub.as_ptr(),
+            val.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr() as *mut _,
+            &mut len,
+        )
+    };
+    if rc == 0 {
+        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        String::from_utf16_lossy(&buf[..end])
+    } else {
+        std::env::var("PROCESSOR_IDENTIFIER").unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{merge_registry_projects, pick_home_pc, sanitize_remote, ProjectInfo};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn strips_userinfo() {
+        assert_eq!(
+            sanitize_remote("https://user:token@github.com/a/b.git"),
+            "https://github.com/a/b.git"
+        );
+        assert_eq!(
+            sanitize_remote("git@github.com:a/b.git"),
+            "git@github.com:a/b.git"
+        );
+    }
+
+    #[test]
+    fn home_pc_is_kept_and_defaults_to_this_pc() {
+        let mut old = BTreeMap::new();
+        old.insert("id:p1".to_string(), "HUB".to_string());
+        old.insert("path:c:/work/a".to_string(), "OLD".to_string());
+        assert_eq!(pick_home_pc(&old, Some("p1"), "C:/work/b", "THIS"), "HUB");
+        assert_eq!(pick_home_pc(&old, None, "c:/work/a", "THIS"), "OLD");
+        assert_eq!(pick_home_pc(&old, Some("p2"), "C:/work/c", "THIS"), "THIS");
+    }
+
+    fn rec(id: &str, path: &str, home: &str, copies: &[&str]) -> ProjectInfo {
+        ProjectInfo {
+            path: path.into(),
+            name: id.into(),
+            id: Some(id.into()),
+            account_id: None,
+            api_host: None,
+            policy: "exclusive".into(),
+            policy_file: false,
+            allowed_accounts: Vec::new(),
+            exists: false,
+            git_remote: None,
+            copies: copies.iter().map(|s| s.to_string()).collect(),
+            home_pc: home.into(),
+        }
+    }
+
+    #[test]
+    fn merge_keeps_registry_only_projects_and_home_pc() {
+        let mut live = vec![rec("p1", "C:/work/a", "", &["main"])];
+        let old = vec![
+            rec("p1", "C:/work/a", "HUB", &["main", "profile-x"]),
+            rec("p2", "C:/work/missing", "HUB", &["archive"]),
+        ];
+        merge_registry_projects(&mut live, &old, "THIS");
+        assert_eq!(live.len(), 2);
+        assert_eq!(live[0].home_pc, "HUB");
+        assert_eq!(live[0].copies, vec!["main", "profile-x"]);
+        let p2 = live.iter().find(|p| p.id.as_deref() == Some("p2")).unwrap();
+        assert_eq!(p2.home_pc, "HUB");
+        assert!(!p2.exists);
+        assert_eq!(p2.copies, vec!["archive"]);
+    }
+}
+
+#[cfg(unix)]
+fn cpu_name() -> String {
+    if let Ok(text) = fs::read_to_string("/proc/cpuinfo") {
+        for line in text.lines() {
+            if let Some(rest) = line.strip_prefix("model name") {
+                if let Some((_, v)) = rest.split_once(':') {
+                    return v.trim().to_string();
+                }
+            }
+        }
+    }
+    std::env::var("PROCESSOR_IDENTIFIER").unwrap_or_default()
+}

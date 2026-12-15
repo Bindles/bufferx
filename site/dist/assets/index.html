@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bufferx - the control room for Freebuff work</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="description" content="Bufferx is the local-first control room for Freebuff work across your own accounts and PCs. One Drive view, paired PCs, recap, and human-confirmed jobs.">
+<style>
+:root{
+  --bg:#080b14;--bg2:#0d1220;--panel:#121827;--panel2:#182033;--line:#263047;--line2:#33415e;
+  --text:#eef1f8;--muted:#9aa6c0;--dim:#71809c;
+  --blue:#7aa2f7;--cyan:#2ac3de;--green:#3ecf8e;--amber:#e0af68;--red:#f7768e;--purple:#bb9af7;
+  --radius:18px;--max:1160px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:
+  radial-gradient(900px 520px at 12% -8%,rgba(122,162,247,.24),transparent 62%),
+  radial-gradient(760px 480px at 92% 2%,rgba(187,154,247,.18),transparent 58%),
+  radial-gradient(700px 500px at 55% 100%,rgba(62,207,142,.08),transparent 60%),
+  var(--bg)}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 24px}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",Menlo,monospace}
+.skip{position:absolute;left:-999px;top:8px;background:var(--panel);padding:8px 12px;border-radius:8px;z-index:20}
+.skip:focus{left:12px}
+header.top{position:sticky;top:0;z-index:10;background:rgba(8,11,20,.78);backdrop-filter:blur(12px);border-bottom:1px solid rgba(38,48,71,.7)}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:18px;height:68px}
+.brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:19px;letter-spacing:-.02em}
+.logo{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:#07101a;font-weight:900;font-size:15px;letter-spacing:-.04em;background:linear-gradient(135deg,var(--blue),var(--green));box-shadow:0 8px 22px rgba(122,162,247,.32)}
+.nav-links{display:flex;gap:22px;font-size:14px;color:var(--muted)}
+.nav-links a:hover{color:var(--text)}
+.nav-cta{font-size:13.5px;font-weight:650;padding:8px 14px;border:1px solid var(--line2);border-radius:999px;background:rgba(24,32,51,.75)}
+.nav-cta:hover{border-color:rgba(122,162,247,.6)}
+@media(max-width:760px){.nav-links{display:none}}
+section{padding:84px 0}
+@media(max-width:700px){section{padding:58px 0}}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:var(--blue)}
+.dot{width:7px;height:7px;border-radius:999px;background:var(--green);box-shadow:0 0 0 4px rgba(62,207,142,.15)}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:rgba(18,24,39,.8);color:var(--muted);font-size:12.5px}
+h1{font-size:clamp(36px,5.4vw,64px);line-height:1.04;letter-spacing:-.045em;margin:18px 0 18px;font-weight:820}
+h1 .grad{background:linear-gradient(100deg,#9db9ff 0%,#61e0b1 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{font-size:clamp(27px,3.3vw,40px);line-height:1.12;letter-spacing:-.03em;margin:10px 0 12px;font-weight:790}
+h3{font-size:17px;margin:0 0 6px;letter-spacing:-.01em}
+p{margin:0 0 14px;color:var(--muted)}
+.hero{padding:76px 0 60px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,.98fr);gap:52px;align-items:center}
+@media(max-width:980px){.hero-grid{grid-template-columns:1fr;gap:38px}}
+.hero p.lead{font-size:18px;line-height:1.6;max-width:560px;color:#b9c3d8}
+.hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 18px;border-radius:12px;font-weight:700;font-size:14.5px;border:1px solid transparent;transition:transform .15s ease,border-color .15s ease,background .15s ease}
+.btn:hover{transform:translateY(-1px)}
+.btn-primary{background:linear-gradient(135deg,#7aa2f7,#6ad9b3);color:#061019;box-shadow:0 12px 28px rgba(122,162,247,.25)}
+.btn-ghost{background:rgba(18,24,39,.75);border-color:var(--line2);color:var(--text)}
+.meta-row{display:flex;flex-wrap:wrap;gap:18px;margin-top:26px;color:var(--dim);font-size:13px}
+.meta-row b{color:var(--text);font-weight:650}
+
+/* Drive mock */
+.mock{border:1px solid var(--line);border-radius:22px;background:linear-gradient(180deg,rgba(20,27,45,.95),rgba(12,17,30,.96));box-shadow:0 30px 80px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.04);padding:16px;position:relative}
+.mock::after{content:"";position:absolute;inset:0;border-radius:22px;pointer-events:none;box-shadow:inset 0 0 0 1px rgba(122,162,247,.08)}
+.mock-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;padding:2px 2px 0}
+.mock-title{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.mock-chip{font-size:11px;color:var(--green);border:1px solid rgba(62,207,142,.3);background:rgba(62,207,142,.08);padding:3px 8px;border-radius:999px}
+.mock-actions{display:flex;gap:6px;margin-bottom:12px}
+.mock-btn{font-size:10.5px;font-weight:700;padding:5px 9px;border-radius:8px;border:1px solid var(--line2);background:rgba(24,32,51,.8);color:var(--muted)}
+.mock-btn.primary{background:rgba(122,162,247,.16);border-color:rgba(122,162,247,.5);color:#cfe0ff}
+.mock-needs{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid rgba(224,175,104,.28);background:rgba(224,175,104,.07);border-radius:11px;margin-bottom:11px}
+.mock-needs-label{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--amber);white-space:nowrap}
+.mock-need{font-size:10.5px;color:#f3dfc0;background:rgba(224,175,104,.11);border:1px solid rgba(224,175,104,.22);padding:3px 8px;border-radius:7px;white-space:nowrap}
+.mock-lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.lane{border:1px solid var(--line);border-radius:13px;background:rgba(15,21,35,.92);padding:11px}
+.lane.running{border-color:rgba(62,207,142,.28);box-shadow:inset 0 0 0 1px rgba(62,207,142,.06)}
+.lane.selected{border-color:rgba(122,162,247,.55);box-shadow:0 0 0 1px rgba(122,162,247,.28),0 8px 22px rgba(122,162,247,.08)}
+.lane-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.lane-key{width:18px;height:18px;display:grid;place-items:center;border-radius:6px;background:var(--panel2);border:1px solid var(--line);color:var(--dim);font-size:9.5px;font-weight:700}
+.state-pill{display:inline-flex;align-items:center;gap:5px;font-size:9.5px;font-weight:750;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.state-pill.on{border-color:rgba(62,207,142,.35);color:#9beac6;background:rgba(62,207,142,.07)}
+.state-pill .d{width:5px;height:5px;border-radius:99px;background:var(--green)}
+.state-pill .d.off{background:var(--dim)}
+.lane-id{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.avatar{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:9.5px;font-weight:800;color:#061019;background:linear-gradient(135deg,#7aa2f7,#2ac3de)}
+.avatar.g{background:linear-gradient(135deg,#3ecf8e,#2ac3de)}
+.avatar.p{background:linear-gradient(135deg,#bb9af7,#7aa2f7)}
+.avatar.a{background:linear-gradient(135deg,#e0af68,#f7768e)}
+.lane-id b{display:block;font-size:12px;line-height:1.2}
+.lane-id small{display:block;color:var(--dim);font-size:9.5px}
+.lane-state{font-size:10.5px;color:var(--muted);margin-bottom:6px}
+.lane-line{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9.5px;color:#8fa0c0;background:rgba(8,11,20,.6);border:1px solid rgba(38,48,71,.75);border-radius:7px;padding:5px 7px;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lane-foot{display:flex;gap:5px;flex-wrap:wrap}
+.mini-chip{font-size:9px;padding:2px 6px;border-radius:5px;background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
+.mini-chip.good{color:#9beac6;border-color:rgba(62,207,142,.3)}
+.lane-actions{display:flex;gap:5px;margin-top:9px}
+.lane-btn{font-size:9.5px;font-weight:750;padding:4px 8px;border-radius:6px;background:var(--panel2);border:1px solid var(--line2);color:var(--muted)}
+.lane-btn.go{background:rgba(122,162,247,.16);border-color:rgba(122,162,247,.5);color:#cfe0ff}
+.hero-note{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:14px;color:var(--dim);font-size:11.5px}
+
+/* stats */
+.stats-band{padding:0 0 24px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media(max-width:800px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{border:1px solid var(--line);border-radius:14px;background:rgba(18,24,39,.62);padding:16px 18px}
+.stat .k{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);font-weight:700}
+.stat .v{font-size:26px;font-weight:790;letter-spacing:-.03em;margin:3px 0 1px}
+.stat .s{font-size:12px;color:var(--dim)}
+
+/* feature grid */
+.section-head{max-width:700px;margin-bottom:34px}
+.section-head p{font-size:16.5px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media(max-width:940px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.grid3{grid-template-columns:1fr}}
+.card{border:1px solid var(--line);border-radius:var(--radius);background:linear-gradient(180deg,rgba(20,27,45,.8),rgba(13,18,32,.82));padding:22px;transition:border-color .18s ease,transform .18s ease}
+.card:hover{border-color:var(--line2);transform:translateY(-2px)}
+.ico{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;margin-bottom:14px;background:rgba(122,162,247,.1);border:1px solid rgba(122,162,247,.22);color:#a9c2ff}
+.ico.g{background:rgba(62,207,142,.09);border-color:rgba(62,207,142,.25);color:#86ebc4}
+.ico.a{background:rgba(224,175,104,.09);border-color:rgba(224,175,104,.25);color:#efc88c}
+.ico.p{background:rgba(187,154,247,.1);border-color:rgba(187,154,247,.25);color:#d3b7ff}
+.ico svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.card p{font-size:14.5px;margin:0;color:var(--muted)}
+.card .tagline{display:inline-block;margin-top:12px;font-size:11.5px;color:var(--dim)}
+
+/* how */
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;counter-reset:step}
+@media(max-width:800px){.steps{grid-template-columns:1fr}}
+.step{border:1px solid var(--line);border-radius:var(--radius);padding:24px;background:rgba(13,18,32,.65);position:relative;overflow:hidden}
+.step-num{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;font-weight:800;color:var(--blue);letter-spacing:.06em;margin-bottom:14px;display:inline-block;padding:3px 8px;border-radius:6px;border:1px solid rgba(122,162,247,.25);background:rgba(122,162,247,.08)}
+.step p{font-size:14.5px;margin:0}
+.code-block{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:26px;padding:16px 18px;border-radius:14px;border:1px solid var(--line2);background:rgba(6,9,16,.72);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13.5px;color:#c6d3ee}
+.code-block .cmt{color:var(--dim)}
+.code-block .prompt{color:var(--green)}
+.honest{border:1px solid rgba(224,175,104,.22);border-radius:22px;background:linear-gradient(135deg,rgba(224,175,104,.07),rgba(18,24,39,.55) 45%);padding:32px}
+.honest h2{margin-top:8px}
+.honest-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px;margin-top:18px;padding:0;list-style:none}
+@media(max-width:760px){.honest-list{grid-template-columns:1fr}}
+.honest-list li{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;color:#cdd5e5}
+.honest-list .check{flex:none;width:20px;height:20px;border-radius:99px;display:grid;place-items:center;background:rgba(62,207,142,.12);border:1px solid rgba(62,207,142,.3);color:var(--green);font-size:11px;margin-top:2px}
+
+/* roadmap */
+.roadmap-top{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:26px}
+.roadmap-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:760px){.roadmap-grid{grid-template-columns:1fr}}
+.ms{border:1px solid var(--line);border-radius:14px;background:rgba(18,24,39,.62);padding:15px 16px}
+.ms-top{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--dim);margin-bottom:6px}
+.ms-top b{color:var(--text);font-weight:700}
+.ms-name{font-size:14px;font-weight:650;margin-bottom:9px}
+.ms-bar{height:7px;border-radius:999px;background:#141b2c;border:1px solid var(--line);overflow:hidden}
+.ms-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--blue),var(--green));min-width:2px}
+.ms-foot{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;color:var(--dim);margin-top:7px}
+
+footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);font-size:13px}
+.foot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}
+.foot a{color:var(--muted)}
+.foot a:hover{color:var(--text)}
+.note{font-size:12px;color:var(--dim);margin-top:10px}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap nav">
+    <a class="brand" href="#top" aria-label="Bufferx home"><span class="logo">Bx</span><span>Bufferx</span></a>
+    <nav class="nav-links" aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#honest">Honest use</a>
+      <a href="#roadmap">Roadmap</a>
+    </nav>
+    <a class="nav-cta" href="#start">Quick start</a>
+  </div>
+</header>
+
+<main id="main">
+<div id="top"></div>
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <span class="pill"><span class="dot"></span> Private preview &middot; v0.1.0 &middot; Windows + Linux</span>
+      <h1>One calm control room for <span class="grad">Freebuff work</span> across your PCs.</h1>
+      <p class="lead">Bufferx gives you one Drive view for your accounts, one panel for your PCs, and one place to move files, clipboard text and recaps. It drives the real Freebuff apps. You stay in control.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#how">See how it works</a>
+        <a class="btn btn-ghost" href="#roadmap">View the roadmap</a>
+      </div>
+      <div class="meta-row">
+        <span><b>Local-first</b> &middot; data stays on your PCs</span>
+        <span><b>No prompt box</b> &middot; you type in Freebuff</span>
+        <span><b>Token-gated</b> &middot; every panel and API route</span>
+      </div>
+    </div>
+
+    <div>
+      <div class="mock" role="img" aria-label="Bufferx Drive view mockup: four account lanes with the needs-you strip and details actions">
+        <div class="mock-top">
+          <span class="mock-title"><span class="dot"></span> Drive &middot; control center</span>
+          <span class="mock-chip">2 / 4 running</span>
+        </div>
+        <div class="mock-actions">
+          <span class="mock-btn primary">Start all</span><span class="mock-btn">Stop all</span><span class="mock-btn">+ Add account</span>
+        </div>
+        <div class="mock-needs">
+          <span class="mock-needs-label">Needs you</span>
+          <span class="mock-need">Alex is not signed in</span>
+          <span class="mock-need">Ops needs a look</span>
+        </div>
+        <div class="mock-lanes">
+          <div class="lane running selected">
+            <div class="lane-top"><span class="lane-key">1</span><span class="state-pill on"><span class="d"></span>Running</span></div>
+            <div class="lane-id"><span class="avatar">AL</span><div><b>Alex</b><small>@alex &middot; Alex</small></div></div>
+            <div class="lane-state">Running &middot; port 52450</div>
+            <div class="lane-line">Ready. Waiting for input in the real window.</div>
+            <div class="lane-foot"><span class="mini-chip">Today 2h 14m</span><span class="mini-chip">312 MB</span></div>
+            <div class="lane-actions"><span class="lane-btn go">Open window</span><span class="lane-btn">Details</span></div>
+          </div>
+          <div class="lane running">
+            <div class="lane-top"><span class="lane-key">2</span><span class="state-pill on"><span class="d"></span>Running</span></div>
+            <div class="lane-id"><span class="avatar g">SA</span><div><b>Sam</b><small>@sam &middot; Sam</small></div></div>
+            <div class="lane-state">Running &middot; port 52461</div>
+            <div class="lane-line">Tool call finished. Checking project files.</div>
+            <div class="lane-foot"><span class="mini-chip">Today 1h 02m</span><span class="mini-chip">287 MB</span></div>
+            <div class="lane-actions"><span class="lane-btn go">Open window</span><span class="lane-btn">Details</span></div>
+          </div>
+          <div class="lane">
+            <div class="lane-top"><span class="lane-key">3</span><span class="state-pill"><span class="d off"></span>Stopped</span></div>
+            <div class="lane-id"><span class="avatar p">WO</span><div><b>Work</b><small>@work</small></div></div>
+            <div class="lane-state">Stopped &middot; signed in</div>
+            <div class="lane-line">Last session closed cleanly.</div>
+            <div class="lane-foot"><span class="mini-chip">Today 38m</span></div>
+            <div class="lane-actions"><span class="lane-btn go">Start</span><span class="lane-btn">Details</span></div>
+          </div>
+          <div class="lane">
+            <div class="lane-top"><span class="lane-key">4</span><span class="state-pill"><span class="d off"></span>Stopped</span></div>
+            <div class="lane-id"><span class="avatar a">OP</span><div><b>Ops</b><small>@ops</small></div></div>
+            <div class="lane-state">Stopped after errors in its log</div>
+            <div class="lane-line">Sign in once in the real Freebuff window.</div>
+            <div class="lane-foot"><span class="mini-chip">Today 0m</span><span class="mini-chip">Not signed in</span></div>
+            <div class="lane-actions"><span class="lane-btn go">Sign in / Start</span><span class="lane-btn">Details</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="hero-note"><span class="dot"></span> Press 1-4 to select a lane, Enter to start or focus, Esc to close details.</div>
+    </div>
+  </div>
+</section>
+
+<section class="stats-band" aria-label="Project progress">
+  <div class="wrap stats">
+    <div class="stat"><div class="k">Required tasks done</div><div class="v">40 / 187</div><div class="s">21.4% of required scope</div></div>
+    <div class="stat"><div class="k">Focused days done</div><div class="v">37.8</div><div class="s">171.1 days left in required scope</div></div>
+    <div class="stat"><div class="k">Milestones</div><div class="v">1 / 13</div><div class="s">Product milestones with progress</div></div>
+    <div class="stat"><div class="k">Board updated</div><div class="v">2026-12-15</div><div class="s">Generated from the shared kanban</div></div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">What it does</span>
+      <h2>Small on the surface. Solid underneath.</h2>
+      <p>Drive is the default view. Everything else is one tab away when you need it, and out of the way when you do not.</p>
+    </div>
+    <div class="grid3">
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+        <h3>Drive view</h3>
+        <p>Up to four account lanes, one main action, last log line, today's time and a details drawer. Keyboard first: 1-4, Enter, Esc. Needs-you items sit in one strip.</p>
+        <span class="tagline">Default tab &middot; Tiles view planned</span>
+      </article>
+      <article class="card">
+        <div class="ico g"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 10.8 15.7 7M8.3 13.2l7.4 3.8"/></svg></div>
+        <h3>Network and Pair a PC</h3>
+        <p>See PCs and phones on your Wi-Fi, pair another PC with one join link, and move clipboard text and files (up to 16 MB) between joined PCs. Old agents show a clear update path.</p>
+        <span class="tagline">Home LAN only &middot; plain HTTP warning shown</span>
+      </article>
+      <article class="card">
+        <div class="ico p"><svg viewBox="0 0 24 24"><path d="M4 7h10M4 12h16M4 17h7"/><path d="m17 15 3 2-3 2"/></svg></div>
+        <h3>Move workflow</h3>
+        <p>Bring accounts and projects that already live on this PC into Bufferx. Create a profile per account, sign in once in the real window, scan folders, and know when the old workflow can retire.</p>
+        <span class="tagline">Read-only plan &middot; never copies logins</span>
+      </article>
+      <article class="card">
+        <div class="ico a"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></div>
+        <h3>Work and files across PCs</h3>
+        <p>Queue a shell or tool command that you confirm by hand. A free PC with the right tags runs it, and changed files come back for Apply or Discard. Search one shared file map.</p>
+        <span class="tagline">Human-confirmed jobs &middot; not Freebuff prompts</span>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></div>
+        <h3>Fleet and live stats</h3>
+        <p>Every joined PC sends CPU, memory, disk, uptime and its installed tools on each heartbeat. See which PC is free, what it can run, and how long a job usually waits.</p>
+        <span class="tagline">Read-only stats &middot; no file bodies sent</span>
+      </article>
+      <article class="card">
+        <div class="ico g"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-3-6 3z"/><path d="M9 8h6M9 12h4"/></svg></div>
+        <h3>Recap and journal</h3>
+        <p>See what got done today, last session and this week from local sessions, jobs and your notes. Export Markdown or one self-contained HTML page. Nothing uploads by itself.</p>
+        <span class="tagline">Local history &middot; opt-in export</span>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">How it works</span>
+      <h2>Three steps. No extra Windows users.</h2>
+      <p>Each profile has its own data folder and its own Freebuff login. Bufferx reads the same log and process signals the CLI uses.</p>
+    </div>
+    <div class="steps">
+      <article class="step">
+        <span class="step-num">STEP 01</span>
+        <h3>Start the panel on one PC</h3>
+        <p>Run <span class="mono">fbx panel --lan</span>. It binds your home network, creates or reuses a shared token, saves the panel and join links, and opens on Drive. The local PC is also a worker.</p>
+      </article>
+      <article class="step">
+        <span class="step-num">STEP 02</span>
+        <h3>Pair your other PCs</h3>
+        <p>Open the join link on the other PC. On Windows it runs a one-click script; on Linux it installs a small agent or a systemd user service. The PC appears with live stats and tool tags.</p>
+      </article>
+      <article class="step">
+        <span class="step-num">STEP 03</span>
+        <h3>Do the work in the real apps</h3>
+        <p>Press Sign in / Start. The real Freebuff window opens. Type every prompt there. Use Bufferx to see state, open the right window, move files and clipboard text, and write your recap.</p>
+      </article>
+    </div>
+    <div class="code-block" id="start">
+      <div><span class="prompt">$</span> fbx panel --lan --port 8788<br><span class="cmt"># open the printed link &rarr; Network &rarr; Pair a PC</span></div>
+      <span class="pill">Windows and Linux build</span>
+    </div>
+  </div>
+</section>
+
+<section id="honest">
+  <div class="wrap">
+    <div class="honest">
+      <span class="eyebrow" style="color:var(--amber)">Honest use</span>
+      <h2>Runs the official apps. Does not cross the line.</h2>
+      <p>Bufferx is a control surface for real Freebuff sessions that a person starts. It never acts as a Freebuff client, never writes prompts, and never touches login secrets.</p>
+      <ul class="honest-list">
+        <li><span class="check">&#10003;</span><span><b>Official Freebuff apps only.</b> Every session and prompt starts by a human in the real window.</span></li>
+        <li><span class="check">&#10003;</span><span><b>One account = one person.</b> One profile per account. Never copy accounts or share logins.</span></li>
+        <li><span class="check">&#10003;</span><span><b>No prompt box, no bots, no limit bypass.</b> No custom client, no synthetic input, no auto-start.</span></li>
+        <li><span class="check">&#10003;</span><span><b>Secrets stay home.</b> Tokens and profiles stay on your PCs. No password is stored anywhere.</span></li>
+        <li><span class="check">&#10003;</span><span><b>Plain HTTP on your LAN.</b> Use LAN mode on your home network only. Treat the shared token like a password.</span></li>
+        <li><span class="check">&#10003;</span><span><b>Readable by design.</b> Every tab says what it does, what it sends, and what it does not do.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="roadmap">
+  <div class="wrap">
+    <div class="roadmap-top">
+      <div class="section-head" style="margin-bottom:0">
+        <span class="eyebrow">Roadmap</span>
+        <h2>Built in the open, one card at a time.</h2>
+        <p>Progress comes from the shared kanban board. The board updates on every merged card; this page shows a snapshot at build time.</p>
+      </div>
+    </div>
+    <div class="roadmap-grid"><article class="ms" data-ms="M0"><div class="ms-top"><b>M0</b><span>14/14 tasks</span></div><div class="ms-name">Core, CLI, docs, board</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Core, CLI, docs, board progress"><i style="width:100%"></i></div><div class="ms-foot"><span>0 d left</span><span>100%</span></div></article><article class="ms" data-ms="M1"><div class="ms-top"><b>M1</b><span>1/16 tasks</span></div><div class="ms-name">Ownership and registry</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="7" aria-label="Ownership and registry progress"><i style="width:7%"></i></div><div class="ms-foot"><span>14.1 d left</span><span>7%</span></div></article><article class="ms" data-ms="M2"><div class="ms-top"><b>M2</b><span>0/16 tasks</span></div><div class="ms-name">Drive view (default)</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Drive view (default) progress"><i style="width:0%"></i></div><div class="ms-foot"><span>16.8 d left</span><span>0%</span></div></article><article class="ms" data-ms="M3"><div class="ms-top"><b>M3</b><span>0/10 tasks</span></div><div class="ms-name">Tiles view (opt-in)</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Tiles view (opt-in) progress"><i style="width:0%"></i></div><div class="ms-foot"><span>11.5 d left</span><span>0%</span></div></article><article class="ms" data-ms="M4"><div class="ms-top"><b>M4</b><span>0/8 tasks</span></div><div class="ms-name">Co-driver</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Co-driver progress"><i style="width:0%"></i></div><div class="ms-foot"><span>9.5 d left</span><span>0%</span></div></article><article class="ms" data-ms="M5"><div class="ms-top"><b>M5</b><span>0/12 tasks</span></div><div class="ms-name">Where engine</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Where engine progress"><i style="width:0%"></i></div><div class="ms-foot"><span>14.5 d left</span><span>0%</span></div></article><article class="ms" data-ms="M6"><div class="ms-top"><b>M6</b><span>0/15 tasks</span></div><div class="ms-name">Phone and remote</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Phone and remote progress"><i style="width:0%"></i></div><div class="ms-foot"><span>18.5 d left</span><span>0%</span></div></article><article class="ms" data-ms="M7"><div class="ms-top"><b>M7</b><span>0/17 tasks</span></div><div class="ms-name">Transfers and live copy</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Transfers and live copy progress"><i style="width:0%"></i></div><div class="ms-foot"><span>23 d left</span><span>0%</span></div></article><article class="ms" data-ms="M8"><div class="ms-top"><b>M8</b><span>0/13 tasks</span></div><div class="ms-name">Fleet and shares</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Fleet and shares progress"><i style="width:0%"></i></div><div class="ms-foot"><span>17.3 d left</span><span>0%</span></div></article><article class="ms" data-ms="M9"><div class="ms-top"><b>M9</b><span>1/8 tasks</span></div><div class="ms-name">Freebuff upstream</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="9" aria-label="Freebuff upstream progress"><i style="width:9%"></i></div><div class="ms-foot"><span>5.2 d left</span><span>9%</span></div></article><article class="ms" data-ms="M11"><div class="ms-top"><b>M11</b><span>1/9 tasks</span></div><div class="ms-name">Release</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="6" aria-label="Release progress"><i style="width:6%"></i></div><div class="ms-foot"><span>7.2 d left</span><span>6%</span></div></article><article class="ms" data-ms="M12"><div class="ms-top"><b>M12</b><span>1/22 tasks</span></div><div class="ms-name">Tool Hub (Workshop mode)</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="2" aria-label="Tool Hub (Workshop mode) progress"><i style="width:2%"></i></div><div class="ms-foot"><span>30 d left</span><span>2%</span></div></article><article class="ms" data-ms="M13"><div class="ms-top"><b>M13</b><span>22/27 tasks</span></div><div class="ms-name">Command center</div><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="85" aria-label="Command center progress"><i style="width:85%"></i></div><div class="ms-foot"><span>3.5 d left</span><span>85%</span></div></article></div>
+    <p class="note">Required scope only. Optional work and task details stay in the private project board. Snapshot date: 2026-12-15.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div><span class="brand" style="font-size:15px"><span class="logo" style="width:28px;height:28px;font-size:12px;border-radius:8px">Bx</span> Bufferx</span></div>
+      <div>Private preview &middot; v0.1.0 &middot; local-first control room for Freebuff</div>
+    </div>
+    <div class="note">Bufferx is not affiliated with or endorsed by Freebuff. Freebuff is a product of its owners. Source and binaries are private during preview.</div>
+  </div>
+</footer>
+</body>
+</html>

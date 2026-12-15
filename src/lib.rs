@@ -1,0 +1,19 @@
+//! fbx core: profiles, launch, process checks, locks and discovery.
+//! The CLI and the panel both use this library.
+
+pub mod agent;
+pub mod clipboard;
+pub mod discover;
+pub mod files;
+pub mod jobs;
+pub mod launch;
+pub mod lock;
+pub mod metrics;
+pub mod migrate;
+pub mod network;
+pub mod pcstats;
+pub mod proc;
+pub mod recap;
+pub mod server;
+pub mod store;
+pub mod transfers;
