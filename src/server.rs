@@ -19,6 +19,7 @@ use crate::pcstats;
 use crate::proc;
 use crate::recap;
 use crate::store;
+use crate::transfer_plan;
 use crate::transfers;
 use crate::where_engine;
 use serde::{Deserialize, Serialize};
@@ -1323,6 +1324,7 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         ("GET", "/api/migrate") => handle_migrate(ctx),
         ("GET", "/api/where") => handle_where(ctx),
         ("GET", "/api/copies") => handle_copies(req),
+        ("GET", "/api/transfer-plan") => handle_transfer_plan(ctx, req),
         ("GET", "/api/policy") => handle_policy_get(req),
         ("POST", "/api/policy") => handle_policy_set(req),
         ("GET", "/api/recap") => handle_recap(),
@@ -1702,6 +1704,39 @@ fn handle_copies(req: &Request) -> Response {
         "projects": inv,
         "warnings": d.warnings,
     }))
+}
+
+fn handle_transfer_plan(ctx: &Ctx, req: &Request) -> Response {
+    let key = query_param(&req.query, "project").unwrap_or_default();
+    let key = key.trim();
+    if key.is_empty() {
+        return Response::err(400, "project is required");
+    }
+    let from = query_param(&req.query, "from");
+    let to = query_param(&req.query, "to");
+    let mode = query_param(&req.query, "mode").unwrap_or_else(|| "copy".into());
+    let d = discover::run();
+    let local_id = files::local_pc_id();
+    let local_name = ctx.local_name.clone();
+    let state = ctx
+        .state
+        .lock()
+        .ok()
+        .map(|g| g.clone())
+        .unwrap_or_else(|| jobs::load_state(&local_name));
+    match transfer_plan::plan_from_discovery(
+        &d,
+        &state,
+        &local_name,
+        &local_id,
+        key,
+        from.as_deref(),
+        to.as_deref(),
+        &mode,
+    ) {
+        Ok(plan) => Response::json(json!({"ok": true, "plan": plan})),
+        Err(e) => Response::err(404, &e),
+    }
 }
 
 fn handle_where(ctx: &Ctx) -> Response {

@@ -699,6 +699,10 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     <div id="net-join"></div>
     <div id="net-pcs"></div>
     <div id="net-transfer" class="transfer-grid"></div>
+    <div class="card" id="net-plan-card">
+      <div class="card-head"><h3>Transfer plan</h3><span class="hint">shown before any byte moves</span></div>
+      <div id="net-plan"></div>
+    </div>
     <div class="card" id="net-transfers-card">
       <div class="card-head"><h3>File transfers</h3><button class="btn small ghost" data-action="transfer-clear">Clear finished</button></div>
       <div id="net-transfers"></div>
@@ -782,6 +786,10 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   let probeResults = {};
   let netUi = { clipFrom: '', clipTo: '', fileFrom: '', fileTo: '' };
   let netTransferSig = '';
+  let planProjects = null;
+  let planData = null;
+  let planError = '';
+  let planUi = { project: '', mode: 'copy' };
   let toastTimer = null;
   let lastRefresh = 0;
 
@@ -2198,6 +2206,75 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       networkScanning = true;
       try { await loadNetwork(true); } finally { networkScanning = false; }
     }
+    if (!planProjects) loadPlanCard();
+  }
+  async function loadPlanCard() {
+    try {
+      const w = await api('/api/where');
+      planProjects = w.projects || [];
+      if (!planUi.project || !planProjects.some(function (x) { return x.path === planUi.project; })) {
+        planUi.project = planProjects.length ? planProjects[0].path : '';
+      }
+      renderPlanCard();
+      if (planUi.project) await fetchPlan();
+    } catch (e) {
+      if (e.message !== 'Token needed' && $('net-plan')) {
+        $('net-plan').innerHTML = '<div class="empty-note">Plan not available: ' + esc(e.message || '') + '</div>';
+      }
+    }
+  }
+  async function fetchPlan() {
+    planError = '';
+    if (!planUi.project) { planData = null; renderPlanCard(); return; }
+    try {
+      const r = await api('/api/transfer-plan?project=' + encodeURIComponent(planUi.project) + '&mode=' + encodeURIComponent(planUi.mode));
+      planData = (r && r.plan) || null;
+    } catch (e) {
+      planData = null;
+      planError = e.message || 'Plan request failed';
+    }
+    renderPlanCard();
+  }
+  function renderPlanCard() {
+    const root = $('net-plan');
+    if (!root) return;
+    let html = '';
+    if (planProjects && planProjects.length) {
+      html += '<div class="transfer-row"><label for="plan-project">Project<select id="plan-project">' +
+        planProjects.map(function (x) {
+          return '<option value="' + esc(x.path) + '"' + (x.path === planUi.project ? ' selected' : '') + '>' + esc(x.name || x.path) + '</option>';
+        }).join('') +
+        '</select></label><label for="plan-mode">Mode<select id="plan-mode">' +
+        '<option value="copy"' + (planUi.mode === 'copy' ? ' selected' : '') + '>Copy</option>' +
+        '<option value="move"' + (planUi.mode === 'move' ? ' selected' : '') + '>Move</option>' +
+        '</select></label></div>';
+    }
+    if (planError) {
+      html += '<div class="empty-note">Plan not available: ' + esc(planError) + '</div>';
+    } else if (!planProjects || !planProjects.length) {
+      html += '<div class="empty-note">No project folders found on this PC yet. Add a project or run Discover first.</div>';
+    } else if (!planData) {
+      html += '<div class="empty-note">Choose a project to see the transfer plan.</div>';
+    } else {
+      const p = planData;
+      html += '<div class="transfer-item"><div class="transfer-main"><b>' + esc(p.project) + '</b><span class="hint">' + esc(p.from_pc) + ' → ' + esc(p.to_pc) + ' · ' + esc(p.method_detail) + '</span></div><span class="chip">' + esc(p.mode) + '</span></div>';
+      html += '<div class="transfer-item"><div class="transfer-main"><b>Cost line</b><span class="hint">' + esc(p.cost_line) + '</span></div></div>';
+      html += '<div class="transfer-item"><div class="transfer-main"><span class="hint">' + esc(p.disk_note) + ' · ' + esc(p.time_text) + ' · ' + esc(p.power_note) + '</span></div></div>';
+      if ((p.sessions_to_stop || []).length) {
+        html += '<div class="transfer-item"><div class="transfer-main"><b>Stop sessions</b><span class="hint">' + esc(p.sessions_to_stop.join(', ')) + '</span></div></div>';
+      }
+      (p.editors_to_stop || []).forEach(function (e) {
+        html += '<div class="transfer-item"><div class="transfer-main"><b>Editor</b><span class="hint">' + esc(e) + '</span></div></div>';
+      });
+      (p.warnings || []).forEach(function (w) {
+        html += '<div class="transfer-item"><div class="transfer-main"><span class="chip warn">Warning</span> <span class="hint">' + esc(w) + '</span></div></div>';
+      });
+      (p.blockers || []).forEach(function (b) {
+        html += '<div class="transfer-item"><div class="transfer-main"><span class="chip bad">Blocked</span> <span class="hint">' + esc(b) + '</span></div></div>';
+      });
+      html += '<p class="hint">' + (p.ready ? 'Ready for one confirm; no byte moves until then.' : 'Not ready; fix the blockers first.') + '</p>';
+    }
+    root.innerHTML = html;
   }
   function netPcName(id) {
     const p = ((networkData && networkData.pcs) || []).find(function (x) { return x.id === id; });
@@ -2933,6 +3010,8 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       }
       return;
     }
+    if (t.id === 'plan-project') { planUi.project = t.value; fetchPlan(); return; }
+    if (t.id === 'plan-mode') { planUi.mode = t.value; fetchPlan(); return; }
     if (['clip-from', 'clip-to', 'file-from', 'file-to'].includes(t.id)) samePcFix(t.id);
   });
   let searchTimer = null;
