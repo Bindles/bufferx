@@ -19,4 +19,5 @@ pub mod proc;
 pub mod recap;
 pub mod server;
 pub mod store;
+pub mod tools;
 pub mod transfers;
