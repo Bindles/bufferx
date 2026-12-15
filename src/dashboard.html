@@ -439,6 +439,11 @@ details.log pre{margin:8px 0 0;padding:10px 11px;background:#070b16;border:1px s
 .drive-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}
 .drive-head h2{font-size:22px;letter-spacing:-.3px}
 .drive-head .sub{color:var(--muted);font-size:13px;margin-top:4px;max-width:640px;line-height:1.5}
+.where-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 12px;margin-bottom:12px;border-radius:12px;border:1px solid rgba(124,108,255,.28);background:rgba(124,108,255,.07)}
+.where-bar label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#c7d2fe;font-weight:700}
+.where-bar select{background:rgba(7,11,22,.62);color:#e2e8f0;border:1px solid rgba(148,163,184,.24);border-radius:8px;padding:5px 8px;font-size:12px;max-width:230px}
+.where-needs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:#cbd5e1}
+.where-needs .chip{font-size:11px}
 .drive-needs{display:flex;align-items:flex-start;gap:12px;flex-wrap:nowrap;padding:10px 14px;margin-bottom:14px;border-radius:14px;border:1px solid rgba(251,191,36,.26);background:rgba(251,191,36,.07)}
 .drive-needs-title{font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#fde68a;white-space:nowrap;padding-top:7px}
 .drive-needs-list{display:flex;gap:8px;flex-wrap:nowrap;flex:1;min-width:0;overflow-x:auto;padding-bottom:3px;scrollbar-width:thin;scrollbar-color:rgba(148,163,184,.3) transparent}
@@ -528,6 +533,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
 <main>
   <!-- DRIVE (default) -->
   <section class="panel active" id="tab-drive">
+    <div id="drive-where" class="where-bar" aria-label="Where bar"></div>
     <div id="drive-needs"></div>
     <div class="drive-head">
       <div><div class="eyebrow">Drive · default view</div><h2>Your accounts · all paired PCs</h2><p class="sub">One lane per account on every paired PC. The PC list filters lanes; Start all and Stop all act on the chosen PC. Start, stop and open the real window on its own PC. Work happens in the real Freebuff app; Bufferx never sends prompts.</p></div>
@@ -864,6 +870,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       state = s;
       lastRefresh = Date.now();
       render(s);
+      if (!whereData || manual) loadWhere();
       $('live-pill').classList.remove('offline');
       $('live-pill').innerHTML = '<span class="dot"></span>Live';
       $('updated').textContent = 'updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -880,6 +887,70 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     } finally {
       if (manual) setTimeout(function () { $('btn-refresh').classList.remove('spinning'); }, 350);
     }
+  }
+
+  let whereData = null;
+  let whereProject = '';
+  let whereAction = 'start';
+  try {
+    whereProject = localStorage.getItem('fbx_where_project') || '';
+    whereAction = localStorage.getItem('fbx_where_action') || 'start';
+  } catch (e) {}
+  const WHERE_ACTIONS = ['start', 'edit', 'build', 'test', 'run', 'render'];
+  async function loadWhere() {
+    try {
+      whereData = await api('/api/where');
+    } catch (e) {
+      if (e.message !== 'Token needed') whereData = { projects: [], warnings: [e.message || 'Where data unavailable'] };
+    }
+    renderWhere();
+  }
+  function renderWhere() {
+    const root = $('drive-where');
+    if (!root) return;
+    const projects = (whereData && whereData.projects) || [];
+    if (!whereData) {
+      root.innerHTML = '<label>Where</label><span class="where-needs">Loading project needs…</span>';
+      return;
+    }
+    if (!projects.length) {
+      root.innerHTML = '<label>Where</label><span class="where-needs">No projects yet. Run <code>fbx discover</code> to find project folders.</span>';
+      return;
+    }
+    if (!projects.some(function (p) { return p.path === whereProject; })) whereProject = projects[0].path;
+    if (!WHERE_ACTIONS.includes(whereAction)) whereAction = 'start';
+    const p = projects.find(function (x) { return x.path === whereProject; }) || projects[0];
+    const needs = p.needs || {};
+    const actions = needs.actions || {};
+    const a = actions[whereAction] || { tools: needs.tools || [], gpu: false, notes: '', source: 'default' };
+    const chips = [];
+    chips.push('<span class="chip">action ' + esc(whereAction) + '</span>');
+    if (a.gpu) chips.push('<span class="chip warn">GPU required</span>');
+    if ((a.tools || []).length) chips.push('<span class="chip">tools ' + esc(a.tools.join(', ')) + '</span>');
+    if (needs.os) chips.push('<span class="chip">OS ' + esc(needs.os) + '</span>');
+    if (needs.min_ram_gb != null) chips.push('<span class="chip">RAM ' + esc(String(needs.min_ram_gb)) + ' GB+</span>');
+    if (needs.min_disk_gb != null) chips.push('<span class="chip">disk ' + esc(String(needs.min_disk_gb)) + ' GB+</span>');
+    if (a.notes) chips.push('<span class="chip">' + esc(a.notes) + '</span>');
+    if (needs.error) chips.push('<span class="chip warn">needs error: ' + esc(needs.error) + '</span>');
+    const rules = WHERE_ACTIONS.filter(function (k) {
+      const r = actions[k];
+      return r && (r.gpu || (r.tools || []).length > (needs.tools || []).length || r.notes);
+    }).map(function (k) {
+      const r = actions[k];
+      const extra = [];
+      if (r.gpu) extra.push('GPU');
+      if (r.notes) extra.push(r.notes);
+      return '<span class="chip">' + esc(k) + ' → ' + esc(extra.join(' · ') || 'tools') + '</span>';
+    }).join('');
+    root.innerHTML = '<label for="where-project">Where bar</label>' +
+      '<select id="where-project" aria-label="Where project">' + projects.map(function (x) {
+        return '<option value="' + esc(x.path) + '"' + (x.path === p.path ? ' selected' : '') + '>' + esc(x.name || x.path) + '</option>';
+      }).join('') + '</select>' +
+      '<select id="where-action" aria-label="Where action">' + WHERE_ACTIONS.map(function (x) {
+        return '<option value="' + x + '"' + (x === whereAction ? ' selected' : '') + '>' + (x === 'build' ? 'build/test' : x) + '</option>';
+      }).join('') + '</select>' +
+      '<span class="where-needs">Needs: ' + chips.join('') + '</span>' +
+      '<span class="where-needs">' + (rules || '<span class="chip">all actions use project needs</span>') + '</span>';
   }
 
   function ringSvg(pct, color, size) {
@@ -2628,6 +2699,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     try { history.replaceState(null, '', '#' + name); } catch (e) {}
     document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === name); });
     document.querySelectorAll('.panel').forEach(function (p) { p.classList.toggle('active', p.id === 'tab-' + name); });
+    if (name === 'drive' && !whereData) loadWhere();
     if (name === 'files' && state && !filesLoaded) fetchFiles();
     if (name === 'network') openNetwork();
     if (name === 'migrate') loadMigrate(true);
@@ -2717,6 +2789,8 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     const t = e.target;
     if (!t || !t.id) return;
     if (t.id === 'drive-pc') { setDriveFilter(t.value); if (state) renderDrive(state); return; }
+    if (t.id === 'where-project') { whereProject = t.value; try { localStorage.setItem('fbx_where_project', whereProject); } catch (e) {} renderWhere(); return; }
+    if (t.id === 'where-action') { whereAction = t.value; try { localStorage.setItem('fbx_where_action', whereAction); } catch (e) {} renderWhere(); return; }
     if (['clip-from', 'clip-to', 'file-from', 'file-to'].includes(t.id)) samePcFix(t.id);
   });
   let searchTimer = null;

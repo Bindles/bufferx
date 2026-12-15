@@ -1318,6 +1318,7 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
             Err(e) => Response::err(500, &e),
         },
         ("GET", "/api/migrate") => handle_migrate(ctx),
+        ("GET", "/api/where") => handle_where(),
         ("GET", "/api/recap") => handle_recap(),
         ("POST", "/api/recap/note") => handle_recap_note(req),
         ("GET", "/api/recap/export") => handle_recap_export(req),
@@ -1666,6 +1667,29 @@ fn handle_recap_export(req: &Request) -> Response {
         "format": format,
         "filename": filename,
         "content": content
+    }))
+}
+
+fn handle_where() -> Response {
+    let d = discover::run();
+    let projects: Vec<Value> = d
+        .projects
+        .iter()
+        .map(|p| {
+            json!({
+                "name": p.name,
+                "path": p.path,
+                "id": p.id,
+                "home_pc": p.home_pc,
+                "policy": p.policy,
+                "needs": p.needs,
+            })
+        })
+        .collect();
+    Response::json(json!({
+        "ok": true,
+        "projects": projects,
+        "warnings": d.warnings,
     }))
 }
 
