@@ -510,7 +510,7 @@
       "epic": "E1",
       "ms": "M1",
       "req": "FR-R5, FR-S3",
-      "status": "doing",
+      "status": "done",
       "days": 1.5,
       "owner": "agent",
       "deps": [
@@ -518,7 +518,8 @@
       ],
       "done_when": "Toggle account in one screen; audit line written",
       "claimed_by": "local-1",
-      "claimed_at": "2026-12-15"
+      "claimed_at": "2026-12-15",
+      "done_at": "2026-12-15"
     },
     {
       "id": "T027",

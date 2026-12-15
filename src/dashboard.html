@@ -357,6 +357,9 @@ details.log pre{margin:8px 0 0;padding:10px 11px;background:#070b16;border:1px s
 .modal{width:min(440px,100%);padding:20px;display:flex;flex-direction:column;gap:11px;background:linear-gradient(180deg,#182040,#0d1226);border-color:rgba(148,163,184,.22)}
 .modal h3{font-size:17px;margin-bottom:2px}
 .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:5px}
+.policy-accounts{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto}
+.policy-account-row{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:8px;background:rgba(148,163,184,.05);cursor:pointer;font-size:12.5px}
+.policy-account-row input{margin-top:3px}
 .gate-card{width:min(420px,100%);background:linear-gradient(180deg,#182040,#0d1226);border:1px solid rgba(148,163,184,.22);border-radius:18px;padding:24px;display:flex;flex-direction:column;gap:12px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
 .gate-card h2{font-size:20px}
 .gate-card p{color:var(--muted);font-size:13px;line-height:1.5}
@@ -773,6 +776,8 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   let networkData = null;
   let migrateData = null;
   let recapData = null;
+  let policyDialog = null;
+  let blockedPolicyMsg = '';
   let probeResults = {};
   let netUi = { clipFrom: '', clipTo: '', fileFrom: '', fileTo: '' };
   let netTransferSig = '';
@@ -950,7 +955,8 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
         return '<option value="' + x + '"' + (x === whereAction ? ' selected' : '') + '>' + (x === 'build' ? 'build/test' : x) + '</option>';
       }).join('') + '</select>' +
       '<span class="where-needs">Needs: ' + chips.join('') + '</span>' +
-      '<span class="where-needs">' + (rules || '<span class="chip">all actions use project needs</span>') + '</span>';
+      '<span class="where-needs">' + (rules || '<span class="chip">all actions use project needs</span>') + '</span>' +
+      '<button class="btn small" data-action="policy-open" data-path="' + esc(p.path || '') + '">Change policy</button>';
   }
 
   function ringSvg(pct, color, size) {
@@ -1637,7 +1643,8 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
           const pol = p.policy === 'exclusive' ? 'exclusive' : p.policy === 'shared' ? 'shared' : (p.policy || 'unknown');
           return '<div class="mig-proj"><b>' + esc(p.name || 'Project') + '</b><span class="chip ' + (p.policy === 'shared' ? 'ok' : '') + '">' + esc(pol) + '</span>' +
             (p.exists === false ? '<span class="chip warn">missing on disk</span>' : '') +
-            '<span class="mono">' + esc(p.path || '') + '</span></div>';
+            '<span class="mono">' + esc(p.path || '') + '</span>' +
+            '<button class="btn small" data-action="policy-open" data-path="' + esc(p.path || '') + '">Change policy</button></div>';
         }).join('');
         return '<details class="mig-proj-group" data-key="mig-' + esc(k) + '"><summary>' + esc(k) + ' · ' + list.length + ' project' + (list.length === 1 ? '' : 's') + '</summary><div class="mig-proj-list">' + items + '</div></details>';
       }).join('');
@@ -2332,7 +2339,74 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     finally { if (btn) { delete btn.dataset.busy; btn.disabled = false; if (btn.isConnected && busyText) btn.textContent = btn.dataset.orig || btn.textContent; } }
   }
 
+  async function openPolicyDialog(path) {
+    if (!path) { toast('Pick a project first.', 'bad'); return; }
+    $('modal-root').innerHTML = '<div class="modal-back" data-modal-back><div class="modal card"><h3>Change policy</h3><div class="empty-note">Loading policy…</div></div></div>';
+    try {
+      const d = await api('/api/policy?project=' + encodeURIComponent(path));
+      const eff = d.effective || {};
+      policyDialog = {
+        data: d,
+        kind: eff.policy === 'exclusive' ? 'exclusive' : 'shared',
+        accounts: (eff.allowed_accounts || []).slice()
+      };
+      renderPolicyModal();
+    } catch (e) {
+      if (e.message !== 'Token needed') {
+        $('modal-root').innerHTML = '';
+        policyDialog = null;
+        toast(e.message || 'Cannot load policy', 'bad');
+      }
+    }
+  }
+
+  function renderPolicyModal() {
+    if (!policyDialog) return;
+    const d = policyDialog.data || {};
+    const project = d.project || {};
+    const kind = policyDialog.kind;
+    const selected = policyDialog.accounts || [];
+    const accounts = d.accounts || [];
+    const rows = accounts.map(function (a) {
+      const checked = selected.indexOf(a.id) >= 0;
+      const profiles = (a.profiles || []).join(', ');
+      return '<label class="policy-account-row"><input type="checkbox" data-action="policy-account" data-id="' + esc(a.id) + '"' + (checked ? ' checked' : '') + '>' +
+        '<span><b>' + esc(a.short || a.id) + '</b>' + (profiles ? ' <span class="muted small">· ' + esc(profiles) + '</span>' : '') +
+        '<br><span class="mono small muted">' + esc(a.id) + '</span></span></label>';
+    }).join('') || '<div class="empty-note">No accounts found yet. Sign in once in a profile to discover accounts.</div>';
+    const mode = '<button class="btn small ' + (kind === 'exclusive' ? 'primary' : '') + '" data-action="policy-kind" data-kind="exclusive">Exclusive</button>' +
+      '<button class="btn small ' + (kind === 'shared' ? 'primary' : '') + '" data-action="policy-kind" data-kind="shared">Shared</button>';
+    const rule = kind === 'exclusive'
+      ? 'Exclusive locks the project to one account. Select exactly one account.'
+      : 'Shared allows the selected accounts. Select none to allow every account.';
+    const current = (d.effective && d.effective.policy) || 'unknown';
+    const source = project.policy_file ? 'policy file' : 'default D1 rule (no policy file yet)';
+    $('modal-root').innerHTML = '<div class="modal-back" data-modal-back><div class="modal card"><h3>Change policy</h3>' +
+      '<p><b>' + esc(project.name || 'Project') + '</b><br><span class="mono small muted">' + esc(project.path || '') + '</span></p>' +
+      '<p class="hint">Current: ' + esc(current) + ' from ' + esc(source) + '</p>' +
+      '<div class="field"><span>Access</span><div class="chips">' + mode + '</div></div>' +
+      '<div class="field"><span>Accounts (toggle)</span><div class="policy-accounts">' + rows + '</div><p class="hint">' + esc(rule) + '</p></div>' +
+      '<div class="callout"><b>Warning:</b> Saving writes .freebuff/fbx-policy.json for this project and writes an audit line. A blocked account will not start until this policy allows it.</div>' +
+      '<div class="modal-actions"><button class="btn ghost" data-action="policy-cancel">Cancel</button><button class="btn primary" data-action="policy-save">Save policy</button></div>' +
+      '</div></div>';
+  }
+
+  async function openPolicyForBlocked(message) {
+    const m = /project "([^"]+)"/.exec(message || '');
+    const name = m ? m[1] : '';
+    let projects = (whereData && whereData.projects) || [];
+    if (!projects.length) {
+      try { const r = await api('/api/where'); whereData = r; projects = r.projects || []; renderWhere(); } catch (e) {}
+    }
+    let hit = name ? projects.find(function (p) { return (p.name || '') === name; }) : null;
+    if (!hit && name) hit = projects.find(function (p) { return (p.path || '') === name; });
+    if (hit) { openPolicyDialog(hit.path); return; }
+    switchTab('migrate');
+    toast('Choose the blocked project and click Change policy.', 'ok');
+  }
+
   function openBlockedFix(message) {
+    blockedPolicyMsg = message || '';
     $('modal-root').innerHTML = '<div class="modal-back" data-modal-back><div class="modal card"><h3>Start blocked</h3>' +
       '<p>' + esc(message) + '</p>' +
       '<div class="modal-actions">' +
@@ -2537,9 +2611,45 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       } break;
       case 'fix-change-policy': {
         $('modal-root').innerHTML = '';
-        toast('Edit .freebuff/fbx-policy.json in the project folder, then start again.', 'ok');
-        switchTab('migrate');
+        openPolicyForBlocked(blockedPolicyMsg);
       } break;
+      case 'policy-open': openPolicyDialog(data.path); break;
+      case 'policy-cancel': $('modal-root').innerHTML = ''; policyDialog = null; break;
+      case 'policy-kind': {
+        if (!policyDialog) break;
+        const k = data.kind === 'exclusive' ? 'exclusive' : 'shared';
+        policyDialog.kind = k;
+        if (k === 'exclusive' && policyDialog.accounts.length > 1) policyDialog.accounts = policyDialog.accounts.slice(0, 1);
+        renderPolicyModal();
+      } break;
+      case 'policy-account': {
+        if (!policyDialog) break;
+        const id = data.id || '';
+        const on = !!(btn && btn.checked);
+        if (policyDialog.kind === 'exclusive') {
+          policyDialog.accounts = on ? [id] : [];
+        } else {
+          const i = policyDialog.accounts.indexOf(id);
+          if (on && i < 0) policyDialog.accounts.push(id);
+          if (!on && i >= 0) policyDialog.accounts.splice(i, 1);
+        }
+        renderPolicyModal();
+      } break;
+      case 'policy-save': await runBtn(btn, 'Saving…', async function () {
+        if (!policyDialog) return;
+        const kind = policyDialog.kind;
+        const accounts = policyDialog.accounts.slice();
+        if (kind === 'exclusive' && accounts.length !== 1) { toast('Exclusive policy needs exactly one account.', 'bad'); return; }
+        const r = await api('/api/policy', { project: policyDialog.data.project.path, policy: kind, allowed_accounts: accounts });
+        $('modal-root').innerHTML = '';
+        policyDialog = null;
+        toast(r.message || 'Policy saved', 'ok');
+        migrateData = null;
+        whereData = null;
+        await refresh();
+        if (activeTab === 'migrate') await loadMigrate(true);
+        if (activeTab === 'drive') loadWhere();
+      }); break;
       case 'fix-move-pc': {
         $('modal-root').innerHTML = '';
         toast('Move the project to a PC where its allowed account is signed in, then start it there.', 'ok');
@@ -2725,7 +2835,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     if (go) { switchTab(go.dataset.goto); return; }
     const cp = e.target.closest('[data-copy]');
     if (cp) { copyText(cp.dataset.copy); return; }
-    if (e.target.closest('[data-modal-back]') && e.target === e.target.closest('[data-modal-back]')) { $('modal-root').innerHTML = ''; return; }
+    if (e.target.closest('[data-modal-back]') && e.target === e.target.closest('[data-modal-back]')) { $('modal-root').innerHTML = ''; policyDialog = null; return; }
     const btn = e.target.closest('[data-action]');
     if (btn) { handleAction(btn.dataset.action, btn.dataset, btn); }
   });
@@ -2738,7 +2848,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
-      if ($('modal-root').innerHTML) { $('modal-root').innerHTML = ''; return; }
+      if ($('modal-root').innerHTML) { $('modal-root').innerHTML = ''; policyDialog = null; return; }
       if (driveDetailsId) { closeDriveDetails(); return; }
     }
     const gateOpen = $('token-gate') && !$('token-gate').classList.contains('hidden');

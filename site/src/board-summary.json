@@ -1,10 +1,10 @@
 {
   "updated": "2026-12-15",
-  "tasks_done": 57,
+  "tasks_done": 58,
   "tasks_total": 189,
-  "percent_tasks_done": 30.2,
-  "days_done": 55.0,
-  "days_remaining": 154.6,
+  "percent_tasks_done": 30.7,
+  "days_done": 56.5,
+  "days_remaining": 153.1,
   "milestones_done": 1,
   "milestones_total": 13,
   "milestones": [
@@ -19,10 +19,10 @@
     {
       "id": "M1",
       "name": "Ownership and registry",
-      "tasks_done": 10,
+      "tasks_done": 11,
       "tasks": 16,
-      "days_remaining": 5.1,
-      "percent": 66.2
+      "days_remaining": 3.6,
+      "percent": 76.2
     },
     {
       "id": "M2",
