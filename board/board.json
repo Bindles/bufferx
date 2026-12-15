@@ -1486,13 +1486,15 @@
       "epic": "E6",
       "ms": "M7",
       "req": "FR-T2, FR-T3",
-      "status": "todo",
+      "status": "doing",
       "days": 1.5,
       "owner": "agent",
       "deps": [
         "T091"
       ],
-      "done_when": "Plan shown before any byte moves"
+      "done_when": "Plan shown before any byte moves",
+      "claimed_by": "local-3",
+      "claimed_at": "2026-12-15"
     },
     {
       "id": "T093",
