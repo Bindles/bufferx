@@ -458,13 +458,15 @@
       "epic": "E1",
       "ms": "M1",
       "req": "FR-R4",
-      "status": "todo",
+      "status": "doing",
       "days": 1.5,
       "owner": "agent",
       "deps": [
         "T022"
       ],
-      "done_when": "A blocked project keeps its lock"
+      "done_when": "A blocked project keeps its lock",
+      "claimed_by": "local-1",
+      "claimed_at": "2026-12-15"
     },
     {
       "id": "T024",
