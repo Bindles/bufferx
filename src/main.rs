@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, audit, discover, files, jobs, launch, lock, metrics, migrate, network, policy, proc, recap, server, store};
+use fbx::{agent, audit, discover, files, jobs, launch, limits, lock, metrics, migrate, network, policy, proc, recap, server, store};
 use std::process::exit;
 use std::time::Instant;
 
@@ -106,6 +106,8 @@ Notes:
 Env:
   FBX_PROFILES   folder for profiles (default ./profiles)
   FBX_MAX        max running copies (default {})
+  FBX_DISK_FLOOR_GB  free disk floor before start (default 5, 0 disables)
+  FBX_MEM_WARN_GB     low memory warning floor in GB (default 2)
   FREEBUFF_EXE   full path to Freebuff.exe
   FBX_TIMEOUT    ready timeout in seconds (default 180)",
         DEFAULT_MAX
@@ -312,7 +314,7 @@ fn cmd_start(args: &[String]) -> i32 {
     }
 
     println!("starting {} ...", id);
-    match launch::start(&profile, timeout) {
+    match launch::start_with_options(&profile, timeout, true, force) {
         Ok(rs) => {
             println!(
                 "{} is ready: pid {}, port {}, folders under {}",
@@ -412,13 +414,25 @@ fn cmd_up(args: &[String]) -> i32 {
         return 1;
     }
 
+    match limits::preflight(force) {
+        Ok(warnings) => {
+            for w in &warnings {
+                eprintln!("{}", w);
+            }
+        }
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    }
+
     let t0 = Instant::now();
     let mut handles = Vec::new();
     for p in to_start {
         let id = p.id.clone();
         handles.push(std::thread::spawn(move || {
             let t = Instant::now();
-            let r = launch::start_with(&p, timeout, false);
+            let r = launch::start_with_options(&p, timeout, false, force);
             (id, r, t.elapsed())
         }));
     }
@@ -1960,6 +1974,19 @@ fn cmd_doctor() -> i32 {
         Err(e) => println!("app exe       : MISSING ({})", e),
     }
     println!("max copies    : {}", max_copies());
+    let lim = limits::Limits::from_env();
+    let mut prev = None;
+    let stats = fbx::pcstats::sample_now(&mut prev);
+    println!(
+        "disk floor    : {:.1} GB (free {:.1} GB of {:.1} GB)",
+        lim.disk_floor_gb, stats.disk_free_gb, stats.disk_total_gb
+    );
+    println!(
+        "memory warn   : {:.1} GB (free {:.1} GB of {:.1} GB)",
+        lim.mem_warn_gb,
+        limits::free_ram_gb(&stats),
+        stats.mem_total_gb
+    );
     println!("ready timeout : {}s", timeout_secs());
     let profiles = store::list().map(|l| l.len()).unwrap_or(0);
     println!("profiles      : {}", profiles);
