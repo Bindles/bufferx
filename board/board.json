@@ -1175,13 +1175,15 @@
       "epic": "E7",
       "ms": "M5",
       "req": "FR-C6",
-      "status": "todo",
+      "status": "doing",
       "days": 1,
       "owner": "agent",
       "deps": [
         "T069"
       ],
-      "done_when": "Every no-match screen has a next action"
+      "done_when": "Every no-match screen has a next action",
+      "claimed_by": "local-2",
+      "claimed_at": "2026-12-15"
     },
     {
       "id": "T072",
