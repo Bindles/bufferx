@@ -2972,6 +2972,23 @@
       "claimed_by": "local-buffy",
       "claimed_at": "2026-12-15",
       "done_at": "2026-12-15"
+    },
+    {
+      "id": "T197",
+      "title": "Short join link and 8-digit code for pairing a PC",
+      "epic": "E14",
+      "ms": "M13",
+      "req": "FR-K17",
+      "status": "done",
+      "days": 0.25,
+      "owner": "agent",
+      "deps": [
+        "T196"
+      ],
+      "done_when": "Panel makes an 8-digit join code; GET /api/network returns join.short_url, join.code and join.expires_in; GET /j/<code> serves the join page, a wrong code returns 401 and 10 wrong tries per IP per minute return 429; the code expires after 10 minutes and cannot call the API; Network tab shows the short link first, keeps the long token link under details, and every Copy join link button uses the short link; join-link.txt holds the short link and is rewritten when the code rotates; join-long-link.txt holds the long link; the startup message says the short link expires in 10 minutes; join page, PowerShell line and script warn to run from the Bufferx folder with profiles; 47 lib tests, cargo check, dashboard JS check and board --check pass; docs (SPEC v2.14, README, HANDOFF note 31, SECURITY) record it; real second PC remains untested",
+      "claimed_by": "local-buffy",
+      "claimed_at": "2026-12-15",
+      "done_at": "2026-12-15"
     }
   ]
 }

@@ -1975,14 +1975,20 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       '<div class="card net-kpi"><div class="kpi-top"><span class="kpi-icon" style="color:#93c5fd">' + netIcon('computer') + '</span><span class="kpi-label">Bufferx PCs</span></div><div class="net-val">' + (c.pcs_online || 0) + ' <span class="muted" style="font-size:13px;font-weight:600">of ' + pcs.length + ' online</span></div><div class="net-sub">' + esc(agentSub) + ((c.panels_found || 0) ? ' · ' + c.panels_found + ' panel' + (c.panels_found === 1 ? '' : 's') + ' found on LAN' : '') + '</div></div>';
 
     const join = n.join || {};
+    const joinLink = join.short_url || join.url || '';
     let joinHtml = '';
-    if (join.enabled && join.url) {
+    if (join.enabled && joinLink) {
+      const shortUrl = join.short_url || '';
+      const code = join.code || '';
       joinHtml = '<div class="card join-card">' +
         '<div class="card-head"><h3>Pair a PC</h3><span class="chip ok">LAN ready</span></div>' +
-        '<p class="hint"><b>On the other PC, open this link.</b> It gives a one-click Windows join script, a PowerShell one-liner and Omarchy/Linux steps. Keep the link private; it contains the panel token.</p>' +
-        '<div class="join-row"><code class="join-link" id="join-url">' + esc(join.url) + '</code><button class="btn primary small" data-copy="' + esc(join.url) + '">Copy link</button><a class="btn small" href="' + esc(join.url) + '" target="_blank" rel="noopener">Open</a></div>' +
-        '<ol class="join-steps"><li>Open the link on the other PC (the 3060 hub or any PC on this Wi-Fi).</li><li>Download <b>Join-Bufferx.cmd</b> and open it, or paste the one-line PowerShell / Linux command.</li><li>Keep the agent window open. That PC appears below with a green online dot.</li><li>Use <b>Clipboard between PCs</b> or <b>Files between PCs</b> below to move text or files to or from that PC.</li></ol>' +
-        '<p class="hint" style="margin-top:10px">If the link does not open on the other PC, allow Bufferx through Windows Firewall on this PC (home/private network only) and check both PCs are on the same Wi-Fi.</p>' +
+        '<p class="hint"><b>Easiest:</b> on the other PC, open this short link. It contains an 8-digit code for this panel. You do not need to copy the long token link.</p>' +
+        (shortUrl ? '<div class="join-row"><code class="join-link" id="join-short">' + esc(shortUrl) + '</code><button class="btn primary small" data-copy="' + esc(shortUrl) + '">Copy short link</button><a class="btn small" href="' + esc(shortUrl) + '" target="_blank" rel="noopener">Open</a></div>' : '') +
+        (code ? '<p class="hint">Code: <b class="mono">' + esc(code) + '</b> · type the short link on the other PC. The code changes every 10 minutes.</p>' : '') +
+        '<ol class="join-steps"><li>On the other PC, open the short link in a browser.</li><li>Download <b>Join-Bufferx.cmd</b>, save it in that PC\'s Bufferx folder (the one with <code>profiles</code>), and open it there. Or paste the one-line PowerShell / Linux command.</li><li>Keep the agent window open. That PC appears below with a green online dot.</li><li>Use <b>Clipboard between PCs</b> or <b>Files between PCs</b> below to move text or files to or from that PC.</li></ol>' +
+        '<p class="hint">Drive shows Bufferx profiles on that PC, not the main Freebuff app\'s accounts. If you run the join file from Downloads, Drive shows the PC but no accounts.</p>' +
+        '<details style="margin-top:10px"><summary class="hint">Long link (contains the panel token)</summary><div class="join-row"><code class="join-link">' + esc(join.url) + '</code><button class="btn small" data-copy="' + esc(join.url) + '">Copy long link</button></div></details>' +
+        '<p class="hint" style="margin-top:10px">If the short link does not open on the other PC, allow Bufferx through Windows Firewall on this PC (home/private network only) and check both PCs are on the same Wi-Fi.</p>' +
         '<p class="hint">For the Omarchy hub, open the link and use the <b>Hub setup</b> one-liner. It installs the agent as a user service, so live stats and jobs keep working after a reboot.</p>' +
         '</div>';
     } else {
@@ -2009,13 +2015,13 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
         if (p.remote && oldAgent) {
           action = '<span class="chip warn">Old agent · update it to send files and copy its clipboard</span>' +
             '<button class="btn primary small" data-action="clip-send" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '"' + (online ? '' : ' disabled title="Start fbx agent on this PC first."') + '>Send clipboard</button>' +
-            ((join.enabled && join.url) ? '<button class="btn small" data-copy="' + esc(join.url) + '">Copy join link</button>' : '<span class="hint">Run the new join script on that PC.</span>');
+            ((join.enabled && joinLink) ? '<button class="btn small" data-copy="' + esc(joinLink) + '">Copy join link</button>' : '<span class="hint">Run the new join script on that PC.</span>');
         } else if (p.remote) {
           action = '<button class="btn primary small" data-action="clip-send" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '"' + (online ? '' : ' disabled title="Start fbx agent on this PC first."') + '>Send clipboard</button>' +
             '<button class="btn small" data-action="clip-pull" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '"' + (online ? '' : ' disabled title="Start fbx agent on this PC first."') + '>Copy from PC</button>';
         } else {
           action = '<span class="chip ok">This PC · clipboard source</span>';
-          if (join.enabled && join.url) action += '<button class="btn small" data-copy="' + esc(join.url) + '">Copy join link</button>';
+          if (join.enabled && joinLink) action += '<button class="btn small" data-copy="' + esc(joinLink) + '">Copy join link</button>';
         }
         if (p.ip) action += '<button class="btn small" data-action="net-probe" data-ip="' + esc(p.ip) + '">Ping</button>' + probeSlot(p.ip);
         let clipChip = '';
@@ -2054,7 +2060,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
         else if (d.bufferx_panel) badges += '<span class="chip warn" title="Run the Pair a PC link on that PC to join this panel.">Bufferx panel · not paired</span>';
         if (d.is_gateway) badges += '<span class="chip">Gateway</span>';
         const sub = '<span class="mono">' + esc(d.ip) + '</span>' + (d.mac ? ' · <span class="mono">' + esc(d.mac) + '</span>' : '') + (d.state && d.state !== 'agent' ? ' · ' + esc(d.state) : '');
-        const joinBtn = (!d.pc_id && d.bufferx_panel && join.enabled && join.url) ? '<button class="btn small" data-copy="' + esc(join.url) + '">Copy join link</button>' : '';
+        const joinBtn = (!d.pc_id && d.bufferx_panel && join.enabled && joinLink) ? '<button class="btn small" data-copy="' + esc(joinLink) + '">Copy join link</button>' : '';
         return '<div class="device-row">' +
           '<div class="device-ico ' + esc(kind) + '">' + netIcon(kind) + '</div>' +
           '<div class="device-main"><div class="device-name"><b>' + esc(title) + '</b>' + badges + '</div><div class="device-sub">' + labelPrefix + sub + '</div></div>' +
@@ -2129,7 +2135,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     }
     netTransferSig = sig;
     const join = n.join || {};
-    const updateBtn = (join.enabled && join.url) ? '<button class="btn primary small" data-copy="' + esc(join.url) + '">Copy join link</button>' : '';
+    const updateBtn = (join.enabled && joinLink) ? '<button class="btn primary small" data-copy="' + esc(joinLink) + '">Copy join link</button>' : '';
     if (!others.length) {
       if (othersAny.length) {
         const fromId = localId || (capable[0] && capable[0].id) || '';

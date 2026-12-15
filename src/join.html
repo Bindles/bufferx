@@ -72,7 +72,7 @@ a{color:var(--accent2)}
       <h1>Connect this PC to {{HOST}}</h1>
       <p>This PC will join the Bufferx panel at <span class="addr">{{BASE}}</span>. After it connects, you can move clipboard text both ways, send or fetch files up to 16 MB each, and run human-confirmed jobs from the panel PC.</p>
       <ol>
-        <li><b>Windows:</b> download and open <b>Join-Bufferx.cmd</b> (or use the PowerShell line below).</li>
+        <li><b>Windows:</b> download <b>Join-Bufferx.cmd</b>, save it in the Bufferx folder on this PC (the folder that contains <code>profiles</code>), and open it there. Or use the PowerShell line below.</li>
         <li><b>Omarchy / Linux:</b> run the one-line install and agent command below inside the desktop terminal. On the 3060 hub, use the <b>Omarchy hub</b> service line instead.</li>
         <li><b>Keep the agent window open.</b> Close it or press Ctrl+C to stop this PC from taking clipboard text and jobs.</li>
         <li>On the panel PC, open the <b>Network</b> tab: this PC appears under <b>Bufferx PCs</b> with a green online dot. Use <b>Clipboard between PCs</b> to move text either way, and <b>Files between PCs</b> to send a file here or fetch one from this PC. Received files save in <code>Downloads/Bufferx</code>.</li>
@@ -85,12 +85,13 @@ a{color:var(--accent2)}
         <a class="btn primary" href="{{CMD_URL}}" download="Join-Bufferx.cmd">Download Join-Bufferx.cmd</a>
         {{WINDOWS_DOWNLOAD}}
       </div>
-      <p class="hint">Save <b>Join-Bufferx.cmd</b> and open it. It downloads Bufferx into your Temp folder and starts the agent. Windows may ask you to keep the file; choose <b>Keep</b>. If a firewall prompt appears, allow it on your home/private network only.</p>
+      <p class="hint">Save <b>Join-Bufferx.cmd</b> in the Bufferx folder on this PC, the folder that contains <code>profiles</code>, and open it there. It downloads Bufferx into your Temp folder and starts the agent. If you run it from Downloads, Drive will show this PC but no accounts. Drive shows Bufferx profiles on this PC, not the main Freebuff app's accounts. Windows may ask you to keep the file; choose <b>Keep</b>. If a firewall prompt appears, allow it on your home/private network only.</p>
       <hr>
       <h2>Or paste one line into PowerShell</h2>
       <pre id="ps-cmd">{{PS_CMD}}</pre>
       <div class="row"><button class="btn small" data-copy-id="ps-cmd">Copy PowerShell command</button></div>
       <p class="hint">Right-click Start → Terminal (or PowerShell), paste the line, press Enter. Keep the window open.</p>
+      <p class="hint"><b>Important:</b> run this from the Bufferx folder that contains <code>profiles</code>, or set <code>FBX_PROFILES</code> to that folder. If you run it from Downloads, Drive will show this PC but no accounts.</p>
       <div class="row"><button class="btn small" data-copy-id="agent-cmd">Copy manual agent command</button></div>
       <pre id="agent-cmd" class="hidden">{{AGENT_CMD}}</pre>
     </div>
