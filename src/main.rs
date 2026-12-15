@@ -89,6 +89,9 @@ Usage:
   fbx needs <project> clear <field>  clear gpu, os, ram, disk or notes
   fbx needs <project> version <tool> <version>
   fbx needs <project> remove-version <tool>
+  fbx needs <project> action <action> gpu on|off
+  fbx needs <project> action <action> add <tool> | remove <tool>
+  fbx needs <project> action <action> notes <text> | clear
   fbx panel [--port 8787] [--lan] [--bind 127.0.0.1 --token T] [--tags rust,node]
                                      start the rich web panel + coordinator (local worker)
                                      --lan binds 0.0.0.0 and reuses/creates a saved token
@@ -1342,6 +1345,28 @@ fn show_needs(p: &discover::ProjectInfo, json_out: bool) -> i32 {
         "  notes: {}",
         if n.notes.is_empty() { "-" } else { &n.notes }
     );
+    if n.actions.is_empty() {
+        println!("  actions: -");
+    } else {
+        println!("  actions:");
+        for action in needs::ACTIONS {
+            if let Some(a) = n.actions.get(action) {
+                let notes = if a.notes.is_empty() {
+                    String::new()
+                } else {
+                    format!(" notes={}", a.notes)
+                };
+                println!(
+                    "    {}: tools={} gpu={} source={}{}",
+                    action,
+                    join_or_dash(&a.tools),
+                    if a.gpu { "yes" } else { "no" },
+                    a.source,
+                    notes
+                );
+            }
+        }
+    }
     if !n.extra.is_empty() {
         println!(
             "  other fields: {}",
@@ -1366,7 +1391,7 @@ fn cmd_needs(args: &[String]) -> i32 {
     }
     if positional.is_empty() {
         eprintln!(
-            "usage: fbx needs <project> [--json]\n       fbx needs <project> add <tool>\n       fbx needs <project> remove <tool>\n       fbx needs <project> set <field> <value>\n       fbx needs <project> clear <field>\n       fbx needs <project> version <tool> <version>\n       fbx needs <project> remove-version <tool>"
+            "usage: fbx needs <project> [--json]\n       fbx needs <project> add <tool>\n       fbx needs <project> remove <tool>\n       fbx needs <project> set <field> <value>\n       fbx needs <project> clear <field>\n       fbx needs <project> version <tool> <version>\n       fbx needs <project> remove-version <tool>\n       fbx needs <project> action <action> gpu on|off\n       fbx needs <project> action <action> add <tool> | remove <tool>\n       fbx needs <project> action <action> notes <text> | clear"
         );
         return 2;
     }
@@ -1449,6 +1474,29 @@ fn cmd_needs(args: &[String]) -> i32 {
                 Err("usage: fbx needs <project> remove-version <tool>".to_string())
             } else {
                 needs::remove_version(&p.path, &rest[1])
+            }
+        }
+        "action" => {
+            let usage = "usage: fbx needs <project> action <action> gpu on|off | add <tool> | remove <tool> | notes <text> | clear";
+            if rest.len() < 3 {
+                Err(usage.to_string())
+            } else {
+                let action = rest[1].as_str();
+                match rest[2].as_str() {
+                    "gpu" if rest.len() >= 4 => needs::parse_on_off(&rest[3..].join(" "))
+                        .and_then(|on| needs::set_action_gpu(&p.path, action, on)),
+                    "add" if rest.len() >= 4 => {
+                        needs::add_action_tool(&p.path, action, &rest[3])
+                    }
+                    "remove" if rest.len() >= 4 => {
+                        needs::remove_action_tool(&p.path, action, &rest[3])
+                    }
+                    "notes" if rest.len() >= 4 => {
+                        needs::set_action_notes(&p.path, action, &rest[3..].join(" "))
+                    }
+                    "clear" => needs::clear_action(&p.path, action),
+                    _ => Err(usage.to_string()),
+                }
             }
         }
         other => Err(format!("unknown needs command: {}", other)),

@@ -1,10 +1,10 @@
 {
   "updated": "2026-12-15",
-  "tasks_done": 56,
+  "tasks_done": 57,
   "tasks_total": 189,
-  "percent_tasks_done": 29.6,
-  "days_done": 54.0,
-  "days_remaining": 155.6,
+  "percent_tasks_done": 30.2,
+  "days_done": 55.0,
+  "days_remaining": 154.6,
   "milestones_done": 1,
   "milestones_total": 13,
   "milestones": [
@@ -51,10 +51,10 @@
     {
       "id": "M5",
       "name": "Where engine",
-      "tasks_done": 3,
+      "tasks_done": 4,
       "tasks": 12,
-      "days_remaining": 10.0,
-      "percent": 31.0
+      "days_remaining": 9.0,
+      "percent": 37.9
     },
     {
       "id": "M6",

@@ -13,6 +13,36 @@ use std::path::{Path, PathBuf};
 
 pub const FILE_NAME: &str = "fbx-needs.json";
 
+/// Canonical action names for action needs, in display order.
+pub const ACTIONS: [&str; 6] = ["start", "edit", "build", "test", "run", "render"];
+
+/// Editable rule for one action in `.freebuff/fbx-needs.json`.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct ActionRule {
+    #[serde(default)]
+    pub tools: Vec<String>,
+    #[serde(default)]
+    pub gpu: Option<bool>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+/// Effective needs for one action: base project needs plus that action's rule.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct ActionNeed {
+    #[serde(default)]
+    pub tools: Vec<String>,
+    #[serde(default)]
+    pub gpu: bool,
+    #[serde(default)]
+    pub notes: String,
+    /// "default" for built-in rules, "file" when the needs file sets the rule.
+    #[serde(default)]
+    pub source: String,
+}
+
 /// Contents of `.freebuff/fbx-needs.json`. Missing fields mean "use the
 /// detected value / default". Unknown fields are kept in `extra`.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -33,6 +63,8 @@ pub struct NeedsFile {
     pub min_disk_gb: Option<f64>,
     #[serde(default)]
     pub notes: Option<String>,
+    #[serde(default)]
+    pub actions: BTreeMap<String, ActionRule>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
@@ -56,6 +88,9 @@ pub struct NeedsInfo {
     pub min_disk_gb: Option<f64>,
     #[serde(default)]
     pub notes: String,
+    /// Effective needs per action (start, edit, build, test, run, render).
+    #[serde(default)]
+    pub actions: BTreeMap<String, ActionNeed>,
     #[serde(default)]
     pub detected_tools: Vec<String>,
     #[serde(default)]
@@ -78,6 +113,86 @@ pub fn file_path(project: &str) -> PathBuf {
 
 fn normalize_name(s: &str) -> String {
     s.trim().to_ascii_lowercase()
+}
+
+/// Map a user or rule action name to its canonical name.
+pub fn normalize_action(s: &str) -> Option<String> {
+    let key = normalize_name(s).replace(['/', '_'], "-");
+    match key.as_str() {
+        "start" | "signin" | "sign-in" | "sign in" => Some("start".to_string()),
+        "edit" | "open" => Some("edit".to_string()),
+        "build" | "build-test" | "buildtest" | "build test" => Some("build".to_string()),
+        "test" | "tests" => Some("test".to_string()),
+        "run" => Some("run".to_string()),
+        "render" => Some("render".to_string()),
+        _ => None,
+    }
+}
+
+fn check_action(action: &str) -> Result<String, String> {
+    normalize_action(action).ok_or_else(|| {
+        format!(
+            "unknown action: {} (use start, edit, build, test, run or render)",
+            action
+        )
+    })
+}
+
+/// Built-in rules: render always needs a GPU; other actions use project needs.
+pub fn default_action_gpu(action: &str) -> bool {
+    matches!(normalize_action(action).as_deref(), Some("render"))
+}
+
+fn normalize_action_rules(
+    rules: &BTreeMap<String, ActionRule>,
+) -> BTreeMap<String, ActionRule> {
+    let mut out = BTreeMap::new();
+    for (key, rule) in rules {
+        let Some(action) = normalize_action(key) else {
+            continue;
+        };
+        let mut clean = rule.clone();
+        clean.tools = normalize_tools(&rule.tools);
+        if let Some(notes) = &rule.notes {
+            let text = notes.trim().to_string();
+            clean.notes = if text.is_empty() { None } else { Some(text) };
+        }
+        out.insert(action, clean);
+    }
+    out
+}
+
+fn build_actions(
+    rules: &BTreeMap<String, ActionRule>,
+    base_tools: &[String],
+) -> BTreeMap<String, ActionNeed> {
+    let mut out = BTreeMap::new();
+    for action in ACTIONS {
+        let rule = rules.get(action).cloned().unwrap_or_default();
+        let has_rule = rules.contains_key(action);
+        let mut tools: BTreeSet<String> = base_tools.iter().cloned().collect();
+        for tool in &rule.tools {
+            tools.insert(tool.clone());
+        }
+        let gpu = rule.gpu.unwrap_or_else(|| default_action_gpu(action));
+        out.insert(
+            action.to_string(),
+            ActionNeed {
+                tools: tools.into_iter().collect(),
+                gpu,
+                notes: rule.notes.unwrap_or_default(),
+                source: if has_rule { "file" } else { "default" }.to_string(),
+            },
+        );
+    }
+    out
+}
+
+fn action_needs_for(file: Option<&NeedsFile>, base_tools: &[String]) -> BTreeMap<String, ActionNeed> {
+    let rules = file
+        .map(|f| normalize_action_rules(&f.actions))
+        .unwrap_or_default();
+    build_actions(&rules, base_tools)
 }
 
 fn normalize_tools(tools: &[String]) -> Vec<String> {
@@ -269,6 +384,14 @@ fn save_file(project: &str, file: &NeedsFile) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+impl NeedsInfo {
+    /// Effective needs for one action (start, edit, build, test, run, render).
+    pub fn for_action(&self, action: &str) -> Option<ActionNeed> {
+        let key = normalize_action(action)?;
+        self.actions.get(&key).cloned()
+    }
+}
+
 /// Read detected and manual needs for a project. A bad file does not hide
 /// the detected needs; the error is stored in `error` and shown.
 pub fn inspect(project: &str) -> NeedsInfo {
@@ -282,6 +405,7 @@ pub fn inspect(project: &str) -> NeedsInfo {
         path: path_text,
         ..Default::default()
     };
+    info.actions = action_needs_for(None, &info.tools);
     if !path.exists() {
         return info;
     }
@@ -298,6 +422,7 @@ pub fn inspect(project: &str) -> NeedsInfo {
                 set.remove(t);
             }
             info.tools = set.into_iter().collect();
+            let actions = action_needs_for(Some(&file), &info.tools);
             for (key, value) in file.versions {
                 let key = normalize_name(&key);
                 let value = clean_version(&value);
@@ -310,10 +435,16 @@ pub fn inspect(project: &str) -> NeedsInfo {
             info.min_ram_gb = file.min_ram_gb;
             info.min_disk_gb = file.min_disk_gb;
             info.notes = file.notes.unwrap_or_default();
+            info.actions = actions;
             info.extra = file.extra;
         }
-        Ok(None) => {}
-        Err(e) => info.error = e,
+        Ok(None) => {
+            info.actions = action_needs_for(None, &info.tools);
+        }
+        Err(e) => {
+            info.actions = action_needs_for(None, &info.tools);
+            info.error = e;
+        }
     }
     info
 }
@@ -361,6 +492,7 @@ where
     if let Some(notes) = &file.notes {
         file.notes = Some(notes.trim().to_string());
     }
+    file.actions = normalize_action_rules(&file.actions);
     save_file(project, &file)?;
     Ok(inspect(project))
 }
@@ -471,6 +603,60 @@ pub fn set_notes(project: &str, notes: &str) -> Result<NeedsInfo, String> {
     let text = notes.trim().to_string();
     mutate(project, |file| {
         file.notes = Some(text.clone());
+        Ok(())
+    })
+}
+
+/// Override the GPU rule for one action (`render` defaults to GPU on).
+pub fn set_action_gpu(project: &str, action: &str, on: bool) -> Result<NeedsInfo, String> {
+    let key = check_action(action)?;
+    mutate(project, |file| {
+        file.actions.entry(key.clone()).or_default().gpu = Some(on);
+        Ok(())
+    })
+}
+
+/// Add a tool required by one action.
+pub fn add_action_tool(project: &str, action: &str, tool: &str) -> Result<NeedsInfo, String> {
+    let key = check_action(action)?;
+    let name = check_tool(tool)?;
+    mutate(project, |file| {
+        let rule = file.actions.entry(key.clone()).or_default();
+        if !rule.tools.iter().any(|t| normalize_name(t) == name) {
+            rule.tools.push(name.clone());
+        }
+        Ok(())
+    })
+}
+
+/// Remove a tool added by one action rule.
+pub fn remove_action_tool(project: &str, action: &str, tool: &str) -> Result<NeedsInfo, String> {
+    let key = check_action(action)?;
+    let name = check_tool(tool)?;
+    mutate(project, |file| {
+        if let Some(rule) = file.actions.get_mut(&key) {
+            rule.tools.retain(|t| normalize_name(t) != name);
+        }
+        Ok(())
+    })
+}
+
+/// Set an optional note on one action rule.
+pub fn set_action_notes(project: &str, action: &str, notes: &str) -> Result<NeedsInfo, String> {
+    let key = check_action(action)?;
+    let text = notes.trim().to_string();
+    mutate(project, |file| {
+        file.actions.entry(key.clone()).or_default().notes =
+            if text.is_empty() { None } else { Some(text.clone()) };
+        Ok(())
+    })
+}
+
+/// Remove one action's rule so it falls back to the built-in default.
+pub fn clear_action(project: &str, action: &str) -> Result<NeedsInfo, String> {
+    let key = check_action(action)?;
+    mutate(project, |file| {
+        file.actions.remove(&key);
         Ok(())
     })
 }
@@ -612,6 +798,47 @@ mod tests {
         assert_eq!(info.tools, vec!["node"]);
         assert!(add_tool(&project, "git").is_err());
         assert_eq!(fs::read_to_string(file_path(&project)).unwrap(), "{bad");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn render_adds_gpu_need_and_action_rules_are_editable() {
+        let dir = temp_dir("actions");
+        let project = dir.to_string_lossy().to_string();
+        fs::write(dir.join("package.json"), r#"{"name":"x"}"#).unwrap();
+
+        let info = inspect(&project);
+        assert!(!info.for_action("start").unwrap().gpu);
+        let render = info.for_action("render").unwrap();
+        assert!(render.gpu, "render must add a GPU need by default");
+        assert_eq!(render.tools, vec!["node"]);
+        assert_eq!(render.source, "default");
+        assert!(info.for_action("build/test").is_some());
+        assert!(info.for_action("nope").is_none());
+
+        let info = set_action_gpu(&project, "render", false).unwrap();
+        let render = info.for_action("render").unwrap();
+        assert!(!render.gpu);
+        assert_eq!(render.source, "file");
+
+        let info = add_action_tool(&project, "render", "ffmpeg").unwrap();
+        let render = info.for_action("render").unwrap();
+        assert_eq!(render.tools, vec!["ffmpeg", "node"]);
+
+        let info = add_action_tool(&project, "build/test", "docker").unwrap();
+        assert!(info.for_action("build").unwrap().tools.contains(&"docker".to_string()));
+
+        let info = remove_action_tool(&project, "render", "ffmpeg").unwrap();
+        assert_eq!(info.for_action("render").unwrap().tools, vec!["node"]);
+
+        set_action_notes(&project, "run", "use dev server").unwrap();
+        assert_eq!(inspect(&project).for_action("run").unwrap().notes, "use dev server");
+
+        let info = clear_action(&project, "render").unwrap();
+        let render = info.for_action("render").unwrap();
+        assert!(render.gpu, "clearing render falls back to GPU default");
+        assert_eq!(render.source, "default");
+        assert!(set_action_gpu(&project, "dance", true).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 
