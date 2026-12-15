@@ -69,6 +69,10 @@ struct Ctx {
     transfers: Arc<Mutex<transfers::TransferState>>,
     profile_actions: Arc<Mutex<Vec<ProfileAction>>>,
     profile_notes: Arc<Mutex<BTreeMap<String, ProfileNote>>>,
+    /// Short code for the LAN join page. It only opens the join page; it is
+    /// not the panel token and cannot call the API.
+    join_code: Arc<Mutex<JoinCode>>,
+    join_attempts: Arc<Mutex<BTreeMap<String, Vec<u64>>>>,
 }
 
 #[derive(Default)]
@@ -129,6 +133,15 @@ struct ProfileNote {
     message: String,
     at: u64,
 }
+
+struct JoinCode {
+    code: String,
+    expires: u64,
+}
+
+const JOIN_CODE_TTL_SECS: u64 = 600;
+const JOIN_MAX_FAILS: usize = 10;
+const JOIN_FAIL_WINDOW_SECS: u64 = 60;
 
 fn action_label(action: &str) -> &'static str {
     match action {
@@ -331,13 +344,24 @@ pub fn serve(mut opts: ServeOptions) -> Result<(), String> {
         transfers: Arc::new(Mutex::new(transfers::load_state())),
         profile_actions: Arc::new(Mutex::new(Vec::new())),
         profile_notes: Arc::new(Mutex::new(BTreeMap::new())),
+        join_code: Arc::new(Mutex::new(JoinCode {
+            code: random_join_code(),
+            expires: store::now() + JOIN_CODE_TTL_SECS,
+        })),
+        join_attempts: Arc::new(Mutex::new(BTreeMap::new())),
     };
 
     let lan_http_base = if is_loopback(&opts.bind) { None } else { lan_base(&ctx) };
     if !opts.token.is_empty() {
         if let Some(base) = &lan_http_base {
-            save_lan_links(base, &opts.token);
+            save_lan_links(base, &opts.token, &current_join_code(&ctx));
         }
+    }
+
+    // Keep the saved short link current even when no dashboard is open.
+    {
+        let rotator_ctx = ctx.clone();
+        thread::spawn(move || join_code_rotator_loop(rotator_ctx));
     }
 
     if !opts.quiet {
@@ -356,6 +380,7 @@ pub fn serve(mut opts: ServeOptions) -> Result<(), String> {
                 .unwrap_or_else(|| format!("http://127.0.0.1:{}", port));
             println!("Bufferx panel:  {}/{}", base, token_q);
             println!("Join a PC:      {}/join{}", base, token_q);
+            println!("Short join (expires in 10 min): {}/j/{}", base, current_join_code(&ctx));
             println!("Local tags:     {}", if tags.is_empty() { "(none)".into() } else { tags.join(", ") });
             println!("Agents:         fbx agent --coord {} --id <name> --token <secret>", base);
             if lan_http_base.is_some() {
@@ -706,12 +731,115 @@ fn join_url_for(ctx: &Ctx) -> String {
     }
 }
 
+fn short_join_link(base: &str, code: &str) -> String {
+    format!("{}/j/{}", base, code)
+}
+
+fn rotate_join_code_if_due(jc: &mut JoinCode, now: u64) -> Option<String> {
+    if now < jc.expires {
+        return None;
+    }
+    jc.code = random_join_code();
+    jc.expires = now + JOIN_CODE_TTL_SECS;
+    Some(jc.code.clone())
+}
+
+fn current_join_code(ctx: &Ctx) -> String {
+    let now = store::now();
+    let mut jc = match ctx.join_code.lock() {
+        Ok(g) => g,
+        Err(_) => return String::new(),
+    };
+    if let Some(code) = rotate_join_code_if_due(&mut jc, now) {
+        drop(jc);
+        save_short_join_link(ctx, &code);
+        return code;
+    }
+    jc.code.clone()
+}
+
+fn save_short_join_link(ctx: &Ctx, code: &str) {
+    let Some(base) = lan_base(ctx) else {
+        return;
+    };
+    let dir = store::config_dir();
+    let _ = fs::create_dir_all(&dir);
+    let path = dir.join("join-link.txt");
+    let _ = fs::write(&path, short_join_link(&base, code));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+    }
+}
+
+fn join_code_rotator_loop(ctx: Ctx) {
+    loop {
+        thread::sleep(Duration::from_secs(5));
+        let now = store::now();
+        let due = match ctx.join_code.lock() {
+            Ok(jc) => now >= jc.expires,
+            Err(_) => false,
+        };
+        if due {
+            let _ = current_join_code(&ctx);
+        }
+    }
+}
+
+fn join_code_expires_in(ctx: &Ctx) -> u64 {
+    let now = store::now();
+    match ctx.join_code.lock() {
+        Ok(jc) => jc.expires.saturating_sub(now),
+        Err(_) => 0,
+    }
+}
+
+fn join_code_ok(expected: &str, got: &str) -> bool {
+    !expected.is_empty() && secure_eq(expected, got)
+}
+
+fn join_rate_limited(ctx: &Ctx, peer: &str, now: u64) -> bool {
+    let mut attempts = match ctx.join_attempts.lock() {
+        Ok(g) => g,
+        Err(_) => return false,
+    };
+    let list = attempts.entry(peer.to_string()).or_default();
+    list.retain(|t| now.saturating_sub(*t) < JOIN_FAIL_WINDOW_SECS);
+    list.len() >= JOIN_MAX_FAILS
+}
+
+fn record_join_failure(ctx: &Ctx, peer: &str, now: u64) {
+    if let Ok(mut attempts) = ctx.join_attempts.lock() {
+        let list = attempts.entry(peer.to_string()).or_default();
+        list.push(now);
+        list.retain(|t| now.saturating_sub(*t) < JOIN_FAIL_WINDOW_SECS);
+        if attempts.len() > 1000 {
+            attempts.retain(|_, v| !v.is_empty());
+        }
+    }
+}
+
+fn clear_join_failures(ctx: &Ctx, peer: &str) {
+    if let Ok(mut attempts) = ctx.join_attempts.lock() {
+        attempts.remove(peer);
+    }
+}
+
 fn join_info(ctx: &Ctx) -> Value {
     let base = lan_base(ctx);
     let enabled = base.is_some();
+    let code = if enabled { current_join_code(ctx) } else { String::new() };
+    let short_url = match &base {
+        Some(base) if !code.is_empty() => short_join_link(base, &code),
+        _ => String::new(),
+    };
     json!({
         "enabled": enabled,
         "url": join_url_for(ctx),
+        "short_url": short_url,
+        "code": code,
+        "expires_in": if enabled { join_code_expires_in(ctx) } else { 0 },
         "address": base.unwrap_or_default(),
         "token": if enabled { ctx.opts.token.clone() } else { String::new() },
         "port": ctx.port
@@ -745,21 +873,25 @@ fn join_token_ok(req: &Request, ctx: &Ctx) -> bool {
     )
 }
 
-fn save_lan_links(base: &str, token: &str) {
+fn save_lan_links(base: &str, token: &str, code: &str) {
     let dir = store::config_dir();
     let _ = fs::create_dir_all(&dir);
     let q = url_encode_component(token);
     let panel = format!("{}/?token={}", base, q);
-    let join = join_link(base, token);
+    let short_join = short_join_link(base, code);
+    let long_join = join_link(base, token);
     let panel_path = dir.join("panel-link.txt");
     let join_path = dir.join("join-link.txt");
+    let long_path = dir.join("join-long-link.txt");
     let _ = fs::write(&panel_path, panel);
-    let _ = fs::write(&join_path, join);
+    let _ = fs::write(&join_path, short_join);
+    let _ = fs::write(&long_path, long_join);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(&panel_path, fs::Permissions::from_mode(0o600));
         let _ = fs::set_permissions(&join_path, fs::Permissions::from_mode(0o600));
+        let _ = fs::set_permissions(&long_path, fs::Permissions::from_mode(0o600));
     }
 }
 
@@ -800,6 +932,25 @@ fn random_token() -> String {
         h.write_u32(std::process::id());
         h.write_u8(i);
         out.push_str(&format!("{:016x}", h.finish()));
+    }
+    out
+}
+
+/// Eight digits for the short LAN join link. This is not the panel token:
+/// it only opens the join page and cannot call the API.
+fn random_join_code() -> String {
+    let raw = random_token();
+    let mut out = String::new();
+    for pair in raw.as_bytes().chunks(2) {
+        if pair.len() < 2 || out.len() == 8 {
+            break;
+        }
+        let hi = (pair[0] as char).to_digit(16).unwrap_or(0);
+        let lo = (pair[1] as char).to_digit(16).unwrap_or(0);
+        out.push(char::from(b'0' + ((hi * 16 + lo) % 10) as u8));
+    }
+    while out.len() < 8 {
+        out.push('0');
     }
     out
 }
@@ -849,6 +1000,11 @@ fn windows_join_script(base: &str, token: &str) -> Result<String, String> {
         "echo  Bufferx: connecting this PC to the panel PC...".to_string(),
         "echo  Keep this window open. Close it to stop.".to_string(),
         "echo.".to_string(),
+        "if not exist \"profiles\\\" (".to_string(),
+        "  echo  Warning: no profiles folder here. Save this file in the Bufferx folder that has profiles,".to_string(),
+        "  echo  or set FBX_PROFILES to that folder before you run it.".to_string(),
+        "  echo.".to_string(),
+        ")".to_string(),
         format!("set \"FBX_URL={}\"", base_b),
         format!("set \"FBX_TOKEN={}\"", token_b),
         "set \"FBX_EXE=%TEMP%\\fbx-join-%RANDOM%.exe\"".to_string(),
@@ -905,6 +1061,30 @@ fn handle_join_page(req: &Request, ctx: &Ctx) -> Response {
     if !join_token_ok(req, ctx) {
         return join_error_page("This join link is missing or wrong. On the panel PC, open the Network tab and copy the Pair a PC link.");
     }
+    join_page(ctx)
+}
+
+fn handle_short_join(req: &Request, path: &str, ctx: &Ctx) -> Response {
+    let now = store::now();
+    let peer = req.peer.clone();
+    if join_rate_limited(ctx, &peer, now) {
+        return Response::text(429, "Too many wrong join codes. Wait a minute and try again.");
+    }
+    let code = path
+        .strip_prefix("/j/")
+        .unwrap_or("")
+        .trim_end_matches('/');
+    let expected = current_join_code(ctx);
+    if join_code_ok(&expected, code) {
+        clear_join_failures(ctx, &peer);
+        join_page(ctx)
+    } else {
+        record_join_failure(ctx, &peer, now);
+        join_error_page("That join code is wrong or expired. On the panel PC, open Network and use the short link shown in Pair a PC.")
+    }
+}
+
+fn join_page(ctx: &Ctx) -> Response {
     let lan_on = lan_base(ctx);
     let base = lan_on
         .clone()
@@ -1106,6 +1286,7 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
             "port": ctx.port,
             "version": env!("CARGO_PKG_VERSION")
         })),
+        ("GET", p) if p.starts_with("/j/") => handle_short_join(req, p, ctx),
         ("GET", "/join") => handle_join_page(req, ctx),
         ("GET", "/join/join.cmd") => handle_join_cmd(req, ctx),
         ("GET", "/join/fbx.exe") => handle_join_windows(req, ctx),
@@ -3954,6 +4135,34 @@ mod tests {
     }
 
     #[test]
+    fn short_join_code_and_link() {
+        let code = random_join_code();
+        assert_eq!(code.len(), 8);
+        assert!(code.chars().all(|c| c.is_ascii_digit()));
+        assert_eq!(
+            short_join_link("http://10.0.0.168:8788", "12345678"),
+            "http://10.0.0.168:8788/j/12345678"
+        );
+        assert!(join_code_ok("12345678", "12345678"));
+        assert!(!join_code_ok("12345678", "12345679"));
+        assert!(!join_code_ok("", ""));
+    }
+
+    #[test]
+    fn join_code_rotates_when_due() {
+        let mut jc = JoinCode {
+            code: "12345678".to_string(),
+            expires: 100,
+        };
+        assert_eq!(rotate_join_code_if_due(&mut jc, 99), None);
+        assert_eq!(jc.code, "12345678");
+        let fresh = rotate_join_code_if_due(&mut jc, 100).expect("code should rotate");
+        assert_eq!(fresh.len(), 8);
+        assert!(fresh.chars().all(|c| c.is_ascii_digit()));
+        assert_eq!(jc.expires, 100 + JOIN_CODE_TTL_SECS);
+    }
+
+    #[test]
     fn post_guard_requires_json_and_same_origin() {
         let make = |method: &str, ct: Option<&str>, host: Option<&str>, origin: Option<&str>| {
             let mut headers = BTreeMap::new();
@@ -4017,6 +4226,7 @@ mod tests {
         assert!(s.contains("curl.exe -fsSL"));
         assert!(s.contains("http://10.0.0.168:8788/join/fbx.exe?token=abc123"));
         assert!(s.contains("agent --coord \"%FBX_URL%\" --token \"%FBX_TOKEN%\""));
+        assert!(s.contains("no profiles folder here"));
         assert!(s.contains("\r\n"));
         assert!(windows_join_script("http://10.0.0.168:8788", "bad\"token").is_err());
     }

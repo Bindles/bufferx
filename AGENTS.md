@@ -79,7 +79,7 @@ Use one stable agent name for all your work. Allowed characters: letters, digits
    ```
    This sets `status: "done"` and `done_at`, and keeps `claimed_by`.
 4. If the board totals changed, run `bun tools/build-site.js` to refresh `site/dist/assets/index.html`. Commit the code, `docs/SPEC.md`, `docs/HANDOFF.md`, `board/board.json`, `docs/TASKS.md`, `docs/board.html`, `site/src/board-summary.json` and any `site/dist` change. Open a pull request to `main` with title `T123: <short title>`. In the body list the task id, checks run, and what you could not check. Do not mark a card done before its proof passes.
-5. If you find new work, add a new card to `board/board.json` with the next free id (highest id in the board plus one; currently `T197`), a valid epic and milestone, half-day steps, an owner, dependencies, and a clear `done_when`. Run `fbx-board` to regenerate. Do not take another card's id.
+5. If you find new work, add a new card to `board/board.json` with the next free id (highest id in the board plus one; currently `T198`), a valid epic and milestone, half-day steps, an owner, dependencies, and a clear `done_when`. Run `fbx-board` to regenerate. Do not take another card's id.
 
 ### Human and pair cards
 

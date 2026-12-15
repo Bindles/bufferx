@@ -6,7 +6,7 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **41/188 tasks** (21.8%), **38.3 of 209.4 focused days** done.
+- Required progress: **42/189 tasks** (22.2%), **38.5 of 209.6 focused days** done.
 - Work left (required): **171.1 focused days** (1026.6 hours at 6 h/day).
 - With a 25% buffer: **213.9 focused days**. At 5 focused days/week: **42.8 weeks**, finish about **2027-10-10**.
 - At 3 focused days/week: **71.3 weeks**, finish about **2028-04-27**.
@@ -68,7 +68,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | M10 | Linux agent (optional) | 0/0 | 0 | 0 | 6.6 d | 0% | Omarchy PC joins and takes a human-started task |
 | M11 | Release | 1/9 | 0.5 | 7.2 | - | 6% | New person reaches 1 account; demos recorded; every FR Built or Dropped |
 | M12 | Tool Hub (Workshop mode) | 1/22 | 0.5 | 30 | 2 d | 2% | On the 3060 hub: snapshot build/test, thin CLI tool and GUI desk work; fallback works; no Freebuff accounts on hub |
-| M13 | Command center | 23/28 | 20.3 | 3.5 | - | 85% | One panel shows accounts, jobs, file map, fleet and metrics; Move workflow imports accounts, tracks sign-in and file scan, and shows ready to retire the old workflow; local and agent jobs run; Apply/Discard, wait estimate and token gate pass; real two-PC LAN test remains |
+| M13 | Command center | 24/29 | 20.5 | 3.5 | - | 85% | One panel shows accounts, jobs, file map, fleet and metrics; Move workflow imports accounts, tracks sign-in and file scan, and shows ready to retire the old workflow; local and agent jobs run; Apply/Discard, wait estimate and token gate pass; real two-PC LAN test remains |
 
 ## Epics
 
@@ -88,7 +88,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E11 | Linux agent | 0/0 | 0 | 4.1 d | 0% |
 | E12 | Board and docs | 2/3 | 0.2 | - | 88% |
 | E13 | Tool Hub | 1/22 | 30 | 2 d | 2% |
-| E14 | Command center | 23/28 | 3.5 | - | 85% |
+| E14 | Command center | 24/29 | 3.5 | - | 85% |
 
 ## Ready - pull next (26 tasks, 21.9 required days)
 
@@ -885,7 +885,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (41 tasks, 38.2 required days)
+## Done - proven (42 tasks, 38.5 required days)
 
 > Done when its acceptance line was true.
 
@@ -1096,4 +1096,10 @@ _No cards here._
 - **Needs:** FR-K22, FR-V1, FR-V5, FR-V7, FR-V9 - **After:** T195
 - **Claimed by:** local-buffy since 2026-12-15 - done 2026-12-15
 - **Done when:** New agents send state-only profile snapshots; GET /api/state includes remote_profiles and remote attention; Drive lists accounts from every paired PC with a remembered PC filter, PC and offline chips, remote start/stop/restart/open-window, per-PC Start all / Stop all, drawer PC row and last action, and an old-agent update note; remote actions queue to the owning PC with offline, old-agent and unknown checks, show pending state and keep batch results on every profile; 46 lib tests, temp-panel remote checks, board --check, dashboard JS check and site build pass; docs (SPEC 5.12, FR-K22, README, HANDOFF note 30, HUB-TOOLS), site copy and release v0.2.0 record it; real second PC not tested
+
+### [x] T197 - Short join link and 8-digit code for pairing a PC
+- **Size:** S - 0.2 focused days - **Owner:** agent - **Milestone:** M13 Command center - **Epic:** E14 Command center
+- **Needs:** FR-K17 - **After:** T196
+- **Claimed by:** local-buffy since 2026-12-15 - done 2026-12-15
+- **Done when:** Panel makes an 8-digit join code; GET /api/network returns join.short_url, join.code and join.expires_in; GET /j/<code> serves the join page, a wrong code returns 401 and 10 wrong tries per IP per minute return 429; the code expires after 10 minutes and cannot call the API; Network tab shows the short link first, keeps the long token link under details, and every Copy join link button uses the short link; join-link.txt holds the short link and is rewritten when the code rotates; join-long-link.txt holds the long link; the startup message says the short link expires in 10 minutes; join page, PowerShell line and script warn to run from the Bufferx folder with profiles; 47 lib tests, cargo check, dashboard JS check and board --check pass; docs (SPEC v2.14, README, HANDOFF note 31, SECURITY) record it; real second PC remains untested
 

@@ -30,7 +30,7 @@ Ready, Backlog and Done are computed. You only set `status` to `todo`, `doing`, 
 
 | Field | Meaning |
 |---|---|
-| `id` | Stable id, `T001` and up (currently up to T196). Never reuse an id |
+| `id` | Stable id, `T001` and up (currently up to T197). Never reuse an id |
 | `title` | Short action in plain words |
 | `epic` | `E0` to `E14`, the area of work |
 | `ms` | `M0` to `M13`, the milestone |
