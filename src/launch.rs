@@ -5,6 +5,7 @@
 //!     FREEBUFF_DESKTOP_STATE_PATH=<profile>/state   (a file prefix, not a folder)
 //!     TEMP/TMP=<profile>/tmp
 
+use crate::audit::{self, AuditKind, AuditResult};
 use crate::proc;
 use crate::store::{self, Profile, RunState};
 use std::fs::{self, OpenOptions};
@@ -82,6 +83,11 @@ pub fn start(p: &Profile, timeout_secs: u64) -> Result<RunState, String> {
 
 /// Same as start, but quiet when verbose is false (used by `fbx up`).
 pub fn start_with(p: &Profile, timeout_secs: u64, verbose: bool) -> Result<RunState, String> {
+    let actor = if p.person.trim().is_empty() {
+        "local".to_string()
+    } else {
+        p.person.trim().to_string()
+    };
     if store::read_run(&p.id).is_some() {
         if let Some(rs) = store::read_run(&p.id) {
             if proc::alive(rs.pid) {
@@ -92,7 +98,15 @@ pub fn start_with(p: &Profile, timeout_secs: u64, verbose: bool) -> Result<RunSt
     }
     // Policy files fail closed: an unreadable or invalid policy file blocks
     // start before any folder lock is cleared or Freebuff is launched.
-    crate::policy::check_profile_start(p)?;
+    if let Err(e) = crate::policy::check_profile_start(p) {
+        audit::log(
+            AuditKind::Start,
+            &actor,
+            AuditResult::Error,
+            &format!("profile {}: {}", p.id, e),
+        );
+        return Err(e);
+    }
     // The run record is only a cache. A Chromium lock file means a copy may
     // still be alive, so only then pay for the slow scan. This keeps the
     // normal start path free of PowerShell.
@@ -132,6 +146,12 @@ pub fn start_with(p: &Profile, timeout_secs: u64, verbose: bool) -> Result<RunSt
         Ok(e) => e,
         Err(e) => {
             crate::metrics::record("launch_failed", Some(&p.id), None, Some(&e));
+            audit::log(
+                AuditKind::Start,
+                &actor,
+                AuditResult::Error,
+                &format!("profile {}: {}", p.id, e),
+            );
             return Err(e);
         }
     };
@@ -165,6 +185,12 @@ pub fn start_with(p: &Profile, timeout_secs: u64, verbose: bool) -> Result<RunSt
         Err(e) => {
             let msg = format!("cannot start {}: {}", exe.display(), e);
             crate::metrics::record("launch_failed", Some(&p.id), None, Some(&msg));
+            audit::log(
+                AuditKind::Start,
+                &actor,
+                AuditResult::Error,
+                &format!("profile {}: {}", p.id, msg),
+            );
             return Err(msg);
         }
     };
@@ -187,6 +213,17 @@ pub fn start_with(p: &Profile, timeout_secs: u64, verbose: bool) -> Result<RunSt
             store::write_run(&p.id, &rs);
             let ready_secs = store::now().saturating_sub(rs.started) as f64;
             crate::metrics::record("ready", Some(&p.id), Some(ready_secs), rs.port.map(|x| format!("port {}", x)).as_deref());
+            audit::log(
+                AuditKind::Start,
+                &actor,
+                AuditResult::Ok,
+                &format!(
+                    "profile {} ready (pid {}, port {})",
+                    p.id,
+                    rs.pid,
+                    rs.port.map(|x| x.to_string()).unwrap_or_else(|| "?".into())
+                ),
+            );
             break;
         }
         if !proc::alive(pid) {
@@ -197,6 +234,12 @@ pub fn start_with(p: &Profile, timeout_secs: u64, verbose: bool) -> Result<RunSt
                 tail(&p.id, 12)
             );
             crate::metrics::record("launch_failed", Some(&p.id), None, Some(&msg));
+            audit::log(
+                AuditKind::Start,
+                &actor,
+                AuditResult::Error,
+                &format!("profile {}: {}", p.id, msg),
+            );
             return Err(msg);
         }
         if Instant::now() > deadline {
@@ -208,6 +251,12 @@ pub fn start_with(p: &Profile, timeout_secs: u64, verbose: bool) -> Result<RunSt
                 tail(&p.id, 12)
             );
             crate::metrics::record("launch_failed", Some(&p.id), None, Some(&msg));
+            audit::log(
+                AuditKind::Start,
+                &actor,
+                AuditResult::Error,
+                &format!("profile {}: {}", p.id, msg),
+            );
             return Err(msg);
         }
     }
@@ -316,6 +365,12 @@ pub fn stop(id: &str) -> Result<String, String> {
             if let Some(s) = started {
                 crate::metrics::record("stop", Some(id), Some(store::now().saturating_sub(s) as f64), Some("stopped"));
             }
+            audit::log(
+                AuditKind::Stop,
+                "local",
+                AuditResult::Ok,
+                &format!("profile {} stopped ({} pid(s))", id, pids.len()),
+            );
             return Ok("stopped".into());
         }
     }
@@ -334,6 +389,12 @@ pub fn stop(id: &str) -> Result<String, String> {
     if let Some(s) = started {
         crate::metrics::record("stop", Some(id), Some(store::now().saturating_sub(s) as f64), Some("force stopped"));
     }
+    audit::log(
+        AuditKind::Stop,
+        "local",
+        AuditResult::Ok,
+        &format!("profile {} force stopped ({} pid(s))", id, pids.len()),
+    );
     Ok("force stopped".into())
 }
 

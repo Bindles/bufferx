@@ -4,6 +4,7 @@
 //! source of truth; the registry is only a cache. A missing file is allowed.
 //! An unreadable or invalid file is an error and blocks start (fail closed).
 
+use crate::audit::{self, AuditKind, AuditResult};
 use crate::store::{self, Profile};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -162,6 +163,30 @@ pub fn save(project: &str, policy: &Policy) -> Result<PathBuf, String> {
     }
     let text = serde_json::to_string_pretty(policy).map_err(|e| e.to_string())?;
     fs::write(&path, text).map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
+    Ok(path)
+}
+
+/// Save the policy file and write an audit line for the change.
+pub fn save_audited(project: &str, policy: &Policy, actor: &str) -> Result<PathBuf, String> {
+    let path = save(project, policy)?;
+    let who = if actor.trim().is_empty() { "local" } else { actor.trim() };
+    let mut ev = audit::local(
+        AuditKind::PolicyChange,
+        who,
+        AuditResult::Ok,
+        &format!(
+            "{} policy for {} ({} allowed account(s))",
+            policy.policy.as_str(),
+            project,
+            policy.allowed_accounts.len()
+        ),
+    );
+    ev.project_id = policy
+        .project_id
+        .clone()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| Some(Path::new(project).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| project.to_string())));
+    audit::record(&ev);
     Ok(path)
 }
 

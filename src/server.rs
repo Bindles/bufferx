@@ -4,6 +4,7 @@
 //! coordinator for work jobs and the local worker. Other PCs join with
 //! `fbx agent`. All state is local files under the fbx config folder.
 
+use crate::audit::{self, AuditKind, AuditResult};
 use crate::clipboard;
 use crate::discover;
 use crate::files;
@@ -445,8 +446,8 @@ fn local_worker_loop(ctx: Ctx) {
                 files: None,
             },
         };
-        if let Ok(mut st) = ctx.state.lock() {
-            let _ = jobs::complete_job(
+        let finished = if let Ok(mut st) = ctx.state.lock() {
+            let done = jobs::complete_job(
                 &mut st,
                 &res.job_id,
                 res.exit_code,
@@ -458,6 +459,21 @@ fn local_worker_loop(ctx: Ctx) {
                 store::now(),
             );
             jobs::save_state(&st);
+            done.ok()
+        } else {
+            None
+        };
+        if let Some(job) = finished {
+            let ok = job.status == "done";
+            let mut ev = audit::local(
+                if ok { AuditKind::JobDone } else { AuditKind::JobFail },
+                "local",
+                if ok { AuditResult::Ok } else { AuditResult::Error },
+                &format!("job {} {} on {}: {}", job.id, job.status, job.target, job.title),
+            );
+            ev.job_id = Some(job.id.clone());
+            ev.project_id = job.project.clone();
+            audit::record(&ev);
         }
     }
 }
@@ -1594,7 +1610,15 @@ fn handle_profile_restart(req: &Request, ctx: &Ctx) -> Response {
         return Response::err(500, &e);
     }
     match start_profile(id) {
-        Ok(msg) => Response::json(json!({"ok": true, "message": msg})),
+        Ok(msg) => {
+            audit::log(
+                AuditKind::Restart,
+                "panel",
+                AuditResult::Ok,
+                &format!("profile {} restarted", id),
+            );
+            Response::json(json!({"ok": true, "message": msg}))
+        }
         Err(e) => Response::err(500, &e),
     }
 }
@@ -1767,6 +1791,17 @@ fn handle_profiles_stop_all(req: &Request, ctx: &Ctx) -> Response {
     }
     let (stopped, failed) = run_stop_all_local();
     let message = batch_message("Stopped", false, &stopped, &failed);
+    audit::log(
+        AuditKind::StopAll,
+        "panel",
+        if failed.is_empty() { AuditResult::Ok } else { AuditResult::Error },
+        &format!(
+            "stopped {} profile(s), {} failed: {}",
+            stopped.len(),
+            failed.len(),
+            stopped.join(", ")
+        ),
+    );
     let failed_json: Vec<Value> = failed
         .iter()
         .map(|(id, error)| json!({"id": id, "error": error}))
@@ -1984,6 +2019,15 @@ fn handle_job_add(req: &Request, ctx: &Ctx) -> Response {
         duration_secs: None,
         detail: Some(format!("target {}", job.target)),
     });
+    let mut audit_ev = audit::local(
+        AuditKind::JobStart,
+        "panel",
+        AuditResult::Ok,
+        &format!("job {} queued on {}: {}", job.id, job.target, job.title),
+    );
+    audit_ev.job_id = Some(job.id.clone());
+    audit_ev.project_id = job.project.clone();
+    audit::record(&audit_ev);
     Response::json(json!({"ok": true, "id": job.id, "message": format!("queued {}: {}", job.id, job.title)}))
 }
 
@@ -2009,6 +2053,19 @@ fn handle_job_action(req: &Request, ctx: &Ctx, action: &str) -> Response {
     if res.is_ok() {
         jobs::save_state(&st);
     }
+    let kind = match action {
+        "cancel" => AuditKind::JobCancel,
+        "apply" => AuditKind::Apply,
+        "discard" => AuditKind::Discard,
+        _ => AuditKind::JobCancel,
+    };
+    let (result, detail) = match &res {
+        Ok(msg) => (AuditResult::Ok, msg.clone()),
+        Err(e) => (AuditResult::Error, e.clone()),
+    };
+    let mut audit_ev = audit::local(kind, "panel", result, &format!("job {}: {}", id, detail));
+    audit_ev.job_id = Some(id.to_string());
+    audit::record(&audit_ev);
     match res {
         Ok(msg) => Response::json(json!({"ok": true, "message": msg})),
         Err(e) => Response::err(409, &e),
@@ -2060,10 +2117,13 @@ fn handle_agent_register(req: &Request, ctx: &Ctx) -> Response {
         return Response::err(400, "this PC is the panel/coordinator and already runs jobs locally. Run the agent on another PC (or pass a different --id only for a test).");
     }
     let now = store::now();
+    let display_name = if r.name.trim().is_empty() { id.clone() } else { r.name.trim().to_string() };
+    let peer = req.peer.clone();
     let mut st = match ctx.state.lock() {
         Ok(g) => g,
         Err(_) => return Response::err(500, "state lock failed"),
     };
+    let is_new = !st.pcs.iter().any(|p| p.id == id);
     if r.fresh {
         jobs::requeue_pc_job(&mut st, &id, now);
     }
@@ -2110,6 +2170,17 @@ fn handle_agent_register(req: &Request, ctx: &Ctx) -> Response {
         });
     }
     jobs::save_state(&st);
+    drop(st);
+    if is_new {
+        let mut ev = audit::local(
+            AuditKind::Pair,
+            &id,
+            AuditResult::Ok,
+            &format!("PC {} paired from {}", display_name, peer),
+        );
+        ev.pc = Some(id.clone());
+        audit::record(&ev);
+    }
     Response::json(json!({"ok": true, "pc_id": id, "poll_ms": 700}))
 }
 
@@ -2390,6 +2461,24 @@ fn handle_agent_result(req: &Request, ctx: &Ctx) -> Response {
     ) {
         Ok(job) => {
             jobs::save_state(&st);
+            let ok = job.status == "done";
+            let actor = if r.pc.trim().is_empty() {
+                job_pc.clone()
+            } else {
+                r.pc.trim().to_lowercase()
+            };
+            let mut ev = audit::local(
+                if ok { AuditKind::JobDone } else { AuditKind::JobFail },
+                &actor,
+                if ok { AuditResult::Ok } else { AuditResult::Error },
+                &format!("job {} {} on {}: {}", job.id, job.status, job.target, job.title),
+            );
+            if !job_pc.is_empty() {
+                ev.pc = Some(job_pc.clone());
+            }
+            ev.job_id = Some(job.id.clone());
+            ev.project_id = job.project.clone();
+            audit::record(&ev);
             Response::json(json!({"ok": true, "job_id": job.id, "status": job.status}))
         }
         Err(e) => Response::err(409, &e),
@@ -3076,6 +3165,18 @@ fn handle_transfer_add(req: &Request, ctx: &Ctx) -> Response {
         }
         transfers::prune(&mut ts);
         transfers::save_state(&ts);
+        audit::log(
+            AuditKind::TransferSend,
+            "panel",
+            AuditResult::Ok,
+            &format!(
+                "file {} ({} bytes) from {} to {}",
+                name,
+                bytes.len(),
+                from,
+                to
+            ),
+        );
         let view = transfer_json(&item, &ctx.local_id);
         return Response::json(json!({
             "ok": true,
@@ -3097,6 +3198,12 @@ fn handle_transfer_add(req: &Request, ctx: &Ctx) -> Response {
     let item = transfers::new_transfer(&mut ts, &from, &to, "pull", &name, &path, 0, now);
     transfers::prune(&mut ts);
     transfers::save_state(&ts);
+    audit::log(
+        AuditKind::TransferSend,
+        "panel",
+        AuditResult::Ok,
+        &format!("requested file {} from {} to {} (pull/relay)", name, from, to),
+    );
     let view = transfer_json(&item, &ctx.local_id);
     let message = if to == ctx.local_id {
         format!("Fetching {} from {}. It appears here when {} sends it.", name, from_name, from_name)
@@ -3113,6 +3220,14 @@ fn handle_transfer_clear(ctx: &Ctx) -> Response {
     };
     let n = transfers::clear_finished(&mut ts);
     transfers::save_state(&ts);
+    if n > 0 {
+        audit::log(
+            AuditKind::Delete,
+            "panel",
+            AuditResult::Ok,
+            &format!("cleared {} finished transfer(s)", n),
+        );
+    }
     Response::json(json!({"ok": true, "cleared": n, "message": format!("Cleared {} finished transfer(s).", n)}))
 }
 
@@ -3203,6 +3318,9 @@ fn handle_agent_transfer_result(req: &Request, ctx: &Ctx) -> Response {
         }
         return Response::err(409, "transfer not found for this PC");
     };
+    let t_name = ts.items[pos].name.clone();
+    let t_from = ts.items[pos].from.clone();
+    let t_to = ts.items[pos].to.clone();
     ts.items[pos].updated = now;
     ts.items[pos].ended = Some(now);
     if r.ok {
@@ -3218,9 +3336,22 @@ fn handle_agent_transfer_result(req: &Request, ctx: &Ctx) -> Response {
             r.error.chars().take(400).collect()
         };
     }
+    let saved_path = ts.items[pos].saved_path.clone().unwrap_or_default();
     transfers::remove_payload(&r.id);
     transfers::prune(&mut ts);
     transfers::save_state(&ts);
+    let mut ev = audit::local(
+        AuditKind::TransferRecv,
+        &pc,
+        if r.ok { AuditResult::Ok } else { AuditResult::Error },
+        &if r.ok {
+            format!("file {} from {} to {} received (saved {})", t_name, t_from, t_to, saved_path)
+        } else {
+            format!("file {} from {} to {} failed: {}", t_name, t_from, t_to, r.error)
+        },
+    );
+    ev.pc = Some(pc.clone());
+    audit::record(&ev);
     Response::json(json!({"ok": true}))
 }
 
@@ -3285,6 +3416,14 @@ fn handle_agent_transfer_data(req: &Request, ctx: &Ctx) -> Response {
         } else {
             r.error.clone()
         };
+        let mut ev = audit::local(
+            AuditKind::TransferRecv,
+            &pc,
+            AuditResult::Error,
+            &format!("file transfer from {} failed: {}", pc, msg),
+        );
+        ev.pc = Some(pc.clone());
+        audit::record(&ev);
         fail(&mut ts, msg);
         return Response::json(json!({"ok": true}));
     }
@@ -3317,6 +3456,19 @@ fn handle_agent_transfer_data(req: &Request, ctx: &Ctx) -> Response {
                 ts.items[pos].ended = Some(now);
                 ts.items[pos].error.clear();
                 ts.items[pos].saved_path = Some(path.display().to_string());
+                let mut ev = audit::local(
+                    AuditKind::TransferRecv,
+                    &pc,
+                    AuditResult::Ok,
+                    &format!(
+                        "file {} from {} received (saved {})",
+                        name,
+                        pc,
+                        path.display()
+                    ),
+                );
+                ev.pc = Some(pc.clone());
+                audit::record(&ev);
             }
             Err(e) => fail(&mut ts, e),
         }
@@ -3327,6 +3479,20 @@ fn handle_agent_transfer_data(req: &Request, ctx: &Ctx) -> Response {
                 ts.items[pos].status = "queued".into();
                 ts.items[pos].path.clear();
                 ts.items[pos].error.clear();
+                let mut ev = audit::local(
+                    AuditKind::TransferRecv,
+                    &pc,
+                    AuditResult::Ok,
+                    &format!(
+                        "file {} ({} bytes) from {} relayed to {}",
+                        name,
+                        bytes.len(),
+                        pc,
+                        to
+                    ),
+                );
+                ev.pc = Some(pc.clone());
+                audit::record(&ev);
             }
             Err(e) => fail(&mut ts, e),
         }
@@ -3428,7 +3594,19 @@ pub fn local_profile_action(action: &str, profile: &str) -> Result<String, Strin
     }
     if action == "stop-all" {
         let (stopped, failed) = run_stop_all_local();
-        return Ok(batch_message("Stopped", false, &stopped, &failed));
+        let msg = batch_message("Stopped", false, &stopped, &failed);
+        audit::log(
+            AuditKind::StopAll,
+            "agent",
+            if failed.is_empty() { AuditResult::Ok } else { AuditResult::Error },
+            &format!(
+                "stopped {} profile(s), {} failed: {}",
+                stopped.len(),
+                failed.len(),
+                stopped.join(", ")
+            ),
+        );
+        return Ok(msg);
     }
     if profile.is_empty() || !store::valid_id(&profile) {
         return Err("profile id is missing or not valid".into());

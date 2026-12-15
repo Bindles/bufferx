@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, discover, files, jobs, launch, lock, metrics, migrate, network, proc, recap, server, store};
+use fbx::{agent, audit, discover, files, jobs, launch, lock, metrics, migrate, network, proc, recap, server, store};
 use std::process::exit;
 use std::time::Instant;
 
@@ -39,6 +39,7 @@ fn run(args: &[String]) -> i32 {
         Some("health") => cmd_health(),
         Some("migrate") => cmd_migrate(&args[1..]),
         Some("recap") => cmd_recap(&args[1..]),
+        Some("audit") => cmd_audit(&args[1..]),
         Some("bench") => cmd_bench(),
         Some(other) => {
             eprintln!("unknown command: {}\n", other);
@@ -87,6 +88,8 @@ Usage:
   fbx recap [--json] [--md FILE|-] [--html FILE|-] [--note TEXT [--tag TAG]]
                                      show today, last session and this week; add a note; export a share page
   fbx label <name> <text>            rename a profile label
+  fbx audit [--tail N] [--kind K] [--json] [--export FILE|-]
+                                     show or export the readable audit log
   fbx health                         profile health check in one screen
 
 Notes:
@@ -471,10 +474,14 @@ fn cmd_down(args: &[String]) -> i32 {
             (id, r)
         }));
     }
+    let mut ok_count = 0;
     let mut fail = 0;
     for h in handles {
         match h.join() {
-            Ok((id, Ok(msg))) => println!("{:<14} {}", id, msg),
+            Ok((id, Ok(msg))) => {
+                ok_count += 1;
+                println!("{:<14} {}", id, msg);
+            }
             Ok((id, Err(e))) => {
                 fail += 1;
                 eprintln!("{}: {}", id, e);
@@ -485,6 +492,12 @@ fn cmd_down(args: &[String]) -> i32 {
             }
         }
     }
+    audit::log(
+        audit::AuditKind::StopAll,
+        "local",
+        if fail == 0 { audit::AuditResult::Ok } else { audit::AuditResult::Error },
+        &format!("stopped {} profile(s), {} failed (fbx down)", ok_count, fail),
+    );
     println!("done in {:.1}s", t0.elapsed().as_secs_f32());
     if fail > 0 { 1 } else { 0 }
 }
@@ -596,10 +609,22 @@ fn cmd_rm(args: &[String]) -> i32 {
     }
     match std::fs::remove_dir_all(store::dir(&id)) {
         Ok(_) => {
+            audit::log(
+                audit::AuditKind::Delete,
+                "local",
+                audit::AuditResult::Ok,
+                &format!("profile {} removed", id),
+            );
             println!("removed {}", id);
             0
         }
         Err(e) => {
+            audit::log(
+                audit::AuditKind::Delete,
+                "local",
+                audit::AuditResult::Error,
+                &format!("profile {}: {}", id, e),
+            );
             eprintln!("cannot remove {}: {}", store::dir(&id).display(), e);
             1
         }
@@ -678,6 +703,17 @@ fn run_unlock(path: &std::path::Path, only: Option<&[String]>, main_app: bool) -
     match lock::unlock_state_file(path, only) {
         Ok(rep) => {
             if rep.wrote {
+                audit::log(
+                    audit::AuditKind::Unlock,
+                    "local",
+                    audit::AuditResult::Ok,
+                    &format!(
+                        "unlocked {} folder(s), removed {} field(s) in {}",
+                        rep.entries_cleared,
+                        rep.fields_removed,
+                        path.display()
+                    ),
+                );
                 println!("folders unlocked : {}", rep.entries_cleared);
                 println!("fields removed   : {}", rep.fields_removed);
                 if rep.removed_cleared > 0 {
@@ -697,7 +733,117 @@ fn run_unlock(path: &std::path::Path, only: Option<&[String]>, main_app: bool) -
             0
         }
         Err(e) => {
+            audit::log(
+                audit::AuditKind::Unlock,
+                "local",
+                audit::AuditResult::Error,
+                &format!("{}: {}", path.display(), e),
+            );
             eprintln!("{}", e);
+            1
+        }
+    }
+}
+
+fn cmd_audit(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut tail: Option<usize> = None;
+    let mut export: Option<String> = None;
+    let mut kind: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--json" => json_out = true,
+            "--tail" | "-n" => {
+                i += 1;
+                let n = args.get(i).and_then(|v| v.parse::<usize>().ok());
+                match n {
+                    Some(v) => tail = Some(v),
+                    None => {
+                        eprintln!("--tail needs a number");
+                        return 2;
+                    }
+                }
+            }
+            "--export" | "-o" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => export = Some(v.clone()),
+                    None => {
+                        eprintln!("--export needs a file path or -");
+                        return 2;
+                    }
+                }
+            }
+            "--kind" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => kind = Some(v.trim().to_lowercase().replace(' ', "_")),
+                    None => {
+                        eprintln!("--kind needs a name");
+                        return 2;
+                    }
+                }
+            }
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    let mut events = audit::load();
+    if let Some(k) = &kind {
+        events.retain(|e| e.kind.as_str() == k);
+    }
+    if let Some(n) = tail {
+        if events.len() > n {
+            let skip = events.len() - n;
+            events = events[skip..].to_vec();
+        }
+    }
+    let text = if json_out {
+        match audit::export_json(&events) {
+            Ok(mut s) => {
+                s.push('\n');
+                s
+            }
+            Err(e) => {
+                eprintln!("cannot format audit log: {}", e);
+                return 1;
+            }
+        }
+    } else {
+        audit::export_text(&events)
+    };
+    let Some(dest) = export else {
+        if events.is_empty() && !json_out {
+            println!("audit log is empty: {}", audit::audit_file().display());
+        } else {
+            print!("{}", text);
+        }
+        return 0;
+    };
+    if dest == "-" {
+        print!("{}", text);
+        return 0;
+    }
+    let path = std::path::Path::new(&dest);
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            if let Err(e) = std::fs::create_dir_all(parent) {
+                eprintln!("cannot create {}: {}", parent.display(), e);
+                return 1;
+            }
+        }
+    }
+    match std::fs::write(path, &text) {
+        Ok(_) => {
+            println!("Wrote {} audit line(s) to {}", events.len(), path.display());
+            0
+        }
+        Err(e) => {
+            eprintln!("cannot write {}: {}", path.display(), e);
             1
         }
     }
