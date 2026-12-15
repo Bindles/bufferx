@@ -447,6 +447,7 @@ details.log pre{margin:8px 0 0;padding:10px 11px;background:#070b16;border:1px s
 .where-bar select{background:rgba(7,11,22,.62);color:#e2e8f0;border:1px solid rgba(148,163,184,.24);border-radius:8px;padding:5px 8px;font-size:12px;max-width:230px}
 .where-needs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:#cbd5e1}
 .where-needs .chip{font-size:11px}
+.where-warn{color:#fde68a;font-size:12px}
 .drive-needs{display:flex;align-items:flex-start;gap:12px;flex-wrap:nowrap;padding:10px 14px;margin-bottom:14px;border-radius:14px;border:1px solid rgba(251,191,36,.26);background:rgba(251,191,36,.07)}
 .drive-needs-title{font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#fde68a;white-space:nowrap;padding-top:7px}
 .drive-needs-list{display:flex;gap:8px;flex-wrap:nowrap;flex:1;min-width:0;overflow-x:auto;padding-bottom:3px;scrollbar-width:thin;scrollbar-color:rgba(148,163,184,.3) transparent}
@@ -956,7 +957,17 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
         suggest = '<span class="where-needs">Suggested: <b>' + esc(suggestion.pc_name || suggestion.choice) + '</b>' + (rs ? ' — ' + rs : '') + '</span>';
       } else {
         const ms = (suggestion.missing || []).map(function (m) { return esc(m); }).join(', ') || 'no PCs';
-        suggest = '<span class="where-needs">Suggested: <b>none</b> — missing: ' + ms + '</span>';
+        const nm = suggestion.no_match || {};
+        const guide = (nm.guide || []).map(function (g) {
+          return '<span class="chip">' + esc(g.need) + ': ' + esc(g.action) + '</span>';
+        }).join('');
+        const move = nm.move_project ? '<span class="where-needs">Move project: ' + esc(nm.move_project) + '</span>' : '';
+        const picks = nm.picks || [];
+        const pickSel = picks.length ? '<select id="where-pick" aria-label="Pick another PC"><option value="">Pick another PC…</option>' + picks.map(function (x, i) {
+          return '<option value="' + i + '" data-warning="' + esc(x.warning || '') + '">' + esc(x.name || x.pc) + ' — missing ' + esc((x.missing || []).join(', ') || 'needs') + '</option>';
+        }).join('') + '</select><span id="where-pick-warning" class="where-warn"></span>' : '';
+        suggest = '<span class="where-needs">Suggested: <b>none</b> — missing: ' + ms + '</span>' +
+          '<span class="where-needs">Next: ' + (guide || '<span class="chip">run fbx tools --refresh</span>') + '</span>' + move + pickSel;
       }
     }
     root.innerHTML = '<label for="where-project">Where bar</label>' +
@@ -2914,6 +2925,14 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     if (t.id === 'drive-pc') { setDriveFilter(t.value); if (state) renderDrive(state); return; }
     if (t.id === 'where-project') { whereProject = t.value; try { localStorage.setItem('fbx_where_project', whereProject); } catch (e) {} renderWhere(); return; }
     if (t.id === 'where-action') { whereAction = t.value; try { localStorage.setItem('fbx_where_action', whereAction); } catch (e) {} renderWhere(); return; }
+    if (t.id === 'where-pick') {
+      const warn = $('where-pick-warning');
+      if (warn) {
+        const opt = t.options[t.selectedIndex];
+        warn.textContent = t.value === '' ? '' : (opt ? (opt.getAttribute('data-warning') || '') : '');
+      }
+      return;
+    }
     if (['clip-from', 'clip-to', 'file-from', 'file-to'].includes(t.id)) samePcFix(t.id);
   });
   let searchTimer = null;

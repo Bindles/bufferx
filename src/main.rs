@@ -1552,6 +1552,22 @@ fn cmd_where(args: &[String]) -> i32 {
                 p.name, decision.action
             );
             println!("  missing: {}", join_or_dash(&decision.missing));
+            if let Some(nm) = &decision.no_match {
+                println!("  next actions:");
+                for g in &nm.guide {
+                    println!("    - install guide for {}: {}", g.need, g.action);
+                }
+                println!("    - move project: {}", nm.move_project);
+                if nm.picks.is_empty() {
+                    println!(
+                        "    - pick another PC: no other PCs are known yet. Pair a PC or run fbx discover."
+                    );
+                } else {
+                    for pick in &nm.picks {
+                        println!("    - {}", pick.warning);
+                    }
+                }
+            }
         }
     }
     for c in &decision.candidates {

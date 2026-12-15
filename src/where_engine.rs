@@ -105,6 +105,35 @@ pub struct Decision {
     pub missing: Vec<String>,
     /// Every candidate with its score or missing list, best first.
     pub candidates: Vec<CandidateResult>,
+    /// Next actions when no PC matches; null when a PC matches.
+    #[serde(default)]
+    pub no_match: Option<NoMatch>,
+}
+
+/// One install guide step for a missing need.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct GuideStep {
+    pub need: String,
+    pub action: String,
+}
+
+/// A non-matching PC the user can pick, with the warning to show first.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct PickOption {
+    pub pc: String,
+    pub name: String,
+    pub missing: Vec<String>,
+    pub warning: String,
+}
+
+/// No-match card: the missing list plus the next actions a user can take.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct NoMatch {
+    pub missing: Vec<String>,
+    pub guide: Vec<GuideStep>,
+    pub move_project: String,
+    pub picks: Vec<PickOption>,
+    pub next_actions: Vec<String>,
 }
 
 fn lower(s: &str) -> String {
@@ -472,6 +501,7 @@ pub fn decide(
             reasons: winner.reasons.clone(),
             missing: Vec::new(),
             candidates: results,
+            no_match: None,
         };
     }
 
@@ -483,6 +513,7 @@ pub fn decide(
     } else {
         missing.push("no PCs".to_string());
     }
+    let no_match = Some(no_match_card(&missing, &results));
     Decision {
         action: action_key,
         choice: None,
@@ -491,6 +522,97 @@ pub fn decide(
         reasons: Vec::new(),
         missing,
         candidates: results,
+        no_match,
+    }
+}
+
+/// Install guide rows for the missing list.
+fn guide_for_missing(missing: &[String]) -> Vec<GuideStep> {
+    missing
+        .iter()
+        .map(|raw| {
+            let need = raw.trim();
+            let low = lower(need);
+            let action = if low == "gpu" {
+                "Install an NVIDIA driver and CUDA toolkit (nvidia-smi or nvcc), or use a PC with a GPU.".to_string()
+            } else if low == "online" {
+                "Bring that PC online, or pick another PC.".to_string()
+            } else if low == "allowed account" {
+                "Add an allowed account on that PC, change the project policy, or move the project to another PC.".to_string()
+            } else if low == "readable policy" {
+                "Fix or remove .freebuff/fbx-policy.json so the policy loads.".to_string()
+            } else if low == "no pcs" {
+                "Pair a PC with the join link or run fbx discover so Where can see PCs.".to_string()
+            } else if low.starts_with("os ") {
+                format!("Use a PC with {}, or move the project there.", need[3..].trim())
+            } else if low.starts_with("ram ") {
+                "Free memory or use a PC with at least the listed RAM.".to_string()
+            } else if low.starts_with("free disk ") {
+                "Free disk space or use a PC with the listed free disk.".to_string()
+            } else if low.contains(" >= ") {
+                let tool = need.split(">=").next().unwrap_or(need).trim();
+                format!("Install the required version of {} on that PC, or use a PC that has it.", tool)
+            } else {
+                format!("Install {} on that PC (check with fbx tools), or move the project to a PC where it is installed.", need)
+            };
+            GuideStep {
+                need: need.to_string(),
+                action,
+            }
+        })
+        .collect()
+}
+
+/// Build the no-match card: missing list, install guide, move action, warning
+/// picks for non-matching PCs and one plain next-action line per choice.
+pub fn no_match_card(missing: &[String], results: &[CandidateResult]) -> NoMatch {
+    let guide = guide_for_missing(missing);
+    let move_project = if missing.iter().any(|m| lower(m) == "no pcs") {
+        "Pair a PC or open the project on a PC that has the needed tools, then run fbx where again.".to_string()
+    } else {
+        "Move the project to a PC that has the missing needs (or install them there), then run fbx where again.".to_string()
+    };
+    let picks: Vec<PickOption> = results
+        .iter()
+        .filter(|r| !r.ok)
+        .map(|r| {
+            let name = if r.name.is_empty() { r.pc.clone() } else { r.name.clone() };
+            let miss = if r.missing.is_empty() {
+                "the required needs".to_string()
+            } else {
+                r.missing.join(", ")
+            };
+            PickOption {
+                pc: r.pc.clone(),
+                name: name.clone(),
+                missing: r.missing.clone(),
+                warning: format!(
+                    "Warning: {} does not match (missing: {}). Pick it only if you accept that the job may fail.",
+                    name, miss
+                ),
+            }
+        })
+        .collect();
+    let mut next_actions: Vec<String> = Vec::new();
+    for g in &guide {
+        next_actions.push(format!("Install guide for {}: {}", g.need, g.action));
+    }
+    next_actions.push(format!("Move project: {}", move_project));
+    if picks.is_empty() {
+        next_actions.push(
+            "Pick another PC: no other PCs are known yet. Pair a PC or run fbx discover.".to_string(),
+        );
+    } else {
+        for p in &picks {
+            next_actions.push(format!("Pick {}: {}", p.name, p.warning));
+        }
+    }
+    NoMatch {
+        missing: missing.to_vec(),
+        guide,
+        move_project,
+        picks,
+        next_actions,
     }
 }
 
@@ -778,6 +900,42 @@ mod tests {
         assert!(d.choice.is_none());
         assert!(d.reasons.is_empty());
         assert!(d.missing.iter().any(|m| m == "docker"));
+    }
+
+    #[test]
+    fn no_match_card_has_install_guide_move_and_pick_warnings() {
+        let needs = needs_for(&["node", "docker"], true);
+        let a = pc("a", &["node"], false);
+        let b = pc("b", &["node", "git"], false);
+        let d = decide(&needs, "render", "shared", &[], "", &[a, b]);
+        assert!(d.choice.is_none());
+        let nm = d.no_match.as_ref().expect("no-match card");
+        assert!(nm.missing.iter().any(|m| m == "GPU"));
+        assert!(nm.missing.iter().any(|m| m == "docker"));
+        assert!(nm.guide.iter().any(|g| g.need == "GPU" && g.action.contains("NVIDIA")));
+        assert!(nm.guide.iter().any(|g| g.need == "docker" && g.action.contains("Install docker")));
+        assert!(nm.move_project.contains("Move the project"));
+        assert_eq!(nm.picks.len(), 2);
+        assert!(nm.picks.iter().all(|p| p.warning.contains("Warning:") && p.warning.contains("missing:")));
+        assert!(nm.next_actions.iter().any(|s| s.contains("Install guide for GPU")));
+        assert!(nm.next_actions.iter().any(|s| s.contains("Move project:")));
+        assert!(nm.next_actions.iter().any(|s| s.contains("Pick a:") && s.contains("Warning:")));
+        assert!(d.missing.iter().any(|m| m == "GPU"));
+    }
+
+    #[test]
+    fn matching_decision_has_no_no_match_card_and_empty_candidates_has_action() {
+        let needs = needs_for(&["node"], false);
+        let ok = pc("ok", &["node"], false);
+        let d = decide(&needs, "start", "shared", &[], "", &[ok]);
+        assert!(d.choice.is_some());
+        assert!(d.no_match.is_none());
+        let none = decide(&needs, "start", "shared", &[], "", &[]);
+        assert!(none.choice.is_none());
+        let nm = none.no_match.as_ref().expect("no-match card");
+        assert!(nm.missing.iter().any(|m| m == "no PCs"));
+        assert!(nm.guide.iter().any(|g| g.action.contains("Pair a PC")));
+        assert!(nm.next_actions.iter().any(|s| s.contains("Pick another PC:")));
     }
 
     #[test]
