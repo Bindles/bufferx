@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 1/22 | 30 | 2 d | 2% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (24 tasks, 19.9 required days)
+## Ready - pull next (23 tasks, 18.9 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -184,11 +184,6 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-F8 - **After:** none
 - **Done when:** SPEC updated
 
-### [ ] T144 - Tool Hub contracts: capsule, manifest, job, snapshot, thin-tool wrapper, quota, audit and Where fields; docs/TOOLHUB.md
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M12 Tool Hub (Workshop mode) - **Epic:** E13 Tool Hub
-- **Needs:** FR-H2, FR-H4, FR-H5, FR-H7 - **After:** none
-- **Done when:** One page lists every contract, field and file owner; later hub cards can run in parallel
-
 ### [ ] T162 - Repo visibility: keep Bufferx repo, docs and email draft private; if a remote exists, set it private; note the public-release gate
 - **Size:** S - 0.2 focused days - **Owner:** human - **Milestone:** M11 Release - **Epic:** E12 Board and docs
 - **Needs:** D19 - **After:** none
@@ -214,7 +209,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (2 tasks, 2 required days)
+## Doing - one per agent (3 tasks, 3 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
@@ -229,6 +224,12 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-E3 - **After:** T121
 - **Claimed by:** local-2 since 2026-12-15
 - **Done when:** Notes in FREEBUFF.md: where each change would live; build steps tried and recorded
+
+### [ ] T144 - Tool Hub contracts: capsule, manifest, job, snapshot, thin-tool wrapper, quota, audit and Where fields; docs/TOOLHUB.md
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M12 Tool Hub (Workshop mode) - **Epic:** E13 Tool Hub
+- **Needs:** FR-H2, FR-H4, FR-H5, FR-H7 - **After:** none
+- **Claimed by:** local-3 since 2026-12-15
+- **Done when:** One page lists every contract, field and file owner; later hub cards can run in parallel
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 

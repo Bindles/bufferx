@@ -2204,11 +2204,13 @@
       "epic": "E13",
       "ms": "M12",
       "req": "FR-H2, FR-H4, FR-H5, FR-H7",
-      "status": "todo",
+      "status": "doing",
       "days": 1,
       "owner": "agent",
       "deps": [],
-      "done_when": "One page lists every contract, field and file owner; later hub cards can run in parallel"
+      "done_when": "One page lists every contract, field and file owner; later hub cards can run in parallel",
+      "claimed_by": "local-3",
+      "claimed_at": "2026-12-15"
     },
     {
       "id": "T145",
