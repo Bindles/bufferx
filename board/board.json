@@ -1086,13 +1086,15 @@
       "epic": "E7",
       "ms": "M5",
       "req": "FR-C1, FR-F2",
-      "status": "todo",
+      "status": "doing",
       "days": 0.5,
       "owner": "agent",
       "deps": [
         "T065"
       ],
-      "done_when": "Stale scan is visible and refreshable"
+      "done_when": "Stale scan is visible and refreshable",
+      "claimed_by": "local-2",
+      "claimed_at": "2026-12-15"
     },
     {
       "id": "T067",
