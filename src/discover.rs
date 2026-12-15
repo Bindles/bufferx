@@ -383,17 +383,20 @@ fn same_project(a: &ProjectInfo, b: &ProjectInfo) -> bool {
 }
 
 /// Read one project's policy file over any cached registry value.
+/// Without a file, the default D1 rule decides: locked = exclusive,
+/// cleared = shared (see `policy::effective`).
 fn apply_policy_file(p: &mut ProjectInfo, warnings: &mut Vec<String>) {
     let policy_path = policy::file_path(&p.path);
     match policy::read_file(&policy_path) {
-        Ok(Some(pol)) => {
-            p.policy_file = true;
+        Ok(file) => {
+            let pol = policy::effective(
+                file.as_ref(),
+                p.account_id.as_deref(),
+                p.api_host.as_deref(),
+            );
+            p.policy_file = file.is_some();
             p.policy = pol.policy.as_str().to_string();
             p.allowed_accounts = pol.allowed_accounts;
-            p.policy_error.clear();
-        }
-        Ok(None) => {
-            p.policy_file = false;
             p.policy_error.clear();
         }
         Err(e) => {
@@ -403,13 +406,6 @@ fn apply_policy_file(p: &mut ProjectInfo, warnings: &mut Vec<String>) {
             p.allowed_accounts.clear();
             warnings.push(format!("policy file for {}: {}", p.name, e));
         }
-    }
-    if p.policy_error.is_empty() && (p.policy.is_empty() || p.policy == "unknown") {
-        p.policy = if p.account_id.is_some() {
-            "exclusive".to_string()
-        } else {
-            "shared".to_string()
-        };
     }
 }
 
@@ -684,6 +680,28 @@ mod tests {
         assert!(!p.policy_error.is_empty());
         assert_eq!(warnings.len(), 1);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn default_policy_follows_lock_d1() {
+        let mut warnings = Vec::new();
+
+        // Locked project, no policy file: exclusive for the locked account.
+        let mut locked = rec("p1", "C:/missing/locked", "THIS", &[]);
+        locked.account_id = Some("acct-a".into());
+        apply_policy_file(&mut locked, &mut warnings);
+        assert_eq!(locked.policy, "exclusive");
+        assert!(!locked.policy_file);
+        assert_eq!(locked.allowed_accounts, vec!["acct-a".to_string()]);
+
+        // Cleared project, no policy file: shared.
+        let mut cleared = rec("p2", "C:/missing/cleared", "THIS", &[]);
+        cleared.policy = "exclusive".into();
+        apply_policy_file(&mut cleared, &mut warnings);
+        assert_eq!(cleared.policy, "shared");
+        assert!(!cleared.policy_file);
+        assert!(cleared.allowed_accounts.is_empty());
+        assert!(warnings.is_empty());
     }
 }
 
