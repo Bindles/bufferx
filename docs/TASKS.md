@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 2/22 | 29 | 2 d | 5% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (24 tasks, 21.9 required days)
+## Ready - pull next (23 tasks, 20.9 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -113,11 +113,6 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Size:** S - 0.5 focused days - **Owner:** both - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
 - **Needs:** FR-A6 - **After:** T008
 - **Done when:** Every account id has a label and a person
-
-### [ ] T024 - CLI: fbx projects and fbx policy commands
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
-- **Needs:** FR-R2, FR-R6 - **After:** T021
-- **Done when:** Commands list and change policy
 
 ### [ ] T030 - Limits: disk floor and memory warning before start
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
@@ -214,7 +209,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (1 tasks, 1 required days)
+## Doing - one per agent (2 tasks, 2 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
@@ -223,6 +218,12 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-R3, FR-R8 - **After:** T021
 - **Claimed by:** local-1 since 2026-12-15
 - **Done when:** Blocked start names add account, change policy or move PC
+
+### [ ] T024 - CLI: fbx projects and fbx policy commands
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
+- **Needs:** FR-R2, FR-R6 - **After:** T021
+- **Claimed by:** local-2 since 2026-12-15
+- **Done when:** Commands list and change policy
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 
