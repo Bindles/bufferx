@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 1/22 | 30 | 2 d | 2% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (26 tasks, 21.9 required days)
+## Ready - pull next (25 tasks, 20.9 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -108,11 +108,6 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Size:** S - 0.1 focused days - **Owner:** human - **Milestone:** M1 Ownership and registry - **Epic:** E0 Core and CLI
 - **Needs:** prep - **After:** none
 - **Done when:** Zip exists and opens
-
-### [ ] T018 - Policy store .freebuff/fbx-policy.json; file wins over cache
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
-- **Needs:** FR-R2, FR-S11 - **After:** T017
-- **Done when:** Policy round-trips; unreadable file blocks start
 
 ### [ ] T019 - Account labels: one-time email, person, colour map in accounts.json
 - **Size:** S - 0.5 focused days - **Owner:** both - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
@@ -224,11 +219,15 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (0 tasks, 0 required days)
+## Doing - one per agent (1 tasks, 1 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-_No cards here._
+### [ ] T018 - Policy store .freebuff/fbx-policy.json; file wins over cache
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
+- **Needs:** FR-R2, FR-S11 - **After:** T017
+- **Claimed by:** local-1 since 2026-12-15
+- **Done when:** Policy round-trips; unreadable file blocks start
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 
