@@ -18,11 +18,11 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 
 1. Read [SPEC.md](SPEC.md) section 5.1 (honest use) before any task. If a task conflicts with it, stop and update the spec.
 2. Pick a **Ready** task whose owner is `agent` (or `both` only when the user is present). Never pull `owner: human`; those are under Needs you.
-3. Claim it before you code: `cargo run --release --bin fbx-board -- --claim <id> --agent <name>`. This sets `doing`, `claimed_by` and `claimed_at`. One Doing card per agent.
+3. Claim it before you code: `cargo run --release --bin fbx-board -- --claim <id> --agent <name>`. This sets `doing`, `claimed_by` and `claimed_at`. One Doing card per agent. Run the same `--claim` again to resume your own Blocked card.
 4. Work only on your claimed card and its files. Do not edit another agent's claimed card or claim. Check its **Done when** line and update the matching FR status in SPEC.md when the work proves it.
-5. Finish with `--done <id> --agent <name>` (sets `done` and `done_at`). If blocked, use `--block <id> --agent <name> --reason "..."`; if you stop, use `--release <id>`. Add a new task if you found new work.
-6. Run `cargo run --release --bin fbx-board`, then `cargo run --release --bin fbx-board -- --check`, and the checks in AGENTS.md.
-7. Commit the JSON, SPEC.md, TASKS.md and board.html together. Never edit TASKS.md or board.html by hand. Do not commit profiles, tokens, secrets or target.
+5. Finish with `--done <id> --agent <name>` (sets `done` and `done_at`). If blocked, use `--block <id> --agent <name> --reason "..."`; you may claim another Ready card while blocked. If you stop, use `--release <id> --agent <name>` (only the owner can release). Add a new task if you found new work.
+6. Run `cargo run --release --bin fbx-board`, then `cargo run --release --bin fbx-board -- --check`, and the checks in AGENTS.md. The generator also writes `site/src/board-summary.json` for the public site.
+7. Commit the JSON, SPEC.md, TASKS.md, board.html and site/src/board-summary.json together; if totals changed, run `bun tools/build-site.js` and include `site/dist`. Never edit TASKS.md, board.html or board-summary.json by hand. Do not commit profiles, tokens, secrets or target.
 
 ## Needs you (owner: human)
 

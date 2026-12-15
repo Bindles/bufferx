@@ -103,7 +103,7 @@ The generator and the website show live totals, remaining days, buffer and finis
 
 ## Work with more than one agent
 
-All agents share one kanban in `board/board.json`. The rules are in [AGENTS.md](AGENTS.md). Each agent uses a stable name, claims one Ready card with `fbx-board --claim <id> --agent <name>`, works on its own branch, and finishes with `--done <id> --agent <name>`. One Doing card per agent; blocked cards keep their claim and can use `--block` and `--release`. Generated views (`docs/TASKS.md`, `docs/board.html`) are never edited by hand. A cloud agent starts by reading [AGENTS.md](AGENTS.md), pulling `main`, and claiming a Ready card; one card is one pull request.
+All agents share one kanban in `board/board.json`. The rules are in [AGENTS.md](AGENTS.md). Each agent uses a stable name, claims one Ready card with `fbx-board --claim <id> --agent <name>`, works on its own branch, and finishes with `--done <id> --agent <name>`. One Doing card per agent. A blocked card keeps its claim and frees the Doing slot; the owner resumes it with `--claim` again. `--release <id> --agent <name>` works only for the claim owner. Generated views (`docs/TASKS.md`, `docs/board.html`, `site/src/board-summary.json`) are never edited by hand. A cloud agent starts by reading [AGENTS.md](AGENTS.md), getting access to the private repo, pulling `main`, and claiming a Ready card; one card is one pull request.
 
 ## Published
 

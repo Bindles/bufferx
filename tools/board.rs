@@ -14,6 +14,7 @@ use std::process::ExitCode;
 const BOARD_PATH: &str = "board/board.json";
 const MD_PATH: &str = "docs/TASKS.md";
 const HTML_PATH: &str = "docs/board.html";
+const SUMMARY_PATH: &str = "site/src/board-summary.json";
 const EPS: f64 = 0.001;
 
 #[derive(Deserialize, Clone)]
@@ -270,8 +271,16 @@ fn validate(board: &Board) -> Result<(), String> {
         if !t.claimed_at.trim().is_empty() && parse_date(t.claimed_at.trim()).is_none() {
             errors.push(format!("{}: claimed_at is not YYYY-MM-DD: {}", t.id, t.claimed_at));
         }
-        if t.status == "blocked" && t.blocked_reason.trim().is_empty() {
-            errors.push(format!("{}: status blocked needs blocked_reason", t.id));
+        if t.status == "blocked" {
+            if agent.is_empty() {
+                errors.push(format!("{}: status blocked needs claimed_by", t.id));
+            }
+            if t.claimed_at.trim().is_empty() {
+                errors.push(format!("{}: status blocked needs claimed_at (YYYY-MM-DD)", t.id));
+            }
+            if t.blocked_reason.trim().is_empty() {
+                errors.push(format!("{}: status blocked needs blocked_reason", t.id));
+            }
         }
         if !t.done_at.trim().is_empty() {
             if parse_date(t.done_at.trim()).is_none() {
@@ -627,6 +636,45 @@ fn render_task_md(out: &mut String, t: &ViewTask, next: bool) {
     out.push('\n');
 }
 
+fn render_site_summary(view: &View) -> String {
+    let milestones: Vec<serde_json::Value> = view
+        .milestones
+        .iter()
+        .filter(|m| m.tasks > 0)
+        .map(|m| {
+            serde_json::json!({
+                "id": &m.id,
+                "name": &m.name,
+                "tasks_done": m.tasks_done,
+                "tasks": m.tasks,
+                "days_remaining": m.days_remaining,
+                "percent": m.percent,
+            })
+        })
+        .collect();
+    let milestones_total = milestones.len();
+    let milestones_done = view
+        .milestones
+        .iter()
+        .filter(|m| m.tasks > 0 && m.tasks_done == m.tasks)
+        .count();
+    let summary = serde_json::json!({
+        "updated": &view.updated,
+        "tasks_done": view.totals.tasks_done,
+        "tasks_total": view.totals.tasks_total,
+        "percent_tasks_done": view.totals.percent_done_tasks,
+        "days_done": view.totals.days_done,
+        "days_remaining": view.totals.days_remaining_required,
+        "milestones_done": milestones_done,
+        "milestones_total": milestones_total,
+        "milestones": milestones,
+    });
+    format!(
+        "{}\n",
+        serde_json::to_string_pretty(&summary).unwrap_or_default()
+    )
+}
+
 fn render_markdown(view: &View) -> String {
     let mut out = String::new();
     out.push_str("# Bufferx board - agent view\n\n");
@@ -684,11 +732,11 @@ fn render_markdown(view: &View) -> String {
     out.push_str("Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent rules.\n\n");
     out.push_str("1. Read [SPEC.md](SPEC.md) section 5.1 (honest use) before any task. If a task conflicts with it, stop and update the spec.\n");
     out.push_str("2. Pick a **Ready** task whose owner is `agent` (or `both` only when the user is present). Never pull `owner: human`; those are under Needs you.\n");
-    out.push_str("3. Claim it before you code: `cargo run --release --bin fbx-board -- --claim <id> --agent <name>`. This sets `doing`, `claimed_by` and `claimed_at`. One Doing card per agent.\n");
+    out.push_str("3. Claim it before you code: `cargo run --release --bin fbx-board -- --claim <id> --agent <name>`. This sets `doing`, `claimed_by` and `claimed_at`. One Doing card per agent. Run the same `--claim` again to resume your own Blocked card.\n");
     out.push_str("4. Work only on your claimed card and its files. Do not edit another agent's claimed card or claim. Check its **Done when** line and update the matching FR status in SPEC.md when the work proves it.\n");
-    out.push_str("5. Finish with `--done <id> --agent <name>` (sets `done` and `done_at`). If blocked, use `--block <id> --agent <name> --reason \"...\"`; if you stop, use `--release <id>`. Add a new task if you found new work.\n");
-    out.push_str("6. Run `cargo run --release --bin fbx-board`, then `cargo run --release --bin fbx-board -- --check`, and the checks in AGENTS.md.\n");
-    out.push_str("7. Commit the JSON, SPEC.md, TASKS.md and board.html together. Never edit TASKS.md or board.html by hand. Do not commit profiles, tokens, secrets or target.\n\n");
+    out.push_str("5. Finish with `--done <id> --agent <name>` (sets `done` and `done_at`). If blocked, use `--block <id> --agent <name> --reason \"...\"`; you may claim another Ready card while blocked. If you stop, use `--release <id> --agent <name>` (only the owner can release). Add a new task if you found new work.\n");
+    out.push_str("6. Run `cargo run --release --bin fbx-board`, then `cargo run --release --bin fbx-board -- --check`, and the checks in AGENTS.md. The generator also writes `site/src/board-summary.json` for the public site.\n");
+    out.push_str("7. Commit the JSON, SPEC.md, TASKS.md, board.html and site/src/board-summary.json together; if totals changed, run `bun tools/build-site.js` and include `site/dist`. Never edit TASKS.md, board.html or board-summary.json by hand. Do not commit profiles, tokens, secrets or target.\n\n");
 
     out.push_str("## Needs you (owner: human)\n\n");
     if view.human_queue.is_empty() {
@@ -1193,9 +1241,19 @@ fn value_claim(v: &mut serde_json::Value, id: &str, agent: &str, today: &str) ->
     if owner == "human" {
         return Err(format!("{} is a human task; agents must not claim it", id));
     }
-    if status != "todo" {
+    if status == "blocked" {
+        if claimed_by.is_empty() {
+            return Err(format!("{} is blocked with no claim; fix the board first", id));
+        }
+        if claimed_by != agent {
+            return Err(format!(
+                "{} is blocked and claimed by {}, not {}",
+                id, claimed_by, agent
+            ));
+        }
+    } else if status != "todo" {
         return Err(format!(
-            "{} is {} ({}); only a todo task can be claimed",
+            "{} is {} ({}); only a todo task or your own blocked task can be claimed",
             id,
             status,
             if claimed_by.is_empty() { "unclaimed" } else { &claimed_by }
@@ -1219,10 +1277,19 @@ fn value_claim(v: &mut serde_json::Value, id: &str, agent: &str, today: &str) ->
             agent
         ));
     }
+    let resumed = status == "blocked";
     let task = task_map_mut(v, id)?;
+    let keep_claimed_at = resumed
+        && !task
+            .get("claimed_at")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .is_empty();
     task.insert("status".into(), serde_json::Value::String("doing".into()));
     task.insert("claimed_by".into(), serde_json::Value::String(agent.into()));
-    task.insert("claimed_at".into(), serde_json::Value::String(today.into()));
+    if !keep_claimed_at {
+        task.insert("claimed_at".into(), serde_json::Value::String(today.into()));
+    }
     task.remove("blocked_reason");
     task.remove("done_at");
     Ok(())
@@ -1230,6 +1297,12 @@ fn value_claim(v: &mut serde_json::Value, id: &str, agent: &str, today: &str) ->
 
 fn value_done(v: &mut serde_json::Value, id: &str, agent: &str, today: &str) -> Result<(), String> {
     let (_owner, status, claimed_by, _deps) = task_snapshot(v, id)?;
+    if status == "blocked" {
+        return Err(format!(
+            "{} is blocked; resume it with --claim {} --agent {} first",
+            id, id, agent
+        ));
+    }
     if status != "doing" {
         return Err(format!("{} is {}, not doing", id, status));
     }
@@ -1261,13 +1334,22 @@ fn value_block(v: &mut serde_json::Value, id: &str, agent: &str, reason: &str) -
     Ok(())
 }
 
-fn value_release(v: &mut serde_json::Value, id: &str) -> Result<(), String> {
+fn value_release(v: &mut serde_json::Value, id: &str, agent: &str) -> Result<(), String> {
+    if !valid_agent(agent) {
+        return Err("release needs --agent <name>".into());
+    }
     let (_owner, status, claimed_by, _deps) = task_snapshot(v, id)?;
     if status == "done" {
         return Err(format!("{} is already done", id));
     }
     if status == "todo" && claimed_by.is_empty() {
         return Err(format!("{} is not claimed", id));
+    }
+    if claimed_by.is_empty() {
+        return Err(format!("{} has no claim to release", id));
+    }
+    if claimed_by != agent {
+        return Err(format!("{} is claimed by {}, not {}", id, claimed_by, agent));
     }
     let task = task_map_mut(v, id)?;
     task.insert("status".into(), serde_json::Value::String("todo".into()));
@@ -1279,6 +1361,9 @@ fn value_release(v: &mut serde_json::Value, id: &str) -> Result<(), String> {
 }
 
 fn mutate_and_render(v: &serde_json::Value, message: String) -> Result<(), String> {
+    let board: Board = serde_json::from_value(v.clone())
+        .map_err(|e| format!("board errors:\n  {}", e))?;
+    build_view(&board).map_err(|e| format!("board errors:\n  {}", e))?;
     save_board_value(v)?;
     println!("fbx-board: {}", message);
     run(false)
@@ -1302,10 +1387,10 @@ fn cmd_block(id: &str, agent: &str, reason: &str) -> Result<(), String> {
     mutate_and_render(&v, format!("{} blocked by {}", id, agent))
 }
 
-fn cmd_release(id: &str) -> Result<(), String> {
+fn cmd_release(id: &str, agent: &str) -> Result<(), String> {
     let mut v = load_board_value()?;
-    value_release(&mut v, id)?;
-    mutate_and_render(&v, format!("{} released", id))
+    value_release(&mut v, id, agent)?;
+    mutate_and_render(&v, format!("{} released by {}", id, agent))
 }
 
 fn arg_after(args: &[String], flag: &str) -> Option<String> {
@@ -1323,20 +1408,30 @@ fn run(check_only: bool) -> Result<(), String> {
     let view = build_view(&board).map_err(|e| format!("board errors:\n  {}", e))?;
     let md = render_markdown(&view);
     let html = render_html(&view)?;
+    let summary = render_site_summary(&view);
     if check_only {
         let old_md = fs::read_to_string(MD_PATH).unwrap_or_default();
         let old_html = fs::read_to_string(HTML_PATH).unwrap_or_default();
-        if old_md != md || old_html != html {
+        let old_summary = fs::read_to_string(SUMMARY_PATH).unwrap_or_default();
+        if old_md != md || old_html != html || old_summary != summary {
             return Err(format!(
-                "{} or {} is stale; run: cargo run --release --bin fbx-board",
-                MD_PATH, HTML_PATH
+                "{}, {} or {} is stale; run: cargo run --release --bin fbx-board",
+                MD_PATH, HTML_PATH, SUMMARY_PATH
             ));
         }
-        println!("fbx-board: {} and {} match {}", MD_PATH, HTML_PATH, BOARD_PATH);
+        println!(
+            "fbx-board: {}, {} and {} match {}",
+            MD_PATH, HTML_PATH, SUMMARY_PATH, BOARD_PATH
+        );
     } else {
         fs::write(MD_PATH, md).map_err(|e| format!("cannot write {}: {}", MD_PATH, e))?;
         fs::write(HTML_PATH, html).map_err(|e| format!("cannot write {}: {}", HTML_PATH, e))?;
-        println!("fbx-board: wrote {} and {}", MD_PATH, HTML_PATH);
+        fs::write(SUMMARY_PATH, summary)
+            .map_err(|e| format!("cannot write {}: {}", SUMMARY_PATH, e))?;
+        println!(
+            "fbx-board: wrote {}, {} and {}",
+            MD_PATH, HTML_PATH, SUMMARY_PATH
+        );
     }
     let t = &view.totals;
     println!(
@@ -1381,7 +1476,8 @@ fn main() -> ExitCode {
         cmd_block(&id, &agent, &reason)
     } else if has("--release") {
         let id = arg_after(&args, "--release").unwrap_or_default();
-        cmd_release(&id)
+        let agent = arg_after(&args, "--agent").unwrap_or_default();
+        cmd_release(&id, &agent)
     } else if !args.is_empty() {
         Err(format!("unknown arguments: {}", args.join(" ")))
     } else {
@@ -1472,8 +1568,15 @@ mod tests {
         assert!(validate(&no_claim).unwrap_err().contains("needs claimed_by"));
         let todo_claimed = mini(&raw_task_claimed("A", "todo", "agent-1"));
         assert!(validate(&todo_claimed).unwrap_err().contains("todo task has claimed_by"));
-        let blocked_missing = mini(&raw_task("A", "blocked", ""));
-        assert!(validate(&blocked_missing).unwrap_err().contains("needs blocked_reason"));
+        let blocked_no_claim = mini(&raw_task("A", "blocked", ""));
+        let err = validate(&blocked_no_claim).unwrap_err();
+        assert!(err.contains("status blocked needs claimed_by"));
+        assert!(err.contains("status blocked needs claimed_at"));
+        assert!(err.contains("status blocked needs blocked_reason"));
+        let blocked_no_reason = mini(&raw_task_claimed("A", "blocked", "agent-1").replace(",\"blocked_reason\":\"waiting\"", ""));
+        assert!(validate(&blocked_no_reason).unwrap_err().contains("status blocked needs blocked_reason"));
+        let blocked_ok = mini(&raw_task_claimed("A", "blocked", "agent-1"));
+        assert!(validate(&blocked_ok).is_ok());
         let good = mini(&format!(
             "{},{}",
             raw_task("A", "done", ""),
@@ -1512,18 +1615,17 @@ mod tests {
     #[test]
     fn multi_agent_claim_flow() {
         let raw = format!(
-            r#"{{"schema":1,"project":"X","updated":"2026-12-15","start_date":"2026-12-15","hours_per_day":6,"buffer_pct":25,"days_per_week":5,"epics":[{{"id":"E0","name":"e"}}],"milestones":[{{"id":"M0","name":"m"}}],"tasks":[{},{},{}]}}"#,
+            r#"{{"schema":1,"project":"X","updated":"2026-12-15","start_date":"2026-12-15","hours_per_day":6,"buffer_pct":25,"days_per_week":5,"epics":[{{"id":"E0","name":"e"}}],"milestones":[{{"id":"M0","name":"m"}}],"tasks":[{},{},{},{}]}}"#,
             raw_task("A", "todo", ""),
             raw_task("B", "todo", "\"A\""),
-            raw_task("C", "todo", "")
+            raw_task("C", "todo", ""),
+            raw_task("D", "todo", "")
         );
         let mut v: serde_json::Value = serde_json::from_str(&raw).unwrap();
         assert!(value_claim(&mut v, "B", "cloud-1", "2026-12-15")
             .unwrap_err()
             .contains("not Ready"));
         value_claim(&mut v, "A", "cloud-1", "2026-12-15").unwrap();
-        let board: Board = serde_json::from_str(&v.to_string()).unwrap();
-        assert!(validate(&board).is_ok());
         assert!(value_claim(&mut v, "C", "cloud-1", "2026-12-15")
             .unwrap_err()
             .contains("WIP limit"));
@@ -1534,14 +1636,40 @@ mod tests {
         value_block(&mut v, "A", "cloud-1", "waiting on answer").unwrap();
         let board: Board = serde_json::from_str(&v.to_string()).unwrap();
         assert_eq!(board.tasks[0].status, "blocked");
+        assert_eq!(board.tasks[0].claimed_by, "cloud-1");
         assert!(validate(&board).is_ok());
         assert!(value_done(&mut v, "A", "cloud-1", "2026-12-16")
             .unwrap_err()
-            .contains("not doing"));
-        value_release(&mut v, "A").unwrap();
+            .contains("blocked"));
+        // Blocked frees the Doing slot, so cloud-1 can take another Ready card.
+        value_claim(&mut v, "D", "cloud-1", "2026-12-15").unwrap();
+        let board: Board = serde_json::from_str(&v.to_string()).unwrap();
+        assert!(validate(&board).is_ok());
+        // Resuming while another Doing card is held hits the WIP limit.
+        assert!(value_claim(&mut v, "A", "cloud-1", "2026-12-16")
+            .unwrap_err()
+            .contains("WIP limit"));
+        assert!(value_claim(&mut v, "A", "local-1", "2026-12-16")
+            .unwrap_err()
+            .contains("blocked and claimed by cloud-1"));
+        assert!(value_release(&mut v, "A", "local-1")
+            .unwrap_err()
+            .contains("claimed by cloud-1, not local-1"));
+        value_release(&mut v, "D", "cloud-1").unwrap();
+        // The owner resumes the blocked card with --claim.
+        value_claim(&mut v, "A", "cloud-1", "2026-12-16").unwrap();
+        let board: Board = serde_json::from_str(&v.to_string()).unwrap();
+        assert_eq!(board.tasks[0].status, "doing");
+        assert_eq!(board.tasks[0].claimed_at, "2026-12-15");
+        assert!(board.tasks[0].blocked_reason.is_empty());
+        assert!(validate(&board).is_ok());
+        value_release(&mut v, "A", "cloud-1").unwrap();
         let board: Board = serde_json::from_str(&v.to_string()).unwrap();
         assert_eq!(board.tasks[0].status, "todo");
         assert!(board.tasks[0].claimed_by.is_empty());
+        assert!(value_release(&mut v, "A", "cloud-1")
+            .unwrap_err()
+            .contains("not claimed"));
         value_claim(&mut v, "A", "cloud-1", "2026-12-15").unwrap();
         assert!(value_done(&mut v, "A", "local-1", "2026-12-16")
             .unwrap_err()
@@ -1555,5 +1683,26 @@ mod tests {
         assert!(value_claim(&mut v, "A", "cloud-1", "2026-12-16")
             .unwrap_err()
             .contains("only a todo task"));
+    }
+
+    #[test]
+    fn site_summary_uses_view_totals() {
+        let raw = format!(
+            r#"{{"schema":1,"project":"X","updated":"2026-12-15","start_date":"2026-12-15","hours_per_day":6,"buffer_pct":25,"days_per_week":5,"epics":[{{"id":"E0","name":"e"}}],"milestones":[{{"id":"M0","name":"m"}},{{"id":"M1","name":"optional"}}],"tasks":[{},{}]}}"#,
+            raw_task("A", "done", ""),
+            r#"{"id":"B","title":"x","epic":"E0","ms":"M1","req":"FR-X","status":"todo","days":2,"owner":"agent","deps":[],"done_when":"x","optional":true}"#
+        );
+        let board: Board = serde_json::from_str(&raw).unwrap();
+        let view = build_view(&board).unwrap();
+        let text = render_site_summary(&view);
+        assert!(text.ends_with('\n'));
+        let summary: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(summary["tasks_done"], 1);
+        assert_eq!(summary["tasks_total"], 1);
+        assert_eq!(summary["days_remaining"], 0.0);
+        assert_eq!(summary["milestones_total"], 1);
+        assert_eq!(summary["milestones_done"], 1);
+        assert_eq!(summary["milestones"][0]["id"], "M0");
+        assert_eq!(summary["milestones"][0]["tasks_done"], 1);
     }
 }

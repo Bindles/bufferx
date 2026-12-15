@@ -11,7 +11,7 @@ Bufferx (`fbx`) is the control room for Freebuff work across your own accounts a
 - Write short, simple English. Keep `docs/SPEC.md`, `README.md`, `docs/HANDOFF.md`, and the board consistent.
 - `board/board.json` is the only task source. Never edit `docs/TASKS.md` or `docs/board.html` by hand; generate them with `fbx-board`.
 - Do not push to the upstream Freebuff repository. Upstream work needs the separate gate in the board (T125).
-- The Bufferx repository `Bindles/bufferx` is **private** until Freebuff answers in writing (T162, D19). Never change it to public or put private docs, board details, tokens or profiles on the public site.
+- The Bufferx repository `Bindles/bufferx` is **private** until Freebuff answers in writing (T162, D19). Never change it to public or put private docs, board details, tokens or profiles on the public site. A cloud agent needs the user to grant its GitHub account access to the private repo before it can pull or push.
 
 ## One kanban for every agent
 
@@ -20,8 +20,8 @@ The shared board is `board/board.json`. Its generated views are `docs/TASKS.md` 
 - **Backlog**: `todo` with unfinished dependencies.
 - **Ready**: `todo` whose dependencies are done.
 - **Doing**: `status: "doing"` with `claimed_by` and `claimed_at`. One Doing card per agent.
-- **Blocked**: `status: "blocked"` with `blocked_reason` and `claimed_by`.
-- **Done**: `status: "done"` with `done_at` and `claimed_by`.
+- **Blocked**: `status: "blocked"` with `blocked_reason`, `claimed_by` and `claimed_at`. Keeps the owner's claim.
+- **Done**: `status: "done"` with `done_at`. Cards finished under these rules keep `claimed_by`; older Done cards may have none.
 
 ### Agent names
 
@@ -39,7 +39,7 @@ Use one stable agent name for all your work. Allowed characters: letters, digits
    ```bash
    cargo run --release --quiet --bin fbx-board -- --claim T123 --agent cloud-1
    ```
-   This sets `status: "doing"`, `claimed_by` and `claimed_at`, then regenerates both views. If the command fails (not Ready, already claimed, or you already have a Doing card), pick another card.
+   This sets `status: "doing"`, `claimed_by` and `claimed_at`, then regenerates the views. Run the same `--claim` again to resume your own Blocked card (no Doing card and dependencies done). If the command fails (not Ready, already claimed, or you already have a Doing card), pick another card.
 4. Commit and push only the claim files to `main`:
    ```bash
    git add board/board.json docs/TASKS.md docs/board.html
@@ -54,8 +54,8 @@ Use one stable agent name for all your work. Allowed characters: letters, digits
 - Touch only the files your card needs. Do not edit another agent's claimed card or claim.
 - Shared hot files: `board/board.json`, `docs/SPEC.md`, `docs/HANDOFF.md`, `src/server.rs`, `src/dashboard.html`. If your card and another Doing card both change a hot file, keep changes small, rebase on `main` often, and say so in the pull request.
 - Never rebase, reset, or force-push `main`. Never overwrite another agent's claim.
-- If you are blocked: `cargo run --release --quiet --bin fbx-board -- --block T123 --agent cloud-1 --reason "what is needed"`. The card keeps your claim, so no other agent takes it. A Blocked card does not use your one Doing slot; you may claim another Ready card while you wait.
-- If you stop work on a card: `cargo run --release --quiet --bin fbx-board -- --release T123`. This puts it back to `todo` with no claim.
+- If you are blocked: `cargo run --release --quiet --bin fbx-board -- --block T123 --agent cloud-1 --reason "what is needed"`. The card keeps your claim, so no other agent takes it. A Blocked card does not use your one Doing slot; you may claim another Ready card while you wait. To resume your own Blocked card, run `--claim T123 --agent cloud-1` again when you have no Doing card and its dependencies are done. `--done` refuses a Blocked card until you resume it.
+- If you stop work on a card: `cargo run --release --quiet --bin fbx-board -- --release T123 --agent cloud-1`. Only the agent that holds the claim can release it. This puts it back to `todo` with no claim.
 
 ### Finish a card
 
@@ -78,8 +78,8 @@ Use one stable agent name for all your work. Allowed characters: letters, digits
    cargo run --release --quiet --bin fbx-board -- --done T123 --agent cloud-1
    ```
    This sets `status: "done"` and `done_at`, and keeps `claimed_by`.
-4. If the board totals changed, run `bun tools/build-site.js` to refresh `site/dist/assets/index.html`. Commit the code, `docs/SPEC.md`, `docs/HANDOFF.md`, `board/board.json`, `docs/TASKS.md`, `docs/board.html` and any `site/dist` change. Open a pull request to `main` with title `T123: <short title>`. In the body list the task id, checks run, and what you could not check. Do not mark a card done before its proof passes.
-5. If you find new work, add a new card to `board/board.json` with the next free id (`T194`, `T195`, and so on), a valid epic and milestone, half-day steps, an owner, dependencies, and a clear `done_when`. Run `fbx-board` to regenerate. Do not take another card's id.
+4. If the board totals changed, run `bun tools/build-site.js` to refresh `site/dist/assets/index.html`. Commit the code, `docs/SPEC.md`, `docs/HANDOFF.md`, `board/board.json`, `docs/TASKS.md`, `docs/board.html`, `site/src/board-summary.json` and any `site/dist` change. Open a pull request to `main` with title `T123: <short title>`. In the body list the task id, checks run, and what you could not check. Do not mark a card done before its proof passes.
+5. If you find new work, add a new card to `board/board.json` with the next free id (highest id in the board plus one; currently `T196`), a valid epic and milestone, half-day steps, an owner, dependencies, and a clear `done_when`. Run `fbx-board` to regenerate. Do not take another card's id.
 
 ### Human and pair cards
 
@@ -102,7 +102,7 @@ Use one stable agent name for all your work. Allowed characters: letters, digits
 - One card per pull request. Use a short title with the task id.
 - Say what changed, what you checked, and what you did not check.
 - Keep claims short and factual. Do not write that something works if you did not see it work.
-- Leave generated files (`docs/TASKS.md`, `docs/board.html`, and `site/dist` when totals change) in the commit with `board/board.json`; a board change without them is not finished.
+- Leave generated files (`docs/TASKS.md`, `docs/board.html`, `site/src/board-summary.json`, and `site/dist` when totals change) in the commit with `board/board.json`; a board change without them is not finished.
 
 ## Where things are
 

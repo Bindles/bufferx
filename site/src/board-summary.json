@@ -1,0 +1,116 @@
+{
+  "updated": "2026-12-15",
+  "tasks_done": 40,
+  "tasks_total": 187,
+  "percent_tasks_done": 21.4,
+  "days_done": 37.8,
+  "days_remaining": 171.1,
+  "milestones_done": 1,
+  "milestones_total": 13,
+  "milestones": [
+    {
+      "id": "M0",
+      "name": "Core, CLI, docs, board",
+      "tasks_done": 14,
+      "tasks": 14,
+      "days_remaining": 0.0,
+      "percent": 100.0
+    },
+    {
+      "id": "M1",
+      "name": "Ownership and registry",
+      "tasks_done": 1,
+      "tasks": 16,
+      "days_remaining": 14.1,
+      "percent": 6.6
+    },
+    {
+      "id": "M2",
+      "name": "Drive view (default)",
+      "tasks_done": 0,
+      "tasks": 16,
+      "days_remaining": 16.8,
+      "percent": 0.0
+    },
+    {
+      "id": "M3",
+      "name": "Tiles view (opt-in)",
+      "tasks_done": 0,
+      "tasks": 10,
+      "days_remaining": 11.5,
+      "percent": 0.0
+    },
+    {
+      "id": "M4",
+      "name": "Co-driver",
+      "tasks_done": 0,
+      "tasks": 8,
+      "days_remaining": 9.5,
+      "percent": 0.0
+    },
+    {
+      "id": "M5",
+      "name": "Where engine",
+      "tasks_done": 0,
+      "tasks": 12,
+      "days_remaining": 14.5,
+      "percent": 0.0
+    },
+    {
+      "id": "M6",
+      "name": "Phone and remote",
+      "tasks_done": 0,
+      "tasks": 15,
+      "days_remaining": 18.5,
+      "percent": 0.0
+    },
+    {
+      "id": "M7",
+      "name": "Transfers and live copy",
+      "tasks_done": 0,
+      "tasks": 17,
+      "days_remaining": 23.0,
+      "percent": 0.0
+    },
+    {
+      "id": "M8",
+      "name": "Fleet and shares",
+      "tasks_done": 0,
+      "tasks": 13,
+      "days_remaining": 17.3,
+      "percent": 0.0
+    },
+    {
+      "id": "M9",
+      "name": "Freebuff upstream",
+      "tasks_done": 1,
+      "tasks": 8,
+      "days_remaining": 5.2,
+      "percent": 8.8
+    },
+    {
+      "id": "M11",
+      "name": "Release",
+      "tasks_done": 1,
+      "tasks": 9,
+      "days_remaining": 7.2,
+      "percent": 6.5
+    },
+    {
+      "id": "M12",
+      "name": "Tool Hub (Workshop mode)",
+      "tasks_done": 1,
+      "tasks": 22,
+      "days_remaining": 30.0,
+      "percent": 1.6
+    },
+    {
+      "id": "M13",
+      "name": "Command center",
+      "tasks_done": 22,
+      "tasks": 27,
+      "days_remaining": 3.5,
+      "percent": 85.0
+    }
+  ]
+}
