@@ -6,10 +6,10 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **59/189 tasks** (31.2%), **58.5 of 209.6 focused days** done.
-- Work left (required): **151.1 focused days** (906.6 hours at 6 h/day).
-- With a 25% buffer: **188.9 focused days**. At 5 focused days/week: **37.8 weeks**, finish about **2027-09-05**.
-- At 3 focused days/week: **63 weeks**, finish about **2028-02-29**.
+- Required progress: **60/189 tasks** (31.7%), **60 of 209.6 focused days** done.
+- Work left (required): **149.6 focused days** (897.6 hours at 6 h/day).
+- With a 25% buffer: **187 focused days**. At 5 focused days/week: **37.4 weeks**, finish about **2027-09-03**.
+- At 3 focused days/week: **62.3 weeks**, finish about **2028-02-24**.
 - Optional work: 10.6 days (8 open tasks), not counted above.
 
 ## How to use this board
@@ -62,7 +62,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | M4 | Co-driver | 0/8 | 0 | 9.5 | - | 0% | Panel says what needs you; previews; 2 clicks |
 | M5 | Where engine | 5/12 | 7.5 | 7 | - | 52% | GPU job routes to 3060 PC; missing tool shows fix; edit names home PC |
 | M6 | Phone and remote | 0/15 | 0 | 18.5 | - | 0% | Pair, start, stop, continue chat in official app; no token leaves PC |
-| M7 | Transfers and live copy | 0/17 | 0 | 23 | 2 d | 0% | Move Typex with plan, verify, rollback; remote edit on home PC |
+| M7 | Transfers and live copy | 1/17 | 1.5 | 21.5 | 2 d | 6% | Move Typex with plan, verify, rollback; remote edit on home PC |
 | M8 | Fleet and shares | 0/13 | 0 | 17.3 | - | 0% | Human-started task on free PC; share only with grant and written answer |
 | M9 | Freebuff upstream | 2/8 | 1.5 | 4.2 | - | 26% | Source register, upstream ask recorded, guard tests pass |
 | M10 | Linux agent (optional) | 0/0 | 0 | 0 | 6.6 d | 0% | Omarchy PC joins and takes a human-started task |
@@ -80,7 +80,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E3 | Tiles view | 0/10 | 11.5 | 2.5 d | 0% |
 | E4 | Co-driver and needs-you | 0/8 | 9.5 | - | 0% |
 | E5 | Phone and remote | 0/15 | 18.5 | - | 0% |
-| E6 | Transfers and live copy | 0/17 | 23 | 2 d | 0% |
+| E6 | Transfers and live copy | 1/17 | 21.5 | 2 d | 6% |
 | E7 | Where engine | 5/12 | 7 | - | 52% |
 | E8 | Fleet and shares | 0/13 | 17.3 | - | 0% |
 | E9 | Freebuff upstream | 2/8 | 4.2 | - | 26% |
@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 2/22 | 29 | 2 d | 5% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (23 tasks, 19.9 required days)
+## Ready - pull next (24 tasks, 21.4 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -138,6 +138,11 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine
 - **Needs:** FR-C6 - **After:** T069
 - **Done when:** Every no-match screen has a next action
+
+### [ ] T092 - Transfer plan model: bytes, method, time, disk, sessions or editor to stop
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
+- **Needs:** FR-T2, FR-T3 - **After:** T091
+- **Done when:** Plan shown before any byte moves
 
 ### [ ] T094 - Live copy record and lock file: home PC, writer lock, last synced
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
@@ -209,15 +214,11 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (1 tasks, 1.5 required days)
+## Doing - one per agent (0 tasks, 0 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-### [ ] T091 - Copy inventory per project: PC, path, size, git state, home or archived
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
-- **Needs:** FR-T1 - **After:** T017
-- **Claimed by:** local-3 since 2026-12-15
-- **Done when:** List matches disk
+_No cards here._
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 
@@ -225,7 +226,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 
 _No cards here._
 
-## Backlog - waiting on other tasks (114 tasks, 129.7 required days)
+## Backlog - waiting on other tasks (113 tasks, 128.2 required days)
 
 > Becomes Ready when its After tasks are done.
 
@@ -488,11 +489,6 @@ _No cards here._
 - **Size:** S - 0.5 focused days - **Owner:** both - **Milestone:** M6 Phone and remote - **Epic:** E5 Phone and remote
 - **Needs:** J3 - **After:** T081, T082, T083, T086
 - **Done when:** Demo recorded; no prompt or token leaves Bufferx
-
-### [ ] T092 - Transfer plan model: bytes, method, time, disk, sessions or editor to stop
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
-- **Needs:** FR-T2, FR-T3 - **After:** T091
-- **Done when:** Plan shown before any byte moves
 
 ### [ ] T093 - Estimator: last speed or 20 MB probe; estimate vs actual
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
@@ -799,7 +795,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (59 tasks, 58.5 required days)
+## Done - proven (60 tasks, 60 required days)
 
 > Done when its acceptance line was true.
 
@@ -962,6 +958,12 @@ _No cards here._
 - **Needs:** FR-C4 - **After:** T066, T068
 - **Claimed by:** local-2 since 2026-12-15 - done 2026-12-15
 - **Done when:** GPU job picks the GPU PC; reasons shown
+
+### [x] T091 - Copy inventory per project: PC, path, size, git state, home or archived
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
+- **Needs:** FR-T1 - **After:** T017
+- **Claimed by:** local-3 since 2026-12-15 - done 2026-12-15
+- **Done when:** List matches disk
 
 ### [x] T121 - Source and license register: open repo, licenses, Desktop not included; monthly check
 - **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream

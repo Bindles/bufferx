@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::UNIX_EPOCH;
 
 pub const MAX_FILES_PER_ROOT: usize = 2500;
@@ -33,6 +34,20 @@ pub const SKIP_DIRS: &[&str] = &[
     "profiles",
 ];
 
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct GitState {
+    #[serde(default)]
+    pub repo: bool,
+    #[serde(default)]
+    pub branch: String,
+    #[serde(default)]
+    pub commit: String,
+    #[serde(default)]
+    pub dirty: bool,
+    #[serde(default)]
+    pub state: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct RootInfo {
     pub pc: String,
@@ -43,6 +58,12 @@ pub struct RootInfo {
     pub scanned: u64,
     pub truncated: bool,
     pub exists: bool,
+    /// Project id from `.freebuff/project-id` when the scan saw one.
+    #[serde(default)]
+    pub project_id: String,
+    /// Git branch, commit and dirty state for this copy, when it is a git repo.
+    #[serde(default)]
+    pub git: GitState,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -317,6 +338,80 @@ pub fn search(limit: usize, query: &str, pc: Option<&str>, project: Option<&str>
     hits.into_iter().map(|(_, h)| h).collect()
 }
 
+/// Git state for one project folder. Reads the folder through the `git` CLI;
+/// a folder without `.git` is `no git` and never runs a command.
+pub fn git_state(path: &Path) -> GitState {
+    if !path.join(".git").exists() {
+        return GitState {
+            state: "no git".to_string(),
+            ..Default::default()
+        };
+    }
+    let run = |args: &[&str]| -> Option<String> {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(path)
+            .args(args)
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    };
+    let branch = run(&["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
+    let commit = run(&["rev-parse", "--short", "HEAD"]).unwrap_or_default();
+    let dirty = run(&["status", "--porcelain"])
+        .map(|s| !s.is_empty())
+        .unwrap_or(false);
+    let state = if branch.is_empty() && commit.is_empty() {
+        "git (no commits)".to_string()
+    } else {
+        let mut s = if branch.is_empty() || branch == "HEAD" {
+            commit.clone()
+        } else {
+            format!("{} @ {}", branch, commit)
+        };
+        if dirty {
+            s.push_str(" (dirty)");
+        }
+        s
+    };
+    GitState {
+        repo: true,
+        branch,
+        commit,
+        dirty,
+        state,
+    }
+}
+
+fn root_project_id(root: &str) -> String {
+    fs::read_to_string(Path::new(root).join(".freebuff").join("project-id"))
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
+}
+
+/// Count files and bytes in one folder using the same skip rules and caps as
+/// the file map. Used by the copy inventory to match the disk.
+pub fn measure_root(path: &str) -> (u64, u64, bool) {
+    let mut files: Vec<FileEntry> = Vec::new();
+    let mut truncated = false;
+    walk(
+        Path::new(path),
+        "",
+        0,
+        "",
+        "",
+        path,
+        &mut files,
+        &mut truncated,
+        MAX_TOTAL_FILES,
+    );
+    let bytes: u64 = files.iter().map(|f| f.size).sum();
+    (files.len() as u64, bytes, truncated)
+}
+
 fn collect_roots(extra_roots: &[String]) -> (Vec<(String, String)>, Vec<String>) {
     let mut roots: Vec<(String, String)> = Vec::new();
     let mut errors: Vec<String> = Vec::new();
@@ -395,12 +490,14 @@ pub fn scan_for_pc(pc: &str, extra_roots: &[String]) -> Result<FileMap, String> 
             map.roots.push(RootInfo {
                 pc: pc.to_string(),
                 project,
-                root,
+                root: root.clone(),
                 files: 0,
                 bytes: 0,
                 scanned: 0,
                 truncated: true,
                 exists: true,
+                project_id: root_project_id(&root),
+                git: git_state(Path::new(&root)),
             });
             total_hit = true;
             continue;
@@ -423,12 +520,14 @@ pub fn scan_for_pc(pc: &str, extra_roots: &[String]) -> Result<FileMap, String> 
         map.roots.push(RootInfo {
             pc: pc.to_string(),
             project,
-            root,
+            root: root.clone(),
             files: count,
             bytes,
             scanned: now,
             truncated: truncated || total_hit,
             exists: true,
+            project_id: root_project_id(&root),
+            git: git_state(Path::new(&root)),
         });
         map.files.extend(files);
         if map.files.len() >= MAX_TOTAL_FILES {

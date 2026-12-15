@@ -548,6 +548,7 @@ mod tests {
                 scanned: 1,
                 truncated: false,
                 exists: true,
+                ..Default::default()
             });
         }
         files::MapSummary {

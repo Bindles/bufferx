@@ -6,6 +6,7 @@
 
 use crate::audit::{self, AuditKind, AuditResult};
 use crate::clipboard;
+use crate::copies;
 use crate::discover;
 use crate::files;
 use crate::jobs::{self, AgentResult, CoordState, Job, PcInfo, RemoteProfile, WaitInfo};
@@ -1321,6 +1322,7 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         },
         ("GET", "/api/migrate") => handle_migrate(ctx),
         ("GET", "/api/where") => handle_where(ctx),
+        ("GET", "/api/copies") => handle_copies(req),
         ("GET", "/api/policy") => handle_policy_get(req),
         ("POST", "/api/policy") => handle_policy_set(req),
         ("GET", "/api/recap") => handle_recap(),
@@ -1671,6 +1673,34 @@ fn handle_recap_export(req: &Request) -> Response {
         "format": format,
         "filename": filename,
         "content": content
+    }))
+}
+
+fn handle_copies(req: &Request) -> Response {
+    let key = query_param(&req.query, "project").unwrap_or_default();
+    let d = discover::run();
+    let local = files::local_pc_id();
+    let maps = files::load_all();
+    let mut inv = copies::inventory(&d.projects, &maps, &local);
+    let k = key.trim();
+    if !k.is_empty() {
+        let norm = |s: &str| {
+            s.replace('\\', "/")
+                .trim_end_matches('/')
+                .to_ascii_lowercase()
+        };
+        let nk = norm(k);
+        inv.retain(|p| {
+            p.name.to_ascii_lowercase() == nk
+                || (!p.project_id.is_empty() && p.project_id.to_ascii_lowercase() == nk)
+                || norm(&p.path) == nk
+        });
+    }
+    Response::json(json!({
+        "ok": true,
+        "local_pc": local,
+        "projects": inv,
+        "warnings": d.warnings,
     }))
 }
 

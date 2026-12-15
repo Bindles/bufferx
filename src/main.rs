@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, audit, discover, files, jobs, launch, limits, lock, metrics, migrate, needs, network, policy, proc, recap, server, store, tools, where_engine};
+use fbx::{agent, audit, copies, discover, files, jobs, launch, limits, lock, metrics, migrate, needs, network, policy, proc, recap, server, store, tools, where_engine};
 use std::process::exit;
 use std::time::Instant;
 
@@ -30,6 +30,7 @@ fn run(args: &[String]) -> i32 {
         Some("doctor") => cmd_doctor(),
         Some("discover") => cmd_discover(&args[1..]),
         Some("projects") => cmd_projects(&args[1..]),
+        Some("copies") => cmd_copies(&args[1..]),
         Some("policy") => cmd_policy(&args[1..]),
         Some("tools") => cmd_tools(&args[1..]),
         Some("needs") => cmd_needs(&args[1..]),
@@ -76,6 +77,7 @@ Usage:
   fbx doctor                         show paths, exe, limits
   fbx discover [--json] [--dry-run]  read the PC, accounts, projects and locks
   fbx projects [--json]              list projects with policy, account, copies and home PC
+  fbx copies [project] [--json]      list project copies: PC, path, size, git state, home or archived
   fbx policy <project> [--json]      show one project's policy (name, id or path)
   fbx policy <project> exclusive [account]
                                      lock the project to one account (default: its locked account)
@@ -1050,6 +1052,93 @@ fn cmd_projects(args: &[String]) -> i32 {
             "  {:<24} {:<9} acct {:<9} copies {:<10} home {:<12} {}{}{}{}",
             p.name, p.policy, account, copies, home, p.path, missing, allow, need_text
         );
+    }
+    for w in &d.warnings {
+        eprintln!("warning: {}", w);
+    }
+    0
+}
+
+fn cmd_copies(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut key: Option<String> = None;
+    for a in args {
+        match a.as_str() {
+            "--json" => json_out = true,
+            other if other.starts_with('-') => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => {
+                if key.is_some() {
+                    eprintln!("unexpected argument: {}", other);
+                    return 2;
+                }
+                key = Some(other.to_string());
+            }
+        }
+    }
+    let d = discover::run();
+    let maps = files::load_all();
+    let local = files::local_pc_id();
+    let mut inv = copies::inventory(&d.projects, &maps, &local);
+    if let Some(k) = &key {
+        let norm = |s: &str| {
+            s.replace('\\', "/")
+                .trim_end_matches('/')
+                .to_ascii_lowercase()
+        };
+        let nk = norm(k);
+        inv.retain(|p| {
+            p.name.to_ascii_lowercase() == nk
+                || (!p.project_id.is_empty() && p.project_id.to_ascii_lowercase() == nk)
+                || norm(&p.path) == nk
+        });
+        if inv.is_empty() {
+            eprintln!("project not found: {} (run `fbx projects` to list projects)", k);
+            return 1;
+        }
+    }
+    if json_out {
+        let out = serde_json::json!({
+            "local_pc": local,
+            "projects": inv,
+            "warnings": d.warnings,
+        });
+        match serde_json::to_string_pretty(&out) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format copies: {}", e);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    for p in &inv {
+        let id = if p.project_id.is_empty() {
+            "-"
+        } else {
+            &p.project_id
+        };
+        println!(
+            "{} (id {})  home {}  {}",
+            p.name, id, p.home_pc, p.path
+        );
+        if p.copies.is_empty() {
+            println!("  no copies on disk");
+        }
+        for c in &p.copies {
+            println!(
+                "  {:<12} {:<8} {:>9} {:>5} files  {:<24} {}{}",
+                truncate(&c.pc, 12),
+                c.role,
+                human_bytes(c.bytes),
+                c.files,
+                truncate(&c.git.state, 24),
+                c.path,
+                if c.truncated { "  [cap reached]" } else { "" }
+            );
+        }
     }
     for w in &d.warnings {
         eprintln!("warning: {}", w);
