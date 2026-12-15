@@ -6,10 +6,10 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **60/189 tasks** (31.7%), **60 of 209.6 focused days** done.
-- Work left (required): **149.6 focused days** (897.6 hours at 6 h/day).
-- With a 25% buffer: **187 focused days**. At 5 focused days/week: **37.4 weeks**, finish about **2027-09-03**.
-- At 3 focused days/week: **62.3 weeks**, finish about **2028-02-24**.
+- Required progress: **61/189 tasks** (32.3%), **61 of 209.6 focused days** done.
+- Work left (required): **148.6 focused days** (891.6 hours at 6 h/day).
+- With a 25% buffer: **185.8 focused days**. At 5 focused days/week: **37.2 weeks**, finish about **2027-09-01**.
+- At 3 focused days/week: **61.9 weeks**, finish about **2028-02-22**.
 - Optional work: 10.6 days (8 open tasks), not counted above.
 
 ## How to use this board
@@ -60,7 +60,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | M2 | Drive view (default) | 0/16 | 0 | 16.8 | - | 0% | Run 2 accounts from Drive view with no terminal; 4 lanes fit |
 | M3 | Tiles view (opt-in) | 0/10 | 0 | 11.5 | - | 0% | 4 real windows tile, take input, switch tabs; Drive restores |
 | M4 | Co-driver | 0/8 | 0 | 9.5 | - | 0% | Panel says what needs you; previews; 2 clicks |
-| M5 | Where engine | 5/12 | 7.5 | 7 | - | 52% | GPU job routes to 3060 PC; missing tool shows fix; edit names home PC |
+| M5 | Where engine | 6/12 | 8.5 | 6 | - | 59% | GPU job routes to 3060 PC; missing tool shows fix; edit names home PC |
 | M6 | Phone and remote | 0/15 | 0 | 18.5 | - | 0% | Pair, start, stop, continue chat in official app; no token leaves PC |
 | M7 | Transfers and live copy | 1/17 | 1.5 | 21.5 | 2 d | 6% | Move Typex with plan, verify, rollback; remote edit on home PC |
 | M8 | Fleet and shares | 0/13 | 0 | 17.3 | - | 0% | Human-started task on free PC; share only with grant and written answer |
@@ -81,7 +81,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E4 | Co-driver and needs-you | 0/8 | 9.5 | - | 0% |
 | E5 | Phone and remote | 0/15 | 18.5 | - | 0% |
 | E6 | Transfers and live copy | 1/17 | 21.5 | 2 d | 6% |
-| E7 | Where engine | 5/12 | 7 | - | 52% |
+| E7 | Where engine | 6/12 | 6 | - | 59% |
 | E8 | Fleet and shares | 0/13 | 17.3 | - | 0% |
 | E9 | Freebuff upstream | 2/8 | 4.2 | - | 26% |
 | E10 | Release and polish | 1/9 | 7.5 | - | 6% |
@@ -199,15 +199,9 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (3 tasks, 3.5 required days)
+## Doing - one per agent (2 tasks, 2.5 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
-
-### [ ] T070 - Real probe on target PC: tool version, login state, GPU
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine
-- **Needs:** FR-C5 - **After:** T069
-- **Claimed by:** local-1 since 2026-12-15
-- **Done when:** Installed but broken tool is caught
 
 ### [ ] T071 - No-match card: missing list, install guide, move project, warning pick
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine
@@ -796,7 +790,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (60 tasks, 60 required days)
+## Done - proven (61 tasks, 61 required days)
 
 > Done when its acceptance line was true.
 
@@ -959,6 +953,12 @@ _No cards here._
 - **Needs:** FR-C4 - **After:** T066, T068
 - **Claimed by:** local-2 since 2026-12-15 - done 2026-12-15
 - **Done when:** GPU job picks the GPU PC; reasons shown
+
+### [x] T070 - Real probe on target PC: tool version, login state, GPU
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine
+- **Needs:** FR-C5 - **After:** T069
+- **Claimed by:** local-1 since 2026-12-15 - done 2026-12-15
+- **Done when:** Installed but broken tool is caught
 
 ### [x] T091 - Copy inventory per project: PC, path, size, git state, home or archived
 - **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy

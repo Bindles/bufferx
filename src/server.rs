@@ -2355,6 +2355,8 @@ struct RegisterReq {
     caps: Vec<String>,
     #[serde(default)]
     profiles: Vec<RemoteProfile>,
+    #[serde(default)]
+    probe: Option<crate::probe::ProbeReport>,
     /// True only on the first register of a new agent process. A re-register
     /// after a network blip must not requeue the job that is still running.
     #[serde(default)]
@@ -2395,6 +2397,9 @@ fn handle_agent_register(req: &Request, ctx: &Ctx) -> Response {
         pc.stats = r.stats.clone();
         pc.caps = jobs::clean_caps(&r.caps);
         pc.profiles = jobs::clean_profiles(r.profiles.clone());
+        if r.probe.is_some() {
+            pc.probe = r.probe.clone();
+        }
         if !req.peer.is_empty() {
             pc.ip = req.peer.clone();
         }
@@ -2424,6 +2429,7 @@ fn handle_agent_register(req: &Request, ctx: &Ctx) -> Response {
             stats: r.stats,
             caps: jobs::clean_caps(&r.caps),
             profiles: jobs::clean_profiles(r.profiles),
+            probe: r.probe,
         });
     }
     jobs::save_state(&st);
@@ -2476,6 +2482,11 @@ fn handle_agent_heartbeat(req: &Request, ctx: &Ctx) -> Response {
     if let Some(pv) = v.get("profiles") {
         if let Ok(list) = serde_json::from_value::<Vec<RemoteProfile>>(pv.clone()) {
             pc.profiles = jobs::clean_profiles(list);
+        }
+    }
+    if let Some(pv) = v.get("probe") {
+        if let Ok(report) = serde_json::from_value::<crate::probe::ProbeReport>(pv.clone()) {
+            pc.probe = Some(report);
         }
     }
     Response::json(json!({"ok": true, "pc_id": id}))

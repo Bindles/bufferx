@@ -46,6 +46,7 @@ fn register(
         "stats": stats,
         "caps": [jobs::CAP_TRANSFERS, jobs::CAP_PROFILES],
         "profiles": server::local_profile_snapshots(),
+        "probe": crate::probe::probe_and_save().ok(),
         "fresh": fresh
     });
     match server::http_post(&format!("{}/api/agent/register", coord), &body, Some(token)) {
@@ -65,7 +66,8 @@ fn heartbeat_loop(coord: &str, id: &str, token: &str, stop: &AtomicBool) {
         let body = json!({
             "id": id,
             "stats": sampler.sample(),
-            "profiles": server::local_profile_snapshots()
+            "profiles": server::local_profile_snapshots(),
+            "probe": crate::probe::load().ok()
         });
         let _ = server::http_post(&format!("{}/api/agent/heartbeat", coord), &body, Some(token));
         for _ in 0..50 {

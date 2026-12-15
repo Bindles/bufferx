@@ -49,6 +49,12 @@ pub struct Candidate {
     pub has_project: bool,
     #[serde(default)]
     pub last_used: Option<u64>,
+    /// Installed tools that failed their real probe, with the problem text.
+    #[serde(default)]
+    pub broken_tools: BTreeMap<String, String>,
+    /// Login state reported by the real probe or the profile list.
+    #[serde(default)]
+    pub login_state: String,
 }
 
 impl Default for Candidate {
@@ -67,6 +73,8 @@ impl Default for Candidate {
             warm: false,
             has_project: false,
             last_used: None,
+            broken_tools: BTreeMap::new(),
+            login_state: String::new(),
         }
     }
 }
@@ -134,6 +142,27 @@ fn tool_present(tools: &[String], tool: &str) -> bool {
     tool_aliases(&want)
         .iter()
         .any(|alias| tools.iter().any(|t| lower(t) == *alias))
+}
+
+/// Problem text when an installed tool failed its real probe. Aliases count,
+/// so a broken `rustc` also fails the `rust` need.
+fn broken_tool_problem(cand: &Candidate, tool: &str) -> Option<String> {
+    let want = lower(tool);
+    if want.is_empty() {
+        return None;
+    }
+    let mut names: Vec<String> = vec![want.clone()];
+    names.extend(tool_aliases(&want).iter().map(|s| s.to_string()));
+    for name in names {
+        if let Some((_, problem)) = cand
+            .broken_tools
+            .iter()
+            .find(|(k, _)| lower(k) == name)
+        {
+            return Some(problem.clone());
+        }
+    }
+    None
 }
 
 /// True when the tool list names a GPU tool (NVIDIA driver or CUDA toolkit).
@@ -250,11 +279,16 @@ fn check_candidate(
     if !os_matches(required_os, &cand.os) {
         missing.push(format!("OS {}", required_os.trim()));
     }
-    if required_gpu && !cand.gpu && !has_gpu_tools(&cand.tools) {
+    let gpu_broken = ["nvidia-smi", "nvcc", "cuda", "gpu"]
+        .iter()
+        .any(|t| broken_tool_problem(cand, t).is_some());
+    if required_gpu && !cand.gpu && !(has_gpu_tools(&cand.tools) && !gpu_broken) {
         missing.push("GPU".to_string());
     }
     for tool in required_tools {
-        if !tool_present(&cand.tools, tool) {
+        if broken_tool_problem(cand, tool).is_some() {
+            push_unique(&mut missing, format!("{} installed but broken", lower(tool)));
+        } else if !tool_present(&cand.tools, tool) {
             push_unique(&mut missing, lower(tool));
         }
     }
@@ -461,20 +495,34 @@ pub fn decide(
 }
 
 /// Local PC candidate from a tool scan and the local account ids.
-pub fn local_candidate(scan: &ToolScan, accounts: Vec<String>) -> Candidate {
+pub fn local_candidate(
+    scan: &ToolScan,
+    accounts: Vec<String>,
+    report: Option<&crate::probe::ProbeReport>,
+) -> Candidate {
     let tools: Vec<String> = scan
         .tools
         .iter()
         .filter(|t| t.found)
         .map(|t| lower(&t.name))
         .collect();
-    let gpu = has_gpu_tools(&tools);
+    let broken_tools = report.map(|r| r.broken_tools()).unwrap_or_default();
+    let versions = report.map(|r| r.versions()).unwrap_or_default();
+    let gpu = match report {
+        Some(r) => r.gpu.gpu,
+        None => has_gpu_tools(&tools),
+    };
+    let login_state = match report {
+        Some(r) if !r.login.state.is_empty() => r.login.state.clone(),
+        _ if !accounts.is_empty() => "signed in".to_string(),
+        _ => "not signed in".to_string(),
+    };
     Candidate {
         pc: scan.hostname.clone(),
         name: scan.hostname.clone(),
         os: scan.os.clone(),
         tools,
-        versions: BTreeMap::new(),
+        versions,
         gpu,
         ram_gb: scan.ram_total_gb,
         disk_free_gb: scan.disk_free_gb,
@@ -483,6 +531,8 @@ pub fn local_candidate(scan: &ToolScan, accounts: Vec<String>) -> Candidate {
         warm: true,
         has_project: false,
         last_used: None,
+        broken_tools,
+        login_state,
     }
 }
 
@@ -496,12 +546,39 @@ pub fn candidate_from_pc(pc: &PcInfo, now: u64) -> Candidate {
         *t = lower(t);
     }
     let mut accounts: Vec<String> = Vec::new();
+    let mut signed_profiles = 0usize;
     for p in &pc.profiles {
+        let mut any = false;
         for a in &p.account_ids {
-            push_unique(&mut accounts, a.clone());
+            if !a.trim().is_empty() {
+                any = true;
+                push_unique(&mut accounts, a.clone());
+            }
+        }
+        if any {
+            signed_profiles += 1;
         }
     }
-    let gpu = has_gpu_tools(&tools);
+    let broken_tools = pc
+        .probe
+        .as_ref()
+        .map(|r| r.broken_tools())
+        .unwrap_or_default();
+    let versions = pc
+        .probe
+        .as_ref()
+        .map(|r| r.versions())
+        .unwrap_or_default();
+    let gpu = match pc.probe.as_ref() {
+        Some(r) => r.gpu.gpu,
+        None => has_gpu_tools(&tools),
+    };
+    let login_state = match pc.probe.as_ref() {
+        Some(r) if !r.login.state.is_empty() => r.login.state.clone(),
+        _ if !pc.profiles.is_empty() && signed_profiles == 0 => "not signed in".to_string(),
+        _ if signed_profiles > 0 => "signed in".to_string(),
+        _ => "no profiles".to_string(),
+    };
     let ram_gb = if pc.stats.mem_total_gb > 0.0 {
         pc.stats.mem_total_gb
     } else {
@@ -513,7 +590,7 @@ pub fn candidate_from_pc(pc: &PcInfo, now: u64) -> Candidate {
         name: pc.name.clone(),
         os: pc.os.clone(),
         tools,
-        versions: BTreeMap::new(),
+        versions,
         gpu,
         ram_gb,
         disk_free_gb: pc.stats.disk_free_gb,
@@ -522,6 +599,8 @@ pub fn candidate_from_pc(pc: &PcInfo, now: u64) -> Candidate {
         warm: online && pc.current_job.is_none(),
         has_project: false,
         last_used: None,
+        broken_tools,
+        login_state,
     }
 }
 
@@ -541,7 +620,12 @@ pub fn candidates(
         }
         a
     };
-    let mut out = vec![local_candidate(&discovery.tools, local_accounts)];
+    let local_probe = crate::probe::load().ok();
+    let mut out = vec![local_candidate(
+        &discovery.tools,
+        local_accounts,
+        local_probe.as_ref(),
+    )];
     if let Some(st) = state {
         for pc in &st.pcs {
             if !pc.remote || pc.id == st.local_pc {
@@ -729,5 +813,35 @@ mod tests {
         assert!(!version_ge("18.9", "20"));
         assert!(version_ge("anything", ""));
         assert!(!version_ge("", "1"));
+    }
+
+    #[test]
+    fn installed_but_broken_tool_is_caught() {
+        let needs = needs_for(&["node"], false);
+        let mut broken = pc("broken", &["node", "git"], false);
+        broken
+            .broken_tools
+            .insert("node".to_string(), "installed but broken: exit 1".to_string());
+        let good = pc("good", &["node"], false);
+        let d = decide(&needs, "run", "shared", &[], "", &[broken, good]);
+        assert_eq!(d.choice.as_deref(), Some("good"));
+        let bad = d.candidates.iter().find(|c| c.name == "broken").unwrap();
+        assert!(!bad.ok);
+        assert!(bad
+            .missing
+            .iter()
+            .any(|m| m == "node installed but broken"));
+    }
+
+    #[test]
+    fn broken_gpu_tool_does_not_count_as_gpu() {
+        let needs = needs_for(&["node"], true);
+        let mut broken_gpu = pc("broken-gpu", &["node", "nvidia-smi"], false);
+        broken_gpu
+            .broken_tools
+            .insert("nvidia-smi".to_string(), "installed but broken".to_string());
+        let d = decide(&needs, "render", "shared", &[], "", &[broken_gpu]);
+        assert!(d.choice.is_none());
+        assert!(d.missing.iter().any(|m| m == "GPU"));
     }
 }
