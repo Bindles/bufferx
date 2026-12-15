@@ -64,14 +64,49 @@ The open repository README states that Freebuff's iOS and Android apps let you "
 - "Continue in Freebuff": links to the official app.
 - Fallback: RDP or VNC to the real PC window over the private network (human drives; Bufferx sends no input).
 
-## Open repo survey (Dec 15, 2026)
+## Open repo survey (Dec 15, 2026; T142)
 
-What we saw on GitHub (this is not a local build):
-- Root: TypeScript monorepo built with Bun. CONTRIBUTING says local development requires Docker and a configured `.env.local`; the start commands are `bun install`, `bun up`, then `bun dev` for the CLI.
-- `freebuff/`: CLI build and npm release files, e2e tests, website tooling. Its README says MIT and the build command `bun freebuff/cli/build.ts 1.0.0`.
-- `packages/`: `agent-runtime`, `code-map`, `llm-providers`.
-- Freebuff Desktop / Electron source: not present in the repository tree as of Dec 15, 2026.
-- Candidate places for upstream asks: CLI entry and flags in `freebuff/cli` and `cli/`; agent runtime in `packages/agent-runtime` and `agents/`. A deeper code survey is task T142. Local build feasibility (Bun, Docker, `.env.local`) has not been tested on this PC.
+Cloned `https://github.com/CodebuffAI/freebuff` at commit `b81bf46ac5bc4644f453b008d22497674b381a10` to a temp folder on LEGIONPC. `CONTRIBUTING.md` says this is a public mirror of a private source tree: accepted PRs are ported into the private repo and exported back, so a PR is not merged in place. Accepted public paths: `cli/`, `sdk/`, `common/`, `agents/`, `packages/agent-runtime/`, `packages/code-map/`, `packages/llm-providers/`, `freebuff/` (excluding the private web app), `scripts/tmux/` and public docs. Do not add backend, database, billing, deployment or secret-management code.
+
+### Code areas
+
+| Path | What is there | Upstream use |
+|---|---|---|
+| `cli/src/` | Terminal CLI: `entry.ts`, `index.tsx` startup, `cli-args.ts`, command router and commands, config dir, terminal title, login loopback server, update-restart helpers | Main place for CLI flags, commands, docs and tests |
+| `cli/scripts/build-binary.ts`, `freebuff/cli/build.ts` | Compile the CLI binary for `linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64` and `win32-x64` | CLI build and Linux CLI binary; not the Desktop app |
+| `sdk/src/`, `sdk/scripts/build.ts` | `@codebuff/sdk` ESM/CJS bundles and `.d.ts` generation | SDK changes and SDK build |
+| `packages/agent-runtime/` | Agent loop, prompts, compaction, tools, task checks | Runtime changes |
+| `packages/code-map/`, `packages/llm-providers/` | Code-map parsers and model providers | Parser/provider changes |
+| `agents/` | Agent definitions (base2/base3, file-explorer, browser-use, reviewer, etc.) | Agent prompt and tool changes |
+| `common/src/` | Shared code and desktop-cloud constants/types | Shared contracts; comments point at closed `freebuff-desktop` paths |
+| `freebuff/` | CLI build/release, e2e tests, release wrapper; `freebuff/web/` is not exported | CLI release and e2e only |
+| `docs/`, `README.md`, `WINDOWS.md` | Public guides, Windows notes, testing policy | Docs and launcher guidance |
+| `freebuff-desktop/` | **Not in the public clone** | Desktop source is still closed; requests need T122/T118 |
+
+### Where each upstream ask would live
+
+1. **Multi-window / multi-account mode:** Desktop source is absent, so this is a written request (T122), not a public PR. The CLI already isolates settings and logins with an absolute `FREEBUFF_CONFIG_DIR` (`cli/src/utils/config-dir.ts`, exposed in `cli/src/utils/env.ts` and `cli/src/types/env.ts`); it is not documented in the public README. A docs/test change for that env var could live in `README.md`, `cli/src/utils/__tests__/config-dir.test.ts` and the CLI env tests. CLI multi-process use does not add Desktop multi-window.
+2. **Account label in the window title:** CLI terminal titles live in `cli/src/utils/terminal-title.ts` (prefix `Freebuff: `) and are set on submit in `cli/src/chat.tsx` (`setTerminalTitle(draft)`). A CLI profile/account label would go there plus a new test beside `cli/src/utils/__tests__/terminal-*.test.ts`. The Desktop window title needs closed source.
+3. **Open-project deep link or flag:** CLI already has `--cwd <directory>` in `cli/src/cli-args.ts`; startup applies it in `cli/src/init/init-app.ts` (`process.chdir`), and the project picker is in `cli/src/index.tsx`. A new project flag or validation would live in `cli-args.ts`, `init-app.ts` and `cli/src/__tests__/cli-args.test.ts`. A Desktop deep link needs closed source.
+4. **Linux Desktop build:** Desktop is closed. The CLI already targets Linux through `cli/scripts/build-binary.ts` (`linux-x64`, `linux-arm64`) and `freebuff/cli/build.ts`; that is a CLI binary, not a Linux Desktop app.
+5. **Documented local read-only API:** the public repo has no general local state API. The only local HTTP server found is the login loopback server in `cli/src/login/loopback-server.ts` (`Bun.serve`). CLI run state is stored under the config dir (`cli/src/utils/run-state-storage.ts`) but has no documented read-only API. A CLI status command or loopback endpoint would live in `cli/src/commands/` and a new module, wired in `cli/src/index.tsx`; the Desktop local status API needs closed source.
+6. **Per-profile auto-update opt-out:** the npm launcher updates in `cli/release-core/launcher.js` (`checkForUpdates`); a search for `NO_UPDATE`, `DISABLE_UPDATE` or `SKIP_UPDATE` found no opt-out. A CLI opt-out would live in `launcher.js`, `cli/release-core/README.md` and the launcher tests under `cli/src/__tests__/` and `cli/src/__tests__/release/`. The Desktop updater is closed.
+7. **Launcher guidance:** public docs only (`README.md`, `WINDOWS.md`, `CONTRIBUTING.md`, `docs/testing.md`). The Terms question and cross-person sharing answer are not code; wait for T118/T122 and FR-F14.
+
+### Build steps tried on LEGIONPC (Windows, Dec 15, 2026)
+
+- Host: Bun `1.4.2`; repo pins Bun `1.3.14` in `.bun-version` and `package.json` (`engines.bun`, `packageManager`).
+- `git clone --depth 1 https://github.com/CodebuffAI/freebuff.git` **worked**: commit `b81bf46`, 2,670 files.
+- `bun install --frozen-lockfile` **worked** with Bun `1.4.2`: 666 packages in 80.9 s; lockfile unchanged.
+- `bun run build:sdk` **failed** with Bun `1.4.2`: `dts-bundle-generator` 9.5.1 threw `TypeError: undefined is not an object (evaluating 'ts.sys.getCurrentDirectory')` in `check-diagnostics-errors.js` (TypeScript 5.5.4).
+- `bun run build:freebuff` **failed at the same SDK step**; no `cli/bin/freebuff` binary was produced.
+- Tried the pinned Bun: `bun x bun@1.3.14 --version` reported `1.3.14`; `bun x bun@1.3.14 install --frozen-lockfile` **worked** (139 packages, 14.9 s); `bun x bun@1.3.14 run build:sdk` and `run build:freebuff` **failed with the same `dts-bundle-generator`/`ts.sys` error**. The version pin alone did not fix it on this Windows PC.
+- `bun up` from the README **ran Bun's dependency update**, not Docker services: it installed 139 packages and changed `package.json`/`bun.lock` in the temp clone. The public root `package.json` has no `up` script, so that README command is stale or belongs to the private tree.
+- **Docker:** `docker` is not installed on this PC (`docker: command not found`), so Docker services and the README's local-development path were not tested.
+- **`.env.local`:** the public clone has no `.env.example`, `.env.local.example` or `.env.local` (`.gitignore` allows the two example names but they are not exported). No secrets were created or read. The build failed before any missing-`.env.local` check; full services were not tested.
+- **Not tried:** `bun dev` / `bun start-cli`, the full `bun test` suite, a Linux build, Docker Compose services, and an upstream PR (needs T124/T125).
+
+Result: clone and dependency install work; the CLI build is blocked at the SDK declaration step on this Windows PC; Docker and `.env.local` are not available; Desktop source is still absent. Recheck the build on Linux/CI or with a working declaration step before opening any upstream PR.
 
 ## Upstream asks (for T122)
 

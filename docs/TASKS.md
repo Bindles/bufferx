@@ -6,10 +6,10 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **43/189 tasks** (22.8%), **39.5 of 209.6 focused days** done.
-- Work left (required): **170.1 focused days** (1020.6 hours at 6 h/day).
-- With a 25% buffer: **212.6 focused days**. At 5 focused days/week: **42.5 weeks**, finish about **2027-10-09**.
-- At 3 focused days/week: **70.9 weeks**, finish about **2028-04-24**.
+- Required progress: **44/189 tasks** (23.3%), **40.5 of 209.6 focused days** done.
+- Work left (required): **169.1 focused days** (1014.6 hours at 6 h/day).
+- With a 25% buffer: **211.4 focused days**. At 5 focused days/week: **42.3 weeks**, finish about **2027-10-07**.
+- At 3 focused days/week: **70.5 weeks**, finish about **2028-04-21**.
 - Optional work: 10.6 days (8 open tasks), not counted above.
 
 ## How to use this board
@@ -64,7 +64,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | M6 | Phone and remote | 0/15 | 0 | 18.5 | - | 0% | Pair, start, stop, continue chat in official app; no token leaves PC |
 | M7 | Transfers and live copy | 0/17 | 0 | 23 | 2 d | 0% | Move Typex with plan, verify, rollback; remote edit on home PC |
 | M8 | Fleet and shares | 0/13 | 0 | 17.3 | - | 0% | Human-started task on free PC; share only with grant and written answer |
-| M9 | Freebuff upstream | 1/8 | 0.5 | 5.2 | - | 9% | Source register, upstream ask recorded, guard tests pass |
+| M9 | Freebuff upstream | 2/8 | 1.5 | 4.2 | - | 26% | Source register, upstream ask recorded, guard tests pass |
 | M10 | Linux agent (optional) | 0/0 | 0 | 0 | 6.6 d | 0% | Omarchy PC joins and takes a human-started task |
 | M11 | Release | 1/9 | 0.5 | 7.2 | - | 6% | New person reaches 1 account; demos recorded; every FR Built or Dropped |
 | M12 | Tool Hub (Workshop mode) | 1/22 | 0.5 | 30 | 2 d | 2% | On the 3060 hub: snapshot build/test, thin CLI tool and GUI desk work; fallback works; no Freebuff accounts on hub |
@@ -83,7 +83,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E6 | Transfers and live copy | 0/17 | 23 | 2 d | 0% |
 | E7 | Where engine | 0/12 | 14.5 | - | 0% |
 | E8 | Fleet and shares | 0/13 | 17.3 | - | 0% |
-| E9 | Freebuff upstream | 1/8 | 5.2 | - | 9% |
+| E9 | Freebuff upstream | 2/8 | 4.2 | - | 26% |
 | E10 | Release and polish | 1/9 | 7.5 | - | 6% |
 | E11 | Linux agent | 0/0 | 0 | 4.1 d | 0% |
 | E12 | Board and docs | 2/3 | 0.2 | - | 88% |
@@ -214,15 +214,9 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (2 tasks, 2 required days)
+## Doing - one per agent (1 tasks, 1 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
-
-### [ ] T142 - Survey open repo for upstream work: code areas, Bun build, Docker and .env.local feasibility; notes in FREEBUFF.md
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream
-- **Needs:** FR-E3 - **After:** T121
-- **Claimed by:** local-2 since 2026-12-15
-- **Done when:** Notes in FREEBUFF.md: where each change would live; build steps tried and recorded
 
 ### [ ] T144 - Tool Hub contracts: capsule, manifest, job, snapshot, thin-tool wrapper, quota, audit and Where fields; docs/TOOLHUB.md
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M12 Tool Hub (Workshop mode) - **Epic:** E13 Tool Hub
@@ -880,7 +874,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (43 tasks, 39.5 required days)
+## Done - proven (44 tasks, 40.5 required days)
 
 > Done when its acceptance line was true.
 
@@ -964,6 +958,12 @@ _No cards here._
 - **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream
 - **Needs:** FR-E1 - **After:** none
 - **Done when:** Register in docs/FREEBUFF.md linked in SPEC; recheck monthly
+
+### [x] T142 - Survey open repo for upstream work: code areas, Bun build, Docker and .env.local feasibility; notes in FREEBUFF.md
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream
+- **Needs:** FR-E3 - **After:** T121
+- **Claimed by:** local-2 since 2026-12-15 - done 2026-12-15
+- **Done when:** Notes in FREEBUFF.md: where each change would live; build steps tried and recorded
 
 ### [x] T163 - Command center HTTP panel and coordinator: live state, token auth, loopback default, LAN bind guard
 - **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M13 Command center - **Epic:** E14 Command center

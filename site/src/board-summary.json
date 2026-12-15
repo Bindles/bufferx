@@ -1,10 +1,10 @@
 {
   "updated": "2026-12-15",
-  "tasks_done": 43,
+  "tasks_done": 44,
   "tasks_total": 189,
-  "percent_tasks_done": 22.8,
-  "days_done": 39.5,
-  "days_remaining": 170.1,
+  "percent_tasks_done": 23.3,
+  "days_done": 40.5,
+  "days_remaining": 169.1,
   "milestones_done": 1,
   "milestones_total": 13,
   "milestones": [
@@ -83,10 +83,10 @@
     {
       "id": "M9",
       "name": "Freebuff upstream",
-      "tasks_done": 1,
+      "tasks_done": 2,
       "tasks": 8,
-      "days_remaining": 5.2,
-      "percent": 8.8
+      "days_remaining": 4.2,
+      "percent": 26.3
     },
     {
       "id": "M11",
