@@ -17,6 +17,7 @@ pub mod needs;
 pub mod network;
 pub mod pcstats;
 pub mod policy;
+pub mod probe;
 pub mod proc;
 pub mod recap;
 pub mod server;

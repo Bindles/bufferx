@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, audit, copies, discover, files, jobs, launch, limits, lock, metrics, migrate, needs, network, policy, proc, recap, server, store, tools, where_engine};
+use fbx::{agent, audit, copies, discover, files, jobs, launch, limits, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, where_engine};
 use std::process::exit;
 use std::time::Instant;
 
@@ -35,6 +35,7 @@ fn run(args: &[String]) -> i32 {
         Some("tools") => cmd_tools(&args[1..]),
         Some("needs") => cmd_needs(&args[1..]),
         Some("where") => cmd_where(&args[1..]),
+        Some("probe") => cmd_probe(&args[1..]),
         Some("panel") | Some("serve") => cmd_panel(&args[1..]),
         Some("agent") => cmd_agent(&args[1..]),
         Some("files") => cmd_files(&args[1..]),
@@ -97,6 +98,7 @@ Usage:
   fbx needs <project> action <action> notes <text> | clear
   fbx where <project> [--action <action>] [--json]
                                      suggest the best PC for a project and action, with reasons
+  fbx probe [--json]                 run a real probe on this PC: tool versions, login state, GPU
   fbx panel [--port 8787] [--lan] [--bind 127.0.0.1 --token T] [--tags rust,node]
                                      start the rich web panel + coordinator (local worker)
                                      --lan binds 0.0.0.0 and reuses/creates a saved token
@@ -1564,6 +1566,70 @@ fn cmd_where(args: &[String]) -> i32 {
             println!("  {}: missing {}", c.name, join_or_dash(&c.missing));
         }
     }
+    0
+}
+
+fn cmd_probe(args: &[String]) -> i32 {
+    let mut json_out = false;
+    for a in args {
+        match a.as_str() {
+            "--json" => json_out = true,
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+    }
+    let report = match probe::probe_and_save() {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("probe failed: {}", e);
+            return 1;
+        }
+    };
+    if json_out {
+        match serde_json::to_string_pretty(&report) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format probe report: {}", e);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    println!(
+        "Probe on {} ({}) [{}]",
+        report.hostname,
+        audit::format_time(report.probed_at),
+        if report.ok { "all installed tools ok" } else { "broken tool found" },
+    );
+    println!(
+        "  login: {} ({} of {} profiles)",
+        report.login.state, report.login.signed_in, report.login.total
+    );
+    if report.gpu.gpu {
+        let model = if report.gpu.model.is_empty() { "GPU" } else { &report.gpu.model };
+        println!(
+            "  gpu  : {} ({:.1} GB, cuda {})",
+            model,
+            report.gpu.vram_gb,
+            if report.gpu.cuda.is_empty() { "-" } else { &report.gpu.cuda }
+        );
+    } else {
+        println!("  gpu  : none ({})", report.gpu.problem);
+    }
+    for t in &report.tools {
+        if t.found {
+            if t.ok {
+                println!("  {:<11} ok      {}", t.name, t.version);
+            } else {
+                println!("  {:<11} BROKEN  {}", t.name, t.problem);
+            }
+        } else {
+            println!("  {:<11} missing", t.name);
+        }
+    }
+    println!("  saved: {}", probe::probe_path().display());
     0
 }
 

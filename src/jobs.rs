@@ -120,6 +120,9 @@ pub struct PcInfo {
     /// Latest profile snapshot from a paired PC (state only).
     #[serde(default)]
     pub profiles: Vec<RemoteProfile>,
+    /// Latest real probe report from this PC (tool versions, login, GPU).
+    #[serde(default)]
+    pub probe: Option<crate::probe::ProbeReport>,
 }
 
 impl PcInfo {
@@ -458,6 +461,7 @@ pub fn local_pc(id: &str, name: &str, tags: Vec<String>, cpu: &str, ram_gb: f64)
         stats: PcStats::default(),
         caps: vec![CAP_TRANSFERS.to_string(), CAP_PROFILES.to_string()],
         profiles: Vec::new(),
+        probe: crate::probe::load().ok(),
     }
 }
 
@@ -1603,6 +1607,7 @@ mod tests {
             stats: PcStats::default(),
             caps: Vec::new(),
             profiles: Vec::new(),
+            probe: None,
         }
     }
 

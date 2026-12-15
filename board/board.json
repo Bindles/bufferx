@@ -1159,7 +1159,7 @@
       "epic": "E7",
       "ms": "M5",
       "req": "FR-C5",
-      "status": "doing",
+      "status": "done",
       "days": 1,
       "owner": "agent",
       "deps": [
@@ -1167,7 +1167,8 @@
       ],
       "done_when": "Installed but broken tool is caught",
       "claimed_by": "local-1",
-      "claimed_at": "2026-12-15"
+      "claimed_at": "2026-12-15",
+      "done_at": "2026-12-15"
     },
     {
       "id": "T071",
