@@ -1,0 +1,8 @@
+{
+  "policy": "exclusive",
+  "allowed_accounts": [
+    "acct-a"
+  ],
+  "updated_at": 1,
+  "updated_by": "fixture"
+}

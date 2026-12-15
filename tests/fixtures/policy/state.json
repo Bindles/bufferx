@@ -1,0 +1,13 @@
+{
+  "projects": {
+    "__PROJECT__": {
+      "name": "Fixture Project",
+      "accountId": "acct-b",
+      "sources": [
+        {
+          "localPath": "__PROJECT__"
+        }
+      ]
+    }
+  }
+}

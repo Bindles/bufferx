@@ -492,7 +492,7 @@
       "epic": "E1",
       "ms": "M1",
       "req": "FR-R2..R4",
-      "status": "doing",
+      "status": "done",
       "days": 1,
       "owner": "agent",
       "deps": [
@@ -501,7 +501,8 @@
       ],
       "done_when": "All three cases pass",
       "claimed_by": "local-1",
-      "claimed_at": "2026-12-15"
+      "claimed_at": "2026-12-15",
+      "done_at": "2026-12-15"
     },
     {
       "id": "T026",

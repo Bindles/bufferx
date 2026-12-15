@@ -1,0 +1,8 @@
+{
+  "policy": "shared",
+  "allowed_accounts": [
+    "acct-b"
+  ],
+  "updated_at": 2,
+  "updated_by": "fixture"
+}
