@@ -498,6 +498,7 @@ mod tests {
             api_host: None,
             policy: policy.into(),
             policy_file: false,
+            policy_error: String::new(),
             allowed_accounts: Vec::new(),
             exists,
             git_remote: None,

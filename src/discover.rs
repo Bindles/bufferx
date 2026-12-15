@@ -5,6 +5,7 @@
 //! Writes a registry the panel can use. No tokens, no passwords.
 
 use crate::lock;
+use crate::policy;
 use crate::proc;
 use crate::store;
 use serde::{Deserialize, Serialize};
@@ -50,6 +51,8 @@ pub struct ProjectInfo {
     pub api_host: Option<String>,
     pub policy: String,
     pub policy_file: bool,
+    #[serde(default)]
+    pub policy_error: String,
     pub allowed_accounts: Vec<String>,
     pub exists: bool,
     pub git_remote: Option<String>,
@@ -129,41 +132,15 @@ pub fn run() -> Discovery {
             }
         }
 
-        let policy_path = Path::new(&p.path)
-            .join(".freebuff")
-            .join("fbx-policy.json");
-        if policy_path.exists() {
-            p.policy_file = true;
-            if let Ok(text) = fs::read_to_string(&policy_path) {
-                if let Ok(v) = serde_json::from_str::<Value>(&text) {
-                    if let Some(s) = v.get("policy").and_then(|x| x.as_str()) {
-                        p.policy = s.to_string();
-                    }
-                    if let Some(arr) = v
-                        .get("accounts")
-                        .or_else(|| v.get("allowed_accounts"))
-                        .or_else(|| v.get("allowedAccounts"))
-                        .and_then(|x| x.as_array())
-                    {
-                        p.allowed_accounts = arr
-                            .iter()
-                            .filter_map(|x| x.as_str())
-                            .map(String::from)
-                            .collect();
-                    }
-                }
-            }
-        }
-        if !p.policy_file || p.policy == "unknown" {
-            p.policy = if p.account_id.is_some() {
-                "exclusive".to_string()
-            } else {
-                "shared".to_string()
-            };
-        }
         p.home_pc = pick_home_pc(&old_home, p.id.as_deref(), &p.path, &pc_name);
     }
     merge_registry_projects(&mut project_list, &old_projects, &pc_name);
+
+    // The policy file is the source of truth. Read it for every project after
+    // the registry merge so a file always wins over the cached registry value.
+    for p in &mut project_list {
+        apply_policy_file(p, &mut warnings);
+    }
     project_list.sort_by(|a, b| {
         a.name
             .to_lowercase()
@@ -344,6 +321,7 @@ fn read_state(
                 api_host: api.clone(),
                 policy: "unknown".to_string(),
                 policy_file: false,
+                policy_error: String::new(),
                 allowed_accounts: Vec::new(),
                 exists: false,
                 git_remote: None,
@@ -402,6 +380,37 @@ fn same_project(a: &ProjectInfo, b: &ProjectInfo) -> bool {
         }
     }
     lock::norm(&a.path) == lock::norm(&b.path)
+}
+
+/// Read one project's policy file over any cached registry value.
+fn apply_policy_file(p: &mut ProjectInfo, warnings: &mut Vec<String>) {
+    let policy_path = policy::file_path(&p.path);
+    match policy::read_file(&policy_path) {
+        Ok(Some(pol)) => {
+            p.policy_file = true;
+            p.policy = pol.policy.as_str().to_string();
+            p.allowed_accounts = pol.allowed_accounts;
+            p.policy_error.clear();
+        }
+        Ok(None) => {
+            p.policy_file = false;
+            p.policy_error.clear();
+        }
+        Err(e) => {
+            p.policy_file = true;
+            p.policy_error = e.clone();
+            p.policy = "unknown".to_string();
+            p.allowed_accounts.clear();
+            warnings.push(format!("policy file for {}: {}", p.name, e));
+        }
+    }
+    if p.policy_error.is_empty() && (p.policy.is_empty() || p.policy == "unknown") {
+        p.policy = if p.account_id.is_some() {
+            "exclusive".to_string()
+        } else {
+            "shared".to_string()
+        };
+    }
 }
 
 fn merge_registry_projects(live: &mut Vec<ProjectInfo>, old: &[ProjectInfo], pc: &str) {
@@ -581,8 +590,10 @@ fn cpu_name() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{merge_registry_projects, pick_home_pc, sanitize_remote, ProjectInfo};
+    use super::{apply_policy_file, merge_registry_projects, pick_home_pc, sanitize_remote, ProjectInfo};
+    use crate::policy::{self, Kind, Policy};
     use std::collections::BTreeMap;
+    use std::fs;
 
     #[test]
     fn strips_userinfo() {
@@ -615,6 +626,7 @@ mod tests {
             api_host: None,
             policy: "exclusive".into(),
             policy_file: false,
+            policy_error: String::new(),
             allowed_accounts: Vec::new(),
             exists: false,
             git_remote: None,
@@ -638,6 +650,40 @@ mod tests {
         assert_eq!(p2.home_pc, "HUB");
         assert!(!p2.exists);
         assert_eq!(p2.copies, vec!["archive"]);
+    }
+
+    #[test]
+    fn policy_file_wins_over_cached_registry_value() {
+        let dir = std::env::temp_dir().join(format!("fbx-discover-policy-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.to_string_lossy().to_string();
+        policy::save(
+            &path,
+            &Policy {
+                project_id: Some("p1".into()),
+                policy: Kind::Shared,
+                allowed_accounts: vec!["acct-a".into()],
+                updated_at: 1,
+                updated_by: "test".into(),
+            },
+        )
+        .unwrap();
+        let mut p = rec("p1", &path, "THIS", &[]);
+        assert_eq!(p.policy, "exclusive");
+        let mut warnings = Vec::new();
+        apply_policy_file(&mut p, &mut warnings);
+        assert_eq!(p.policy, "shared");
+        assert_eq!(p.allowed_accounts, vec!["acct-a".to_string()]);
+        assert!(p.policy_error.is_empty());
+        assert!(warnings.is_empty());
+
+        fs::write(dir.join(".freebuff").join("fbx-policy.json"), "{bad").unwrap();
+        apply_policy_file(&mut p, &mut warnings);
+        assert_eq!(p.policy, "unknown");
+        assert!(!p.policy_error.is_empty());
+        assert_eq!(warnings.len(), 1);
+        let _ = fs::remove_dir_all(&dir);
     }
 }
 
