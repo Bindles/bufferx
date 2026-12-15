@@ -1465,7 +1465,7 @@
       "epic": "E6",
       "ms": "M7",
       "req": "FR-T1",
-      "status": "doing",
+      "status": "done",
       "days": 1.5,
       "owner": "agent",
       "deps": [
@@ -1473,7 +1473,8 @@
       ],
       "done_when": "List matches disk",
       "claimed_by": "local-3",
-      "claimed_at": "2026-12-15"
+      "claimed_at": "2026-12-15",
+      "done_at": "2026-12-15"
     },
     {
       "id": "T092",

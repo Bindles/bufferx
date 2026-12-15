@@ -4,6 +4,7 @@
 pub mod agent;
 pub mod audit;
 pub mod clipboard;
+pub mod copies;
 pub mod discover;
 pub mod files;
 pub mod jobs;

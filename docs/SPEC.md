@@ -1,6 +1,6 @@
 # Bufferx spec
 
-Version 2.31 - Dec 15, 2026. Status: living. This file is the product truth.
+Version 2.32 - Dec 15, 2026. Status: living. This file is the product truth.
 Task truth is `board/board.json`. It renders to [TASKS.md](TASKS.md) (agent view) and [board.html](board.html) (human view). The board rules are in [BOARD.md](BOARD.md).
 
 **In one minute.** Bufferx is the control room for Freebuff work across your own accounts and PCs.
@@ -478,7 +478,7 @@ Status legend: `Built` (works and tested), `In progress` (code exists, not yet p
 
 | ID | Requirement | Acceptance | Status |
 |---|---|---|---|
-| FR-T1 | Copy inventory per project: PC, path, size, git state, home or archived | List matches disk | Later |
+| FR-T1 | Copy inventory per project: PC, path, size, git state, home or archived | List matches disk | Built (T091: `src/copies.rs` lists each project's copies with PC, path, files, bytes, git branch/commit/dirty or no git, and home or archived role; local copies are measured from disk, other copies come from file maps; `fbx copies [project] [--json]` and `GET /api/copies` show it) |
 | FR-T2 | "Bring here" plan: method, bytes, time, disk, sessions or editor to stop | Plan shown before any byte moves | Later |
 | FR-T3 | Cost line: GB, minutes, disk, power and attention note; one confirm | No hidden step | Later |
 | FR-T4 | Git mode: bundle for history + working tree sync, excludes caches | Same commit and same dirty files on target | Later |
@@ -906,6 +906,7 @@ Tick every line. Then the product is finished.
 | Dec 15, 2026 | **v2.7.** Recap and journal built: `GET /api/recap`, `POST /api/recap/note`, `GET /api/recap/export`, `fbx recap` with `--json`, `--md`, `--html` and `--note`; Recap tab with Today, Last session, This week, notes, copy/download and timeline. Live PC stats built: agents send CPU/RAM/disk/uptime/tools on register and heartbeat, the panel samples itself, and Fleet/Network/Overview show them. Omarchy hub bootstrap built: token-checked `/join/hub-install.sh` installs a systemd user service with `--tags hub` and Wayland env; guides `docs/RECAP.md` and `docs/HUB-TOOLS.md`. New section 5.10, FR-K19, FR-K20, FR-H15, T190-T193. |
 | Dec 15, 2026 | **v2.6.** Move workflow into Bufferx: `GET /api/migrate` and `fbx migrate [--json]` build a read-only plan from discovered accounts/projects, profiles and file map; Move workflow tab creates profiles per unlinked account, starts sign-in windows, scans project files, lists projects and shows Ready to retire the old workflow only when every found account is linked to a signed-in profile and existing project folders are mapped; Accounts adds Start all / Stop all. New section 5.9, FR-K18, T187-T189, guide `docs/MOVE-WORKFLOW.md`; spec, README, setup, new-user and handoff notes updated. |
 | Dec 15, 2026 | **v2.27.** Policy fixture tests (T025): `tests/policy_fixture.rs` with fixtures under `tests/fixtures/policy/` checks three cases against the same profile state (account `acct-b`): an exclusive policy for `acct-a` blocks start, a shared policy for `acct-b` opens start, and changing the policy from exclusive to shared unlocks start and the folder appears in `allowed_unlock_paths`. 3 integration tests pass. |
+| Dec 15, 2026 | **v2.32.** Copy inventory (T091): new `src/copies.rs` lists copies per project with PC, path, file count, bytes, git state (branch, short commit, dirty, or no git) and role home or archived. The local copy is measured from disk with the file-map skip rules; other copies come from file maps on every PC. One home copy is chosen on the project's home PC (path match preferred); other existing copies are archived. The file map root records `.freebuff/project-id` and git state. `fbx copies [project] [--json]` and `GET /api/copies` show the inventory. New tests cover disk size/file count, git clean/dirty, remote copies, local map dedup, missing folders and home/archived roles. |
 
 ## 14. Build system: board and website
 
