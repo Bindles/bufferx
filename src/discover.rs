@@ -10,9 +10,9 @@ use crate::proc;
 use crate::store;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Pc {
@@ -135,6 +135,11 @@ pub fn run() -> Discovery {
         p.home_pc = pick_home_pc(&old_home, p.id.as_deref(), &p.path, &pc_name);
     }
     merge_registry_projects(&mut project_list, &old_projects, &pc_name);
+
+    // Scan common roots for project folders with `.freebuff/project-id` that
+    // are not in any state yet, so a new folder is listed before any app opens it.
+    let roots = common_roots();
+    project_list.extend(scan_roots_for_projects(&roots, &project_list, &pc_name));
 
     // The policy file is the source of truth. Read it for every project after
     // the registry merge so a file always wins over the cached registry value.
@@ -409,6 +414,182 @@ fn apply_policy_file(p: &mut ProjectInfo, warnings: &mut Vec<String>) {
     }
 }
 
+const MAX_SCAN_DEPTH: usize = 3;
+const MAX_SCAN_DIRS: usize = 5000;
+
+/// Folders to scan for projects that are not in state yet. `FBX_SCAN_ROOTS`
+/// overrides the defaults with a platform path list (one or more folders).
+pub fn common_roots() -> Vec<PathBuf> {
+    if let Ok(raw) = std::env::var("FBX_SCAN_ROOTS") {
+        let roots: Vec<PathBuf> = std::env::split_paths(&raw)
+            .filter(|p| !p.as_os_str().is_empty())
+            .collect();
+        if !roots.is_empty() {
+            return roots;
+        }
+    }
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from);
+    let mut roots = Vec::new();
+    if let Some(h) = home {
+        roots.push(h.clone());
+        for sub in [
+            "Desktop",
+            "Documents",
+            "Downloads",
+            "Projects",
+            "projects",
+            "Source",
+            "source",
+            "repos",
+            "dev",
+            "code",
+            "work",
+            "workspace",
+        ] {
+            let p = h.join(sub);
+            if p.is_dir() {
+                roots.push(p);
+            }
+        }
+    }
+    roots
+}
+
+fn skip_scan_dir(name: &str) -> bool {
+    if name.starts_with('.') {
+        return true;
+    }
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "node_modules"
+            | "target"
+            | "profiles"
+            | "appdata"
+            | "$recycle.bin"
+            | "windows"
+            | "program files"
+            | "program files (x86)"
+            | "programdata"
+            | "system volume information"
+            | "dist"
+            | "build"
+            | "vendor"
+    )
+}
+
+fn read_project_marker(dir: &Path) -> Option<String> {
+    let marker = dir.join(".freebuff").join("project-id");
+    let text = fs::read_to_string(marker).ok()?;
+    let text = text.trim();
+    if text.is_empty() {
+        None
+    } else {
+        Some(text.to_string())
+    }
+}
+
+struct ScanState<'a> {
+    existing_paths: BTreeSet<String>,
+    existing_ids: BTreeSet<String>,
+    seen: BTreeSet<String>,
+    found: Vec<ProjectInfo>,
+    pc: &'a str,
+    visited: usize,
+}
+
+/// Find project folders under `roots` that have `.freebuff/project-id` and
+/// are not in `existing` (by project id or normalized path).
+pub fn scan_roots_for_projects(
+    roots: &[PathBuf],
+    existing: &[ProjectInfo],
+    pc: &str,
+) -> Vec<ProjectInfo> {
+    let mut state = ScanState {
+        existing_paths: existing.iter().map(|p| lock::norm(&p.path)).collect(),
+        existing_ids: existing.iter().filter_map(|p| p.id.clone()).collect(),
+        seen: BTreeSet::new(),
+        found: Vec::new(),
+        pc,
+        visited: 0,
+    };
+    for root in roots {
+        if root.is_dir() {
+            scan_dir(root, 0, &mut state);
+        }
+    }
+    state.found
+}
+
+fn scan_dir(dir: &Path, depth: usize, state: &mut ScanState) {
+    if state.visited >= MAX_SCAN_DIRS {
+        return;
+    }
+    state.visited += 1;
+    let path_key = lock::norm(&dir.to_string_lossy());
+
+    if let Some(id) = read_project_marker(dir) {
+        if !state.existing_paths.contains(&path_key)
+            && !state.existing_ids.contains(&id)
+            && !state.seen.contains(&path_key)
+        {
+            state.seen.insert(path_key.clone());
+            let path = dir.to_string_lossy().to_string();
+            let name = dir
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("project")
+                .to_string();
+            state.found.push(ProjectInfo {
+                path: path.clone(),
+                name,
+                id: Some(id.clone()),
+                account_id: None,
+                api_host: None,
+                policy: "unknown".to_string(),
+                policy_file: false,
+                policy_error: String::new(),
+                allowed_accounts: Vec::new(),
+                exists: true,
+                git_remote: git_remote(&path),
+                copies: Vec::new(),
+                home_pc: state.pc.to_string(),
+            });
+        }
+        // A project folder is the end of this branch; do not walk its files.
+        return;
+    }
+    if depth >= MAX_SCAN_DEPTH {
+        return;
+    }
+    let mut entries: Vec<PathBuf> = match fs::read_dir(dir) {
+        Ok(rd) => rd
+            .filter_map(|e| e.ok())
+            .filter_map(|e| {
+                let ft = e.file_type().ok()?;
+                if !ft.is_dir() || ft.is_symlink() {
+                    return None;
+                }
+                let name = e.file_name();
+                let name = name.to_string_lossy();
+                if skip_scan_dir(&name) {
+                    return None;
+                }
+                Some(e.path())
+            })
+            .collect(),
+        Err(_) => return,
+    };
+    entries.sort();
+    for entry in entries {
+        if state.visited >= MAX_SCAN_DIRS {
+            break;
+        }
+        scan_dir(&entry, depth + 1, state);
+    }
+}
+
 fn merge_registry_projects(live: &mut Vec<ProjectInfo>, old: &[ProjectInfo], pc: &str) {
     for rec in old {
         if let Some(cur) = live.iter_mut().find(|p| same_project(p, rec)) {
@@ -586,7 +767,10 @@ fn cpu_name() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_policy_file, merge_registry_projects, pick_home_pc, sanitize_remote, ProjectInfo};
+    use super::{
+        apply_policy_file, merge_registry_projects, pick_home_pc, sanitize_remote,
+        scan_roots_for_projects, ProjectInfo,
+    };
     use crate::policy::{self, Kind, Policy};
     use std::collections::BTreeMap;
     use std::fs;
@@ -646,6 +830,40 @@ mod tests {
         assert_eq!(p2.home_pc, "HUB");
         assert!(!p2.exists);
         assert_eq!(p2.copies, vec!["archive"]);
+    }
+
+    #[test]
+    fn scan_lists_new_project_folders_and_skips_known_ones() {
+        let dir = std::env::temp_dir().join(format!("fbx-discover-scan-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let root = dir.join("root");
+        let known = root.join("known");
+        let new_proj = root.join("newproj");
+        let nested = root.join("group").join("deep");
+        let dup = root.join("group2").join("dup");
+        let no_marker = root.join("plain");
+        for p in [&known, &new_proj, &nested, &dup, &no_marker] {
+            fs::create_dir_all(p.join(".freebuff")).unwrap();
+        }
+        fs::write(known.join(".freebuff").join("project-id"), "id-known").unwrap();
+        fs::write(new_proj.join(".freebuff").join("project-id"), "id-new\n").unwrap();
+        fs::write(nested.join(".freebuff").join("project-id"), "id-deep").unwrap();
+        fs::write(dup.join(".freebuff").join("project-id"), "id-dup").unwrap();
+        let existing = vec![
+            rec("id-known", &known.to_string_lossy(), "THIS", &["main"]),
+            rec("id-dup", "C:/somewhere/else", "THIS", &["main"]),
+        ];
+        let found = scan_roots_for_projects(&[root.clone()], &existing, "THIS");
+        let ids: Vec<&str> = found.iter().filter_map(|p| p.id.as_deref()).collect();
+        assert_eq!(ids, vec!["id-deep", "id-new"]);
+        let first = found.iter().find(|p| p.id.as_deref() == Some("id-new")).unwrap();
+        assert_eq!(first.name, "newproj");
+        assert_eq!(first.home_pc, "THIS");
+        assert!(first.exists);
+        assert!(first.copies.is_empty());
+        assert_eq!(first.policy, "unknown");
+        assert!(!found.iter().any(|p| p.path.contains("plain")));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

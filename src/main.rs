@@ -747,7 +747,7 @@ fn cmd_projects(args: &[String]) -> i32 {
             .map(|s| s.chars().take(8).collect::<String>())
             .unwrap_or_else(|| "-".to_string());
         let copies = if p.copies.is_empty() {
-            "-".to_string()
+            "scan".to_string()
         } else {
             p.copies.join(",")
         };
@@ -860,6 +860,9 @@ fn print_discovery(d: &discover::Discovery) {
         }
         if p.git_remote.is_some() {
             note.push_str(" [git]");
+        }
+        if p.copies.is_empty() {
+            note.push_str(" [not in state]");
         }
         println!(
             "  {:<24} {:<10} {:<36} {}{}",
