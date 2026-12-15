@@ -2174,13 +2174,15 @@
       "epic": "E9",
       "ms": "M9",
       "req": "FR-E3",
-      "status": "todo",
+      "status": "doing",
       "days": 1,
       "owner": "agent",
       "deps": [
         "T121"
       ],
-      "done_when": "Notes in FREEBUFF.md: where each change would live; build steps tried and recorded"
+      "done_when": "Notes in FREEBUFF.md: where each change would live; build steps tried and recorded",
+      "claimed_by": "local-2",
+      "claimed_at": "2026-12-15"
     },
     {
       "id": "T143",
