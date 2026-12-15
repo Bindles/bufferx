@@ -1,6 +1,6 @@
 # Bufferx spec
 
-Version 2.26 - Dec 15, 2026. Status: living. This file is the product truth.
+Version 2.27 - Dec 15, 2026. Status: living. This file is the product truth.
 Task truth is `board/board.json`. It renders to [TASKS.md](TASKS.md) (agent view) and [board.html](board.html) (human view). The board rules are in [BOARD.md](BOARD.md).
 
 **In one minute.** Bufferx is the control room for Freebuff work across your own accounts and PCs.
@@ -388,9 +388,9 @@ Status legend: `Built` (works and tested), `In progress` (code exists, not yet p
 | ID | Requirement | Acceptance | Status |
 |---|---|---|---|
 | FR-R1 | Stable project id from `.freebuff/project-id`, not the path | Move the folder; the project keeps its id and history | Next |
-| FR-R2 | Policy per project: exclusive or shared, with allow-list | Saved in `.freebuff/fbx-policy.json`; file wins over cache | Built (policy store T018; model T021: file wins, default D1 gives locked = exclusive and cleared = shared, `Policy::allows` checks the allow-list; CLI `fbx policy` shows and changes it with an audit line, T024) |
-| FR-R3 | Enforcement before start, with a clear message and a fix button | Blocked start explains the next action | Built (T022: policy guard before start blocks a disallowed account; message names the fix; panel shows a Start blocked dialog with Add account, Change policy and Move PC buttons) |
-| FR-R4 | Scoped unlock: only allowed folders, never a blanket wipe | A blocked project's lock stays in place | Built (T023: start and `fbx unlock <profile>` clear locks only for folders whose effective policy allows the profile account; a blocked project keeps its lock; `fbx unlock main --all` stays an explicit manual flag) |
+| FR-R2 | Policy per project: exclusive or shared, with allow-list | Saved in `.freebuff/fbx-policy.json`; file wins over cache | Built (policy store T018; model T021: file wins, default D1 gives locked = exclusive and cleared = shared, `Policy::allows` checks the allow-list; CLI `fbx policy` shows and changes it with an audit line, T024; fixture tests T025) |
+| FR-R3 | Enforcement before start, with a clear message and a fix button | Blocked start explains the next action | Built (T022: policy guard before start blocks a disallowed account; message names the fix; panel shows a Start blocked dialog with Add account, Change policy and Move PC buttons; fixture cases T025) |
+| FR-R4 | Scoped unlock: only allowed folders, never a blanket wipe | A blocked project's lock stays in place | Built (T023: start and `fbx unlock <profile>` clear locks only for folders whose effective policy allows the profile account; a blocked project keeps its lock; `fbx unlock main --all` stays an explicit manual flag; policy-change fixture T025) |
 | FR-R5 | One-screen policy change with warning and audit line | Toggle account; lock fields updated; log entry | Later |
 | FR-R6 | Project registry on this PC: name, policy, needs, copies, home PC | One list shows every project and its rule | Built (`fbx projects` lists id, policy, allowed accounts, account, copies, home PC and needs for every project; `fbx policy <project>` shows or changes one policy; `fbx needs <project>` shows or edits needs, T067) |
 | FR-R7 | "Open here" or "Bring here" suggestion per project | One primary action per project card | Later |
@@ -901,6 +901,7 @@ Tick every line. Then the product is finished.
 | Dec 15, 2026 | **v2.8.** Recap uses local calendar days: sessions and live time that cross midnight are split by local day, a session counts once on its start day, the panel/CLI/export show the local date and local clock time, and day starts handle DST offset changes. Markdown export escapes HTML and Markdown metacharacters. The Omarchy hub unit sets a PATH for user tools and the installer enables then restarts the service, so a rerun picks up a new token or binary. 32 lib tests. |
 | Dec 15, 2026 | **v2.7.** Recap and journal built: `GET /api/recap`, `POST /api/recap/note`, `GET /api/recap/export`, `fbx recap` with `--json`, `--md`, `--html` and `--note`; Recap tab with Today, Last session, This week, notes, copy/download and timeline. Live PC stats built: agents send CPU/RAM/disk/uptime/tools on register and heartbeat, the panel samples itself, and Fleet/Network/Overview show them. Omarchy hub bootstrap built: token-checked `/join/hub-install.sh` installs a systemd user service with `--tags hub` and Wayland env; guides `docs/RECAP.md` and `docs/HUB-TOOLS.md`. New section 5.10, FR-K19, FR-K20, FR-H15, T190-T193. |
 | Dec 15, 2026 | **v2.6.** Move workflow into Bufferx: `GET /api/migrate` and `fbx migrate [--json]` build a read-only plan from discovered accounts/projects, profiles and file map; Move workflow tab creates profiles per unlinked account, starts sign-in windows, scans project files, lists projects and shows Ready to retire the old workflow only when every found account is linked to a signed-in profile and existing project folders are mapped; Accounts adds Start all / Stop all. New section 5.9, FR-K18, T187-T189, guide `docs/MOVE-WORKFLOW.md`; spec, README, setup, new-user and handoff notes updated. |
+| Dec 15, 2026 | **v2.27.** Policy fixture tests (T025): `tests/policy_fixture.rs` with fixtures under `tests/fixtures/policy/` checks three cases against the same profile state (account `acct-b`): an exclusive policy for `acct-a` blocks start, a shared policy for `acct-b` opens start, and changing the policy from exclusive to shared unlocks start and the folder appears in `allowed_unlock_paths`. 3 integration tests pass. |
 
 ## 14. Build system: board and website
 
