@@ -528,6 +528,7 @@ mod tests {
             version: 1,
             generated: 0,
             pc: pc(),
+            tools: Default::default(),
             profiles,
             accounts,
             projects,

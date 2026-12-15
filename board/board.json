@@ -1087,7 +1087,7 @@
       "epic": "E7",
       "ms": "M5",
       "req": "FR-C1, FR-F2",
-      "status": "doing",
+      "status": "done",
       "days": 0.5,
       "owner": "agent",
       "deps": [
@@ -1095,7 +1095,8 @@
       ],
       "done_when": "Stale scan is visible and refreshable",
       "claimed_by": "local-2",
-      "claimed_at": "2026-12-15"
+      "claimed_at": "2026-12-15",
+      "done_at": "2026-12-15"
     },
     {
       "id": "T067",
