@@ -35,5 +35,6 @@ pub mod tasks;
 pub mod tools;
 pub mod transfer_plan;
 pub mod transfer_speed;
+pub mod transfer_verify;
 pub mod transfers;
 pub mod where_engine;
