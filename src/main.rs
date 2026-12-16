@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, audit, copies, discover, files, git_transfer, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
+use fbx::{agent, archive_transfer, audit, copies, discover, files, git_transfer, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
 use std::process::exit;
 use std::time::Instant;
 
@@ -33,6 +33,7 @@ fn run(args: &[String]) -> i32 {
         Some("copies") => cmd_copies(&args[1..]),
         Some("plan") | Some("transfer-plan") => cmd_plan(&args[1..]),
         Some("transfer-git") | Some("transfergit") => cmd_transfer_git(&args[1..]),
+        Some("transfer-archive") | Some("transferarchive") => cmd_transfer_archive(&args[1..]),
         Some("speed") | Some("transfer-speed") => cmd_speed(&args[1..]),
         Some("live-copy") | Some("copy-record") => cmd_live_copy(&args[1..]),
         Some("policy") => cmd_policy(&args[1..]),
@@ -87,6 +88,8 @@ Usage:
                                      show the transfer plan before any byte moves
   fbx transfer-git <project> [--from <path>] --to <path> [--apply] [--json]
                                      dry run or apply a Git bundle + working tree sync with excludes
+  fbx transfer-archive <project> [--from <path>] --to <path> [--format zip|7z] [--apply] [--json]
+                                     dry run or apply a zip/7z archive with excludes and checksums
   fbx speed [--probe] [--size MB] [--json]
                                      show the learned transfer speed or run a 20 MB local probe
   fbx speed record --bytes N --seconds S [--project P] [--estimate MB/s]
@@ -2017,6 +2020,188 @@ fn cmd_transfer_git(args: &[String]) -> i32 {
             "  {}",
             if plan.ready {
                 "Dry run: no bytes moved. Add --apply to transfer and verify."
+            } else {
+                "Not ready; fix the blockers first."
+            }
+        );
+    }
+    if ready { 0 } else { 1 }
+}
+
+fn cmd_transfer_archive(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut apply = false;
+    let mut from: Option<String> = None;
+    let mut to: Option<String> = None;
+    let mut format: Option<String> = None;
+    let mut key: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--json" => json_out = true,
+            "--apply" => apply = true,
+            "--from" | "--to" | "--format" => {
+                i += 1;
+                if i >= args.len() {
+                    eprintln!("usage: fbx transfer-archive <project> [--from <path>] --to <path> [--format zip|7z] [--apply] [--json]");
+                    return 2;
+                }
+                match a {
+                    "--from" => from = Some(args[i].clone()),
+                    "--to" => to = Some(args[i].clone()),
+                    _ => format = Some(args[i].clone()),
+                }
+            }
+            other if other.starts_with("--from=") => {
+                from = Some(other["--from=".len()..].to_string())
+            }
+            other if other.starts_with("--to=") => {
+                to = Some(other["--to=".len()..].to_string())
+            }
+            other if other.starts_with("--format=") => {
+                format = Some(other["--format=".len()..].to_string())
+            }
+            other if other.starts_with('-') => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => {
+                if key.is_some() {
+                    eprintln!("unexpected argument: {}", other);
+                    return 2;
+                }
+                key = Some(other.to_string());
+            }
+        }
+        i += 1;
+    }
+    let Some(project) = key else {
+        eprintln!("usage: fbx transfer-archive <project> [--from <path>] --to <path> [--format zip|7z] [--apply] [--json]");
+        return 2;
+    };
+    let Some(to_arg) = to else {
+        eprintln!("--to <path> is required for transfer-archive");
+        return 2;
+    };
+    let fmt = format.unwrap_or_else(|| "auto".to_string());
+    let from_path = if let Some(f) = from {
+        std::path::PathBuf::from(f)
+    } else {
+        let d = discover::run();
+        for w in &d.warnings {
+            eprintln!("warning: {}", w);
+        }
+        match find_project(&d.projects, &project) {
+            Ok(p) => std::path::PathBuf::from(&p.path),
+            Err(e) => {
+                eprintln!("{}", e);
+                return 1;
+            }
+        }
+    };
+    let source = from_path.as_path();
+    let target = std::path::Path::new(&to_arg);
+    if apply {
+        let report = match archive_transfer::apply_with_format(source, target, &project, &fmt) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("{}", e);
+                return 1;
+            }
+        };
+        let verified = report.verified;
+        if json_out {
+            let out = serde_json::json!({"ok": verified, "report": report});
+            match serde_json::to_string_pretty(&out) {
+                Ok(s) => println!("{}", s),
+                Err(e) => {
+                    eprintln!("cannot format archive transfer report: {}", e);
+                    return 1;
+                }
+            }
+        } else {
+            let p = &report.plan;
+            println!(
+                "Archive transfer applied for {} ({} -> {})",
+                p.project, p.source, p.target
+            );
+            println!("  method: {}", p.method);
+            println!(
+                "  files: {} ({} bytes), archive {} bytes",
+                p.total_files, p.total_bytes, report.archive_bytes
+            );
+            println!(
+                "  target: {} file(s) checked, checksums {}",
+                report.files_checked,
+                yes_no(report.checksums_match)
+            );
+            println!("  archive sha256: {}", report.archive_sha256);
+            println!("  {}", report.message);
+        }
+        return if verified { 0 } else { 1 };
+    }
+    let plan = match archive_transfer::plan_with_format(source, target, &project, &fmt) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    let ready = plan.ready;
+    if json_out {
+        let out = serde_json::json!({"ok": ready, "plan": plan});
+        match serde_json::to_string_pretty(&out) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format archive transfer plan: {}", e);
+                return 1;
+            }
+        }
+    } else {
+        println!(
+            "Archive transfer plan for {} ({} -> {})",
+            plan.project, plan.source, plan.target
+        );
+        println!(
+            "  method: {} ({})",
+            plan.method,
+            if plan.format == "7z" {
+                "7z archive with excludes and SHA-256 checksums"
+            } else {
+                "zip archive with excludes and SHA-256 checksums"
+            }
+        );
+        println!(
+            "  target: {} folder",
+            plan.target_state
+        );
+        println!(
+            "  files: {} ({} bytes)",
+            plan.total_files, plan.total_bytes
+        );
+        for f in &plan.files {
+            println!("    {} ({} bytes) {}", f.path, f.size, f.sha256);
+        }
+        if plan.excluded_count > 0 {
+            println!(
+                "  excluded: {} path(s) skipped (caches, profiles, logs, secrets)",
+                plan.excluded_count
+            );
+            for f in &plan.excluded_skipped {
+                println!("    skipped {}", f);
+            }
+        }
+        for w in &plan.warnings {
+            println!("  warning: {}", w);
+        }
+        for b in &plan.blockers {
+            println!("  blocked: {}", b);
+        }
+        println!(
+            "  {}",
+            if plan.ready {
+                "Dry run: no bytes moved. Add --apply to transfer and verify checksums."
             } else {
                 "Not ready; fix the blockers first."
             }

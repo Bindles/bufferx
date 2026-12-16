@@ -2,6 +2,7 @@
 //! The CLI and the panel both use this library.
 
 pub mod agent;
+pub mod archive_transfer;
 pub mod audit;
 pub mod clipboard;
 pub mod copies;
