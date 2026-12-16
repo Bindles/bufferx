@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 3/22 | 26.5 | 2 d | 13% |
 | E14 | Command center | 25/29 | 2.5 | - | 90% |
 
-## Ready - pull next (21 tasks, 15.4 required days)
+## Ready - pull next (20 tasks, 14.4 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -189,21 +189,20 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K12 - **After:** T167, T168
 - **Done when:** Job runs on the second PC; file map shows both PCs; no anonymous API
 
-### [ ] T175 - Soak: 8 hours, 100 jobs, 4 profiles, no memory or disk leak; state refresh stays under 100 ms
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M13 Command center - **Epic:** E14 Command center
-- **Needs:** FR-K13 - **After:** T166, T169
-- **Done when:** Long run passes with stable memory and no stuck jobs
-
 ### [ ] T178 - Panel action click-test: start, stop, restart, open folder and the real sign-in window
 - **Size:** S - 0.5 focused days - **Owner:** both - **Milestone:** M13 Command center - **Epic:** E14 Command center
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (0 tasks, 0 required days)
+## Doing - one per agent (1 tasks, 1 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-_No cards here._
+### [ ] T175 - Soak: 8 hours, 100 jobs, 4 profiles, no memory or disk leak; state refresh stays under 100 ms
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M13 Command center - **Epic:** E14 Command center
+- **Needs:** FR-K13 - **After:** T166, T169
+- **Claimed by:** local-buffy since 2026-12-16
+- **Done when:** Long run passes with stable memory and no stuck jobs
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 

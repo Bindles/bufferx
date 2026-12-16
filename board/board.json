@@ -2779,14 +2779,16 @@
       "epic": "E14",
       "ms": "M13",
       "req": "FR-K13",
-      "status": "todo",
+      "status": "doing",
       "days": 1,
       "owner": "agent",
       "deps": [
         "T166",
         "T169"
       ],
-      "done_when": "Long run passes with stable memory and no stuck jobs"
+      "done_when": "Long run passes with stable memory and no stuck jobs",
+      "claimed_by": "local-buffy",
+      "claimed_at": "2026-12-16"
     },
     {
       "id": "T176",
