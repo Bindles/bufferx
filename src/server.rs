@@ -15,6 +15,7 @@ use crate::metrics;
 use crate::migrate;
 use crate::needs;
 use crate::network;
+use crate::pc_registry;
 use crate::pcstats;
 use crate::proc;
 use crate::recap;
@@ -1323,6 +1324,7 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
             Err(e) => Response::err(500, &e),
         },
         ("GET", "/api/migrate") => handle_migrate(ctx),
+        ("GET", "/api/pcs") => handle_pc_list(ctx),
         ("GET", "/api/where") => handle_where(ctx),
         ("GET", "/api/copies") => handle_copies(req),
         ("GET", "/api/live-copy") => handle_live_copy_get(req),
@@ -1680,6 +1682,23 @@ fn handle_recap_export(req: &Request) -> Response {
         "filename": filename,
         "content": content
     }))
+}
+
+fn handle_pc_list(ctx: &Ctx) -> Response {
+    let now = store::now();
+    let maps = files::load_all();
+    let records = crate::live_copy::load_all();
+    let st = match ctx.state.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "state lock failed"),
+    };
+    let list = pc_registry::build_list(&st, &maps, &records, &ctx.local_id, now);
+    drop(st);
+    let mut v = serde_json::to_value(&list).unwrap_or_else(|_| json!({}));
+    if let Some(o) = v.as_object_mut() {
+        o.insert("ok".into(), json!(true));
+    }
+    Response::json(v)
 }
 
 fn handle_copies(req: &Request) -> Response {
@@ -4491,7 +4510,9 @@ fn build_state(ctx: &Ctx) -> Result<Value, String> {
                 .collect()
         })
         .unwrap_or_default();
-    let (jobs_json, pcs_json, queue_info, outcomes, online_pcs, offline_remote, remote_profiles_json) = {
+    let registry_maps = files::load_all();
+    let live_records = crate::live_copy::load_all();
+    let (jobs_json, pcs_json, queue_info, outcomes, online_pcs, offline_remote, remote_profiles_json, pc_totals) = {
         let mut st = ctx.state.lock().map_err(|_| "state lock failed".to_string())?;
         let before = st.updated;
         jobs::requeue_stale(&mut st, now);
@@ -4499,13 +4520,52 @@ fn build_state(ctx: &Ctx) -> Result<Value, String> {
             jobs::save_state(&st);
         }
         let jobs_view: Vec<Value> = st.jobs.iter().rev().take(60).map(|j| job_json(&st, j, now)).collect();
-        let mut pcs: Vec<&PcInfo> = st.pcs.iter().collect();
-        pcs.sort_by(|a, b| {
-            (a.id != ctx.local_id)
-                .cmp(&(b.id != ctx.local_id))
-                .then(a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-        });
-        let pcs_view: Vec<Value> = pcs.into_iter().map(|p| pc_json(p, &st, now, &ctx.local_id)).collect();
+        let registry = pc_registry::build_list(&st, &registry_maps, &live_records, &ctx.local_id, now);
+        let mut pcs_view: Vec<Value> = Vec::new();
+        for entry in &registry.pcs {
+            let mut row = match st.pcs.iter().find(|p| p.id.eq_ignore_ascii_case(&entry.id)) {
+                Some(p) => pc_json(p, &st, now, &ctx.local_id),
+                None => json!({
+                    "stats": pcstats::PcStats::default(),
+                    "stats_updated": 0,
+                    "id": entry.id,
+                    "name": entry.name,
+                    "os": entry.os,
+                    "arch": entry.arch,
+                    "cpu": "",
+                    "ram_gb": 0.0,
+                    "capacity": jobs::PcCapacity::default(),
+                    "tags": entry.tags,
+                    "version": entry.version,
+                    "caps": Vec::<String>::new(),
+                    "can_transfer": true,
+                    "can_profiles": true,
+                    "profile_count": 0,
+                    "ip": entry.ip,
+                    "remote": entry.remote,
+                    "local": entry.local,
+                    "online": entry.online,
+                    "registered": 0,
+                    "last_seen": entry.last_seen,
+                    "current_job": Value::Null,
+                    "current_title": "",
+                    "jobs_done": 0,
+                    "jobs_failed": 0,
+                    "avg_secs": Value::Null
+                }),
+            };
+            if let Some(obj) = row.as_object_mut() {
+                obj.insert("state".into(), json!(entry.state));
+                obj.insert("state_text".into(), json!(entry.state_text));
+                obj.insert("map_only".into(), json!(entry.map_only));
+                obj.insert("copies".into(), json!(entry.copies));
+                obj.insert("copies_count".into(), json!(entry.copies_count));
+                obj.insert("copies_bytes".into(), json!(entry.copies_bytes));
+                obj.insert("last_sync".into(), json!(entry.last_sync));
+            }
+            pcs_view.push(row);
+        }
+        let pc_totals = serde_json::to_value(&registry.totals).unwrap_or_else(|_| json!({}));
         let mut remote_profiles: Vec<Value> = Vec::new();
         for pc in st.pcs.iter().filter(|p| p.remote && p.can_profiles()) {
             let pc_online = pc.online(now);
@@ -4641,6 +4701,7 @@ fn build_state(ctx: &Ctx) -> Result<Value, String> {
             online_pcs,
             offline_remote,
             remote_profiles,
+            pc_totals,
         )
     };
 
@@ -4777,6 +4838,7 @@ fn build_state(ctx: &Ctx) -> Result<Value, String> {
         "jobs": jobs_json,
         "pcs": pcs_json,
         "online_pcs": online_pcs,
+        "pc_totals": pc_totals,
         "filemap": {
             "generated": fsum.generated,
             "maps": fsum.maps,

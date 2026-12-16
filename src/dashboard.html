@@ -308,6 +308,9 @@ details.log pre{margin:8px 0 0;padding:10px 11px;background:#070b16;border:1px s
 .bar-track{height:5px;border-radius:99px;background:rgba(148,163,184,.12);overflow:hidden;margin-bottom:8px}
 .bar-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#7c6cff,#22d3ee)}
 .pc-now{font-size:12px}
+.pc-copies{margin:0 0 11px;display:flex;flex-direction:column;gap:6px}
+.pc-copy{display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:rgba(7,11,22,.44);border:1px solid rgba(148,163,184,.08);border-radius:9px;padding:7px 9px;font-size:12px}
+.pc-copy .mono{word-break:break-all}
 .help-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
 .help-step{padding:12px 13px;border-radius:12px;background:rgba(7,11,22,.42);border:1px solid rgba(148,163,184,.09)}
 .help-step .num{width:21px;height:21px;border-radius:7px;display:grid;place-items:center;background:rgba(124,108,255,.18);color:#c7d2fe;font-size:11.5px;font-weight:800;margin-bottom:6px}
@@ -1379,7 +1382,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     const lanes = $('drive-lanes');
     if (!lanes) return;
     ensureDriveFilter(s);
-    const oldPcs = (s.pcs || []).filter(function (pc) { return pc.remote && pc.can_profiles === false; });
+    const oldPcs = (s.pcs || []).filter(function (pc) { return pc.remote && !pc.map_only && pc.can_profiles === false; });
     const oldHtml = oldPcs.length
       ? '<div class="card" style="margin-bottom:12px;border-color:rgba(224,175,104,.4)"><div class="card-head"><h3>Update the agent on ' + esc(oldPcs.map(function (pc) { return pc.name || pc.id; }).join(', ')) + '</h3><span class="chip warn">Old agent</span></div><p class="hint">Accounts on ' + esc(oldPcs.length === 1 ? 'that PC are' : 'those PCs are') + ' hidden until you run the join script again there. Clipboard text still works.</p><div style="margin-top:8px"><button class="btn small" data-goto="network">Open Network</button></div></div>'
       : '';
@@ -1978,6 +1981,16 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       const tags = (p.tags || []).map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join('') || '<span class="chip">no tags</span>';
       const extra = (p.os ? '<span class="chip">' + esc(p.os) + (p.arch ? ' · ' + esc(p.arch) : '') + '</span>' : '') + (p.version ? '<span class="chip">v' + esc(p.version) + '</span>' : '') + (p.capacity && p.capacity.max_copies ? '<span class="chip">cap ' + esc(p.capacity.max_copies) + ' copies</span>' : '') + (p.ip ? '<span class="chip mono">' + esc(p.ip) + '</span>' : '');
       const bits = pcStatBits(p);
+      const stName = p.state || (p.online ? 'free' : 'offline');
+      const stClass = (stName === 'free' || stName === 'online') ? 'ok' : stName === 'busy' ? 'running' : (stName === 'stale' ? 'warn' : '');
+      const stLabel = stName === 'free' ? (p.local ? 'local · online' : 'online · free') : (stName === 'busy' ? 'online · busy' : stName);
+      const copies = Array.isArray(p.copies) ? p.copies : [];
+      const copiesHtml = copies.length
+        ? '<div class="pc-copies"><div class="muted small">Copies on this PC · ' + copies.length + ' · ' + fmtBytes(p.copies_bytes || 0) + (p.last_sync ? ' · last sync ' + fmtAgo(p.last_sync) : '') + '</div>' +
+          copies.map(function (c) {
+            return '<div class="pc-copy"><span class="chip">' + esc(c.role || 'copy') + '</span><b>' + esc(c.project || '?') + '</b><span class="muted small mono">' + esc(c.path || '') + '</span><span class="muted small">' + fmtBytes(c.bytes || 0) + ' · ' + (c.files || 0) + ' files' + (c.last_synced ? ' · synced ' + fmtAgo(c.last_synced) : '') + '</span></div>';
+          }).join('') + '</div>'
+        : '<div class="muted small pc-copies empty">No copies mapped on this PC yet' + (p.local ? '. Run fbx files scan.' : '. The agent sends its map after a scan with --scan.') + '</div>';
       const nowLine = p.current_job
         ? '<span class="pill running"><span class="dot"></span>Running ' + esc(p.current_title || p.current_job) + '</span>'
         : p.online ? '<span class="muted">Ready for work</span>'
@@ -1987,11 +2000,13 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
         : (p.local ? 'Collecting live stats from this PC…' : 'Waiting for stats from this agent. Check that its agent window or service is running.');
       return '<article class="card pc-card ' + (p.online ? '' : 'offline') + '">' +
         '<div class="pc-head"><div><h3><span class="dot ' + (p.online ? 'on' : '') + '"></span>' + esc(p.name) + '</h3><div class="muted mono small">' + esc(p.id) + (p.local ? ' · panel PC · local worker' : ' · agent · remote PC') + '</div></div>' +
-        '<span class="pill ' + (p.online ? 'ok' : '') + '">' + (p.online ? 'online' : 'offline') + '</span></div>' +
+        '<span class="pill ' + stClass + '">' + esc(stLabel) + '</span></div>' +
+        (p.state_text ? '<div class="muted small" style="margin-top:2px">' + esc(p.state_text) + '</div>' : '') +
         '<div class="chips">' + tags + extra + '</div>' +
         '<div class="pc-live-chips">' + pcStatsChips(p, false) + '</div>' +
         '<div class="pc-live-line">' + esc(statsLine) + '</div>' +
         '<div class="pc-stats"><div><span>Jobs done</span><b>' + p.jobs_done + '</b></div><div><span>Failed</span><b>' + p.jobs_failed + '</b></div><div><span>Avg job</span><b>' + (p.avg_secs != null ? fmtSecs(p.avg_secs) : '—') + '</b></div></div>' +
+        copiesHtml +
         '<div class="bar-track"><div class="bar-fill" style="width:' + Math.round((p.jobs_done || 0) / maxDone * 100) + '%"></div></div>' +
         '<div class="pc-now">' + nowLine + '</div></article>';
     }).join('') || '<div class="card empty-card" style="grid-column:1/-1"><b>No PCs yet</b>This panel registers its own PC when it starts.</div>';
