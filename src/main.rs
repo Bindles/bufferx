@@ -48,6 +48,7 @@ fn run(args: &[String]) -> i32 {
         Some("agent") => cmd_agent(&args[1..]),
         Some("files") => cmd_files(&args[1..]),
         Some("net") | Some("network") => cmd_net(&args[1..]),
+        Some("pcs") => cmd_pcs(&args[1..]),
         Some("job") | Some("jobs") => cmd_job(&args[1..]),
         Some("label") => cmd_label(&args[1..]),
         Some("health") => cmd_health(),
@@ -161,6 +162,8 @@ Usage:
   fbx files find <text>              search files across all mapped PCs
   fbx net [--scan] [--json] [--ping IP]
                                      show PCs and phones on this network
+  fbx pcs [--json] [--url URL] [--token T]
+                                     one list of every PC on the panel: state, copies, sizes, last sync
   fbx job add <command> [--title T] [--target auto|PC] [--require rust] [--root DIR]
               [--send-files] [--url http://127.0.0.1:8787] [--token T]
                                      queue a human-started job on the panel
@@ -4119,6 +4122,148 @@ fn human_bytes(n: u64) -> String {
         format!("{:.1} MB", n as f64 / (1024.0 * 1024.0))
     } else {
         format!("{:.2} GB", n as f64 / (1024.0 * 1024.0 * 1024.0))
+    }
+}
+
+fn saved_panel_token() -> String {
+    let path = store::config_dir().join("panel_token");
+    std::fs::read_to_string(path)
+        .map(|t| t.trim().to_string())
+        .unwrap_or_default()
+}
+
+fn cmd_pcs(args: &[String]) -> i32 {
+    let mut as_json = false;
+    let mut url = std::env::var("FBX_URL").unwrap_or_else(|_| "http://127.0.0.1:8787".into());
+    let mut token = std::env::var("FBX_TOKEN").unwrap_or_default();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--json" => as_json = true,
+            "--url" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    url = v.clone();
+                }
+            }
+            "--token" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    token = v.clone();
+                }
+            }
+            other if other.starts_with("--url=") => url = other["--url=".len()..].to_string(),
+            other if other.starts_with("--token=") => token = other["--token=".len()..].to_string(),
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    if token.trim().is_empty() {
+        token = saved_panel_token();
+    }
+    let tok = if token.trim().is_empty() { None } else { Some(token.trim()) };
+    let base = url.trim_end_matches('/');
+    match server::http_get(&format!("{}/api/pcs", base), tok) {
+        Ok((200, v)) => {
+            if as_json {
+                match serde_json::to_string_pretty(&v) {
+                    Ok(s) => println!("{}", s),
+                    Err(e) => {
+                        eprintln!("cannot format PC list: {}", e);
+                        return 1;
+                    }
+                }
+                return 0;
+            }
+            let now = v.get("now").and_then(|x| x.as_u64()).unwrap_or(0);
+            let totals = v.get("totals").cloned().unwrap_or_else(|| serde_json::json!({}));
+            println!(
+                "Bufferx PCs: {} total · {} online · {} stale · {} offline · {} copies ({})",
+                totals.get("pcs").and_then(|x| x.as_u64()).unwrap_or(0),
+                totals.get("online").and_then(|x| x.as_u64()).unwrap_or(0),
+                totals.get("stale").and_then(|x| x.as_u64()).unwrap_or(0),
+                totals.get("offline").and_then(|x| x.as_u64()).unwrap_or(0),
+                totals.get("copies").and_then(|x| x.as_u64()).unwrap_or(0),
+                human_bytes(totals.get("copies_bytes").and_then(|x| x.as_u64()).unwrap_or(0))
+            );
+            for p in v.get("pcs").and_then(|x| x.as_array()).cloned().unwrap_or_default() {
+                let id = p.get("id").and_then(|x| x.as_str()).unwrap_or("");
+                let name = p.get("name").and_then(|x| x.as_str()).unwrap_or(id);
+                let state = p.get("state").and_then(|x| x.as_str()).unwrap_or("unknown");
+                let state_text = p.get("state_text").and_then(|x| x.as_str()).unwrap_or("");
+                let copies = p.get("copies_count").and_then(|x| x.as_u64()).unwrap_or(0);
+                let bytes = p.get("copies_bytes").and_then(|x| x.as_u64()).unwrap_or(0);
+                let total = p.get("capacity").and_then(|x| x.as_u64()).unwrap_or(0);
+                let sync = p
+                    .get("last_sync")
+                    .and_then(|x| x.as_u64())
+                    .map(|t| format!(" · last sync {}", audit::format_time(t)))
+                    .unwrap_or_default();
+                let ip = p.get("ip").and_then(|x| x.as_str()).unwrap_or("");
+                println!(
+                    "\n{} ({})  {}  {}  cap {} copies  {} cop{} · {}{}{}",
+                    name,
+                    id,
+                    state,
+                    if state_text.is_empty() { "" } else { state_text },
+                    total,
+                    copies,
+                    if copies == 1 { "y" } else { "ies" },
+                    human_bytes(bytes),
+                    sync,
+                    if ip.is_empty() { String::new() } else { format!(" · {}", ip) }
+                );
+                for c in p.get("copies").and_then(|x| x.as_array()).cloned().unwrap_or_default() {
+                    let project = c.get("project").and_then(|x| x.as_str()).unwrap_or("?");
+                    let role = c.get("role").and_then(|x| x.as_str()).unwrap_or("copy");
+                    let path = c.get("path").and_then(|x| x.as_str()).unwrap_or("");
+                    let files = c.get("files").and_then(|x| x.as_u64()).unwrap_or(0);
+                    let cbytes = c.get("bytes").and_then(|x| x.as_u64()).unwrap_or(0);
+                    let git = c.get("git").and_then(|x| x.as_str()).unwrap_or("");
+                    let scanned = c.get("scanned").and_then(|x| x.as_u64()).unwrap_or(0);
+                    let ago = if now > 0 && scanned > 0 {
+                        format!(" · scanned {} ago", fmt_age(now.saturating_sub(scanned)))
+                    } else {
+                        String::new()
+                    };
+                    println!(
+                        "  {:<8} {:<24} {:>9} {:>5} files  {:<20} {}{}",
+                        truncate(role, 8),
+                        truncate(project, 24),
+                        human_bytes(cbytes),
+                        files,
+                        truncate(git, 20),
+                        truncate(path, 46),
+                        ago
+                    );
+                }
+            }
+            0
+        }
+        Ok((s, v)) => {
+            let msg = v.get("error").and_then(|x| x.as_str()).unwrap_or("request refused");
+            eprintln!("PC list refused ({}): {}", s, msg);
+            1
+        }
+        Err(e) => {
+            eprintln!("cannot reach panel at {}: {}\nstart it first: fbx panel", base, e);
+            1
+        }
+    }
+}
+
+fn fmt_age(secs: u64) -> String {
+    if secs < 60 {
+        format!("{}s", secs)
+    } else if secs < 3600 {
+        format!("{}m", secs / 60)
+    } else if secs < 86400 {
+        format!("{}h", secs / 3600)
+    } else {
+        format!("{}d", secs / 86400)
     }
 }
 
