@@ -20,6 +20,7 @@ pub mod metrics;
 pub mod migrate;
 pub mod needs;
 pub mod network;
+pub mod packaging;
 pub mod pc_registry;
 pub mod pcstats;
 pub mod policy;
