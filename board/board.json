@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "project": "Bufferx",
-  "updated": "2026-12-15",
+  "updated": "2026-12-16",
   "start_date": "2026-12-15",
   "hours_per_day": 6,
   "buffer_pct": 25,
@@ -81,8 +81,8 @@
     },
     {
       "id": "M2",
-      "name": "Drive view (default)",
-      "goal": "Run 2 accounts from Drive view with no terminal; 4 lanes fit"
+      "name": "Home and Drive view",
+      "goal": "Open Home with no terminal; Drive shows 2 to 4 accounts; 4 lanes fit"
     },
     {
       "id": "M3",

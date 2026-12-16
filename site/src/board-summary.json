@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-15",
+  "updated": "2026-12-16",
   "tasks_done": 84,
   "tasks_total": 189,
   "percent_tasks_done": 44.4,
@@ -26,7 +26,7 @@
     },
     {
       "id": "M2",
-      "name": "Drive view (default)",
+      "name": "Home and Drive view",
       "tasks_done": 1,
       "tasks": 16,
       "days_remaining": 15.3,

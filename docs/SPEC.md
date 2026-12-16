@@ -1,6 +1,6 @@
 # Bufferx spec
 
-Version 2.59 - Dec 16, 2026. Status: living. This file is the product truth.
+Version 2.60 - Dec 16, 2026. Status: living. This file is the product truth.
 Task truth is `board/board.json`. It renders to [TASKS.md](TASKS.md) (agent view) and [board.html](board.html) (human view). The board rules are in [BOARD.md](BOARD.md).
 
 **In one minute.** Bufferx is the control room for Freebuff work across your own accounts and PCs.
@@ -28,7 +28,7 @@ A **Tool Hub** (Workshop mode, 5.6) lets one PC lend its open-source tools to th
 A control room for Freebuff work across your own PCs and the accounts of different people.
 It launches one real Freebuff desktop copy per profile, checks project rules before a start, shows the state of every account, and moves projects between PCs when that is worth the cost.
 Two views share one core:
-- **Drive view (default).** The minimum needed to run 2 to 4 accounts. One lane per account. State, project, last line, main action. Details on demand. Keyboard first.
+- **Drive view (first advanced tab).** The minimum needed to run 2 to 4 accounts. One lane per account. State, project, last line, main action. Details on demand. Keyboard first. Simple Home opens first; **Show all tools** opens Drive and can save it as the start view.
 - **Tiles view (opt-in full view).** The real Freebuff windows, moved into a tile grid or tabs by Bufferx. You see and use the same app you would open by hand. Bufferx does not embed, redraw or inject into it.
 
 A project has needs (tools, versions, GPU, OS). A PC has tools. The **Where** engine matches them, explains the choice, and steers you to the right PC for start, edit, build or run.
@@ -400,7 +400,7 @@ Status legend: `Built` (works and tested), `In progress` (code exists, not yet p
 | FR-R11 | Project needs file `.freebuff/fbx-needs.json` plus auto-detection | Needs shown per project; user can edit and it sticks | Built (T067: `src/needs.rs` reads the file and manifests; `fbx needs` shows detected/manual/other fields and edits persist; bad files show an error, not a silent skip) |
 | FR-R12 | Home PC and live copy recorded per project; archived copies marked | Only the home copy opens for edit; stale copy warns | In progress (T094: `src/live_copy.rs` stores one record per project under `<config_dir>/live-copy/` with home PC, home path, every copy marked `home` or `archived`, last synced time and writer lock; `fbx live-copy` and `GET/POST /api/live-copy` show or change it; the warning when a stale copy opens comes later) |
 
-### 6.3 Panel: general and Drive view (default)
+### 6.3 Panel: general and Drive view (first advanced tab)
 
 | ID | Requirement | Acceptance | Status |
 |---|---|---|---|
@@ -673,7 +673,7 @@ Rules that keep it fast: no external process in a hot path; Win32 on Windows and
 
 ## 7. Screens
 
-### 7.1 Drive view (default)
+### 7.1 Drive view (first advanced tab)
 
 ```
 +------------------------------------------------------------------+
@@ -795,7 +795,7 @@ Rules: shows hub, capsule, sync size and wait; a human starts it; local fallback
 |---|---|---|
 | M0 | Core, CLI, docs, board (done) | CLI works; discovery; spec, board, site exist |
 | M1 | Ownership and registry | 2 accounts from panel; locked project refuses wrong profile; one-screen allow |
-| M2 | Drive view (default) | 2 accounts can run a real session from Drive view with no terminal; 4 lanes fit; keyboard works |
+| M2 | Home and Drive view | 2 accounts can run a real session from Home and Drive with no terminal; 4 lanes fit; keyboard works |
 | M3 | Tiles view (opt-in full view) | 2 and 4 real windows tile, take input, switch tabs; Drive hides and restores them |
 | M4 | Co-driver and needs-you | Panel says what needs you; action previews; 2 clicks |
 | M5 | Where engine | A project with a GPU need routes to the 3060 PC; missing tool shows a fix; edit names the home PC |
@@ -936,6 +936,7 @@ Tick every line. Then the product is finished.
 | Dec 16, 2026 | **v2.57.** No-terminal easy start and simple Home view: double-click `fbx.exe` or `Start Bufferx.cmd`; with no command, `fbx` starts the LAN panel on port 8788 and opens `http://127.0.0.1:8788/?token=...` in the default browser by itself (a second start reuses the running panel and its saved token); `--open` does the same for `fbx panel`. The dashboard now opens on a simple **Home** screen in default simple mode: big **Start my accounts**, **Stop all**, **Add account** and **Connect another PC** buttons, large account cards with one primary action (**Sign in / Start**, **Open window**, **Stop**), a plain needs-you card and a 3-step guide; advanced tabs are hidden until **Show all tools** (saved in localStorage); inline add-account form. Token gate text no longer tells users to read a terminal. Launcher `Start Bufferx.cmd` finds `fbx.exe` and starts it with the project folder as working directory. No passwords stored, no prompts sent, no auto-start. |
 | Dec 16, 2026 | **v2.58.** Responsive panel and keyboard focus (T176, FR-K14): narrow CSS now makes all major grids one column at 520 px, wraps the tab bar instead of horizontal scrolling, makes Home buttons full width, stacks Drive needs cards and reduces padding on phones. Added a skip link, visible focus ring for links, summaries and tabbable cards, labels for Work/File/token inputs, modal focus on open with Tab trap and focus return on close, and Drive drawer focus return to its lane after Escape. **Verified:** 360x740 preview shows every tab with no page overflow, one-column Home and account grids, all nav tabs wrapped inside the viewport, skip link and Tab order working, drawer and modal Tab traps holding focus, Escape returning focus, and readable state text under grayscale. **Not verified:** real 6-inch hardware, mobile browsers, screen reader, visible focus ring in the hidden preview, and every action clicked by hand. |
 | Dec 16, 2026 | **v2.59.** Drive view shell and default view toggle (T031, FR-V1/FR-P1/FR-P2): `Show all tools` now opens Drive and saves Drive as the start view (next load without a hash opens Drive); `Simple view` returns to Home and saves Home as the start view. Drive heading now says `Drive · accounts`. Card proof updated to match v2.57 Home default. **Verified:** 360 px and desktop previews; fresh localStorage opens Home, `Show all tools` opens Drive with `fbx_simple_mode=0`, reload opens Drive with needs-you strip (4 items) and 1 lane; `Simple view` returns Home and reload opens Home; dashboard JS syntax, board and site checks pass. **Not verified:** real second PC, a live running Freebuff lane, screen reader, and user-like pointer click on the toggle (DOM click used). |
+| Dec 16, 2026 | **v2.60.** Docs and public site polish: README now names simple Home as the first screen, lists what works today, fixes the verify-transfer command formatting and the live site URL (`https://buffer.freebuff.site`, with the old URL redirecting), and links the second-PC checklist. The public site shows a simple Home mock, adds a **Why Bufferx** section, updates **How it works** for Home then Show all tools then Drive, and covers phone/keyboard, second-PC, privacy and real-window features. Milestone M2 is now **Home and Drive view** in the board and spec. No product behavior changed. |
 
 ## 14. Build system: board and website
 

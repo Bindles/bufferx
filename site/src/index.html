@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bufferx - the control room for Freebuff work</title>
-<meta name="description" content="Bufferx is the local-first control room for Freebuff work across your own accounts and PCs. One Drive view for accounts on every paired PC, remote start and stop, recap, and human-confirmed jobs.">
+<meta name="description" content="Bufferx is the local-first control room for Freebuff work across your own accounts and PCs. Open the simple Home screen, then use Drive for accounts on every paired PC, remote start and stop, recap, and human-confirmed jobs.">
 <style>
 :root{
   --bg:#080b14;--bg2:#0d1220;--panel:#121827;--panel2:#182033;--line:#263047;--line2:#33415e;
@@ -46,6 +46,7 @@ h3{font-size:17px;margin:0 0 6px;letter-spacing:-.01em}
 p{margin:0 0 14px;color:var(--muted)}
 .hero{padding:76px 0 60px}
 .hero-grid{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,.98fr);gap:52px;align-items:center}
+.hero-grid>*{min-width:0}
 @media(max-width:980px){.hero-grid{grid-template-columns:1fr;gap:38px}}
 .hero p.lead{font-size:18px;line-height:1.6;max-width:560px;color:#b9c3d8}
 .hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
@@ -62,10 +63,10 @@ p{margin:0 0 14px;color:var(--muted)}
 .mock-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;padding:2px 2px 0}
 .mock-title{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
 .mock-chip{font-size:11px;color:var(--green);border:1px solid rgba(62,207,142,.3);background:rgba(62,207,142,.08);padding:3px 8px;border-radius:999px}
-.mock-actions{display:flex;gap:6px;margin-bottom:12px}
+.mock-actions{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
 .mock-btn{font-size:10.5px;font-weight:700;padding:5px 9px;border-radius:8px;border:1px solid var(--line2);background:rgba(24,32,51,.8);color:var(--muted)}
 .mock-btn.primary{background:rgba(122,162,247,.16);border-color:rgba(122,162,247,.5);color:#cfe0ff}
-.mock-needs{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid rgba(224,175,104,.28);background:rgba(224,175,104,.07);border-radius:11px;margin-bottom:11px}
+.mock-needs{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border:1px solid rgba(224,175,104,.28);background:rgba(224,175,104,.07);border-radius:11px;margin-bottom:11px}
 .mock-needs-label{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--amber);white-space:nowrap}
 .mock-need{font-size:10.5px;color:#f3dfc0;background:rgba(224,175,104,.11);border:1px solid rgba(224,175,104,.22);padding:3px 8px;border-radius:7px;white-space:nowrap}
 .mock-lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -93,7 +94,10 @@ p{margin:0 0 14px;color:var(--muted)}
 .lane-actions{display:flex;gap:5px;margin-top:9px}
 .lane-btn{font-size:9.5px;font-weight:750;padding:4px 8px;border-radius:6px;background:var(--panel2);border:1px solid var(--line2);color:var(--muted)}
 .lane-btn.go{background:rgba(122,162,247,.16);border-color:rgba(122,162,247,.5);color:#cfe0ff}
-.hero-note{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:14px;color:var(--dim);font-size:11.5px}
+.hero-note{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:14px;color:var(--dim);font-size:11.5px;text-align:center}
+.mock-foot{display:flex;justify-content:space-between;gap:4px 10px;align-items:center;flex-wrap:wrap;margin-top:11px;padding-top:10px;border-top:1px solid rgba(38,48,71,.7);font-size:10.5px;color:var(--dim)}
+.mock-foot b{color:var(--muted);font-weight:700}
+@media(max-width:480px){.mock-lanes{grid-template-columns:1fr}}
 
 /* stats */
 .stats-band{padding:0 0 24px}
@@ -162,6 +166,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
     <a class="brand" href="#top" aria-label="Bufferx home"><span class="logo">Bx</span><span>Bufferx</span></a>
     <nav class="nav-links" aria-label="Main">
       <a href="#features">Features</a>
+      <a href="#why">Why Bufferx</a>
       <a href="#how">How it works</a>
       <a href="#honest">Honest use</a>
       <a href="#roadmap">Roadmap</a>
@@ -177,68 +182,53 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
     <div>
       <span class="pill"><span class="dot"></span> Private preview &middot; v0.2.0 &middot; Windows + Linux</span>
       <h1>One calm control room for <span class="grad">Freebuff work</span> across your PCs.</h1>
-      <p class="lead">Bufferx gives you one Drive view for accounts on every paired PC, one panel for your PCs, and one place to move files, clipboard text and recaps. Start, stop and open the real Freebuff window on the PC that owns each account. You stay in control.</p>
+      <p class="lead">Bufferx opens on a calm Home screen: one big Start button, plain account cards and three simple steps. <b>Show all tools</b> opens Drive for accounts on every paired PC, plus one panel for your PCs and one place to move files, clipboard text and recaps. Start, stop and open the real Freebuff window on the PC that owns each account. You stay in control.</p>
       <div class="hero-actions">
         <a class="btn btn-primary" href="#how">See how it works</a>
+        <a class="btn btn-ghost" href="#why">Why Bufferx</a>
         <a class="btn btn-ghost" href="#roadmap">View the roadmap</a>
       </div>
       <div class="meta-row">
+        <span><b>Home first</b> &middot; Drive one click away</span>
         <span><b>Local-first</b> &middot; data stays on your PCs</span>
         <span><b>No prompt box</b> &middot; you type in Freebuff</span>
-        <span><b>Token-gated</b> &middot; every panel and API route</span>
+        <span><b>Phone-ready</b> &middot; 360 px and keyboard</span>
       </div>
     </div>
 
     <div>
-      <div class="mock" role="img" aria-label="Bufferx Drive view mockup: four account lanes with the needs-you strip and details actions">
+      <div class="mock" role="img" aria-label="Bufferx Home screen mockup: Start my accounts, Stop all, Add account and Connect another PC buttons, a needs-you card and plain account cards">
         <div class="mock-top">
-          <span class="mock-title"><span class="dot"></span> Drive &middot; all paired PCs</span>
-          <span class="mock-chip">2 / 4 running</span>
+          <span class="mock-title"><span class="dot"></span> Home &middot; simple start</span>
+          <span class="mock-chip">This PC</span>
         </div>
         <div class="mock-actions">
-          <span class="mock-btn">All PCs &#9662;</span><span class="mock-btn primary">Start all &middot; This PC</span><span class="mock-btn">Stop all &middot; Rig PC</span><span class="mock-btn">+ Add account</span>
+          <span class="mock-btn primary">Start my accounts</span><span class="mock-btn">Stop all</span><span class="mock-btn">+ Add account</span><span class="mock-btn">Connect another PC</span>
         </div>
         <div class="mock-needs">
           <span class="mock-needs-label">Needs you</span>
           <span class="mock-need">Alex is not signed in</span>
-          <span class="mock-need">Ops needs a look</span>
+          <span class="mock-need">Start it and sign in once</span>
         </div>
         <div class="mock-lanes">
-          <div class="lane running selected">
+          <div class="lane running">
             <div class="lane-top"><span class="lane-key">1</span><span class="state-pill on"><span class="d"></span>Running</span></div>
             <div class="lane-id"><span class="avatar">AL</span><div><b>Alex</b><small>@alex &middot; Alex</small></div></div>
-            <div class="lane-state">Running &middot; port 52450</div>
-            <div class="lane-line">Ready. Waiting for input in the real window.</div>
-            <div class="lane-foot"><span class="mini-chip">This PC</span><span class="mini-chip">Today 2h 14m</span><span class="mini-chip">312 MB</span></div>
-            <div class="lane-actions"><span class="lane-btn go">Open window</span><span class="lane-btn">Details</span></div>
-          </div>
-          <div class="lane running">
-            <div class="lane-top"><span class="lane-key">2</span><span class="state-pill on"><span class="d"></span>Running</span></div>
-            <div class="lane-id"><span class="avatar g">SA</span><div><b>Sam</b><small>@sam &middot; Sam</small></div></div>
-            <div class="lane-state">Running &middot; port 52461</div>
-            <div class="lane-line">Tool call finished. Checking project files.</div>
-            <div class="lane-foot"><span class="mini-chip">Rig PC</span><span class="mini-chip">Today 1h 02m</span><span class="mini-chip">287 MB</span></div>
-            <div class="lane-actions"><span class="lane-btn go">Open window</span><span class="lane-btn">Details</span></div>
+            <div class="lane-state">Running on This PC &middot; port 52450</div>
+            <div class="lane-line">Open the real window to type your prompt.</div>
+            <div class="lane-actions"><span class="lane-btn go">Open window</span><span class="lane-btn">Stop</span></div>
           </div>
           <div class="lane">
-            <div class="lane-top"><span class="lane-key">3</span><span class="state-pill"><span class="d off"></span>Stopped</span></div>
-            <div class="lane-id"><span class="avatar p">WO</span><div><b>Work</b><small>@work</small></div></div>
+            <div class="lane-top"><span class="lane-key">2</span><span class="state-pill"><span class="d off"></span>Stopped</span></div>
+            <div class="lane-id"><span class="avatar g">SA</span><div><b>Sam</b><small>@sam &middot; Sam</small></div></div>
             <div class="lane-state">Stopped &middot; signed in</div>
-            <div class="lane-line">Last session closed cleanly.</div>
-            <div class="lane-foot"><span class="mini-chip">Rig PC</span><span class="mini-chip">Today 38m</span></div>
+            <div class="lane-line">Press Sign in / Start. The real window opens here.</div>
             <div class="lane-actions"><span class="lane-btn go">Start</span><span class="lane-btn">Details</span></div>
           </div>
-          <div class="lane">
-            <div class="lane-top"><span class="lane-key">4</span><span class="state-pill"><span class="d off"></span>Stopped</span></div>
-            <div class="lane-id"><span class="avatar a">OP</span><div><b>Ops</b><small>@ops</small></div></div>
-            <div class="lane-state">Stopped after errors in its log</div>
-            <div class="lane-line">Sign in once in the real Freebuff window.</div>
-            <div class="lane-foot"><span class="mini-chip">Ops PC</span><span class="mini-chip">Today 0m</span><span class="mini-chip">Not signed in</span></div>
-            <div class="lane-actions"><span class="lane-btn go">Sign in / Start</span><span class="lane-btn">Details</span></div>
-          </div>
         </div>
+        <div class="mock-foot"><span><b>Show all tools</b></span><span>opens Drive and saves it as your start view &rarr;</span></div>
       </div>
-      <div class="hero-note"><span class="dot"></span> Press 1-4 to select a lane, Enter to start or focus, Esc to close details.</div>
+      <div class="hero-note"><span class="dot"></span> Press Show all tools for Drive. Press 1-4 to select a lane, Enter to start or focus, Esc to close details.</div>
     </div>
   </div>
 </section>
@@ -257,23 +247,29 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
     <div class="section-head">
       <span class="eyebrow">What it does</span>
       <h2>Small on the surface. Solid underneath.</h2>
-      <p>Drive is the default view. Everything else is one tab away when you need it, and out of the way when you do not.</p>
+      <p>Home is the first screen, not a setup wall. Drive and the full tool set are one click away when you need them, and out of the way when you do not.</p>
     </div>
     <div class="grid3">
       <article class="card">
         <div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
-        <h3>Drive view</h3>
-        <p>One Drive view for accounts on every paired PC. Filter by PC, see PC and offline chips, and start, stop, restart or open the real window on the PC that owns each account. Per-PC Start all / Stop all, four lane cards per filter, a details drawer and keyboard 1-4, Enter, Esc.</p>
-        <span class="tagline">Default tab &middot; one panel for every paired PC &middot; Tiles view planned</span>
+        <h3>Simple Home and Drive view</h3>
+        <p>Double-click to open a calm Home screen with big Start my accounts, Stop all, Add account and Connect another PC buttons, plain account cards and a needs-you card. Show all tools opens Drive for accounts on this PC and every paired PC, with a PC filter, details drawer and keyboard 1-4, Enter, Esc.</p>
+        <span class="tagline">Home first &middot; Drive saves as your start view &middot; Tiles view planned</span>
       </article>
       <article class="card">
-        <div class="ico g"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 10.8 15.7 7M8.3 13.2l7.4 3.8"/></svg></div>
-        <h3>Network and Pair a PC</h3>
-        <p>See PCs and phones on your Wi-Fi, pair another PC with one join link, and move clipboard text and files (up to 16 MB) between joined PCs. Old agents show a clear update path.</p>
-        <span class="tagline">Home LAN only &middot; plain HTTP warning shown</span>
+        <div class="ico g"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></div>
+        <h3>Phone and narrow windows</h3>
+        <p>The panel fits a phone or narrow window at 360 px: grids collapse to one column, tabs wrap, and Home buttons fill the width. Keyboard users get a skip link, visible focus outlines, labelled inputs and Tab traps in dialogs and drawers.</p>
+        <span class="tagline">360 px layout &middot; keyboard focus &middot; status text plus colour</span>
       </article>
       <article class="card">
-        <div class="ico p"><svg viewBox="0 0 24 24"><path d="M4 7h10M4 12h16M4 17h7"/><path d="m17 15 3 2-3 2"/></svg></div>
+        <div class="ico p"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 10.8 15.7 7M8.3 13.2l7.4 3.8"/></svg></div>
+        <h3>Second PC and Network</h3>
+        <p>Pair another PC with a short join link or 8-digit code, then follow the second-PC checklist for start, stop, clipboard and file checks. See PCs and phones on your Wi-Fi and move clipboard text and files up to 16 MB between joined PCs. Old agents show a clear update path.</p>
+        <span class="tagline">Home LAN only &middot; plain HTTP warning shown &middot; real window stays on its PC</span>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h10M4 12h16M4 17h7"/><path d="m17 15 3 2-3 2"/></svg></div>
         <h3>Move workflow</h3>
         <p>Bring accounts and projects that already live on this PC into Bufferx. Create a profile per account, sign in once in the real window, scan folders, and know when the old workflow can retire.</p>
         <span class="tagline">Read-only plan &middot; never copies logins</span>
@@ -296,6 +292,45 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
         <p>See what got done today, last session and this week from local sessions, jobs and your notes. Export Markdown or one self-contained HTML page. Nothing uploads by itself.</p>
         <span class="tagline">Local history &middot; opt-in export</span>
       </article>
+      <article class="card">
+        <div class="ico p"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+        <h3>Local-first and private</h3>
+        <p>Profiles, tokens and data stay on your PCs. Every panel and API route needs the shared token, and POST calls check JSON and same-origin. The panel never stores a password and never uploads your history by itself.</p>
+        <span class="tagline">Token-gated &middot; no secrets copied &middot; plain HTTP LAN warning shown</span>
+      </article>
+      <article class="card">
+        <div class="ico a"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 8h14M5 16h14"/><circle cx="12" cy="12" r="3"/></svg></div>
+        <h3>Open the real window</h3>
+        <p>Start, stop or restart from Home or a Drive lane. Open window brings that account's real Freebuff window to the front on the PC that owns it. Type every prompt there; Bufferx never sends text for you.</p>
+        <span class="tagline">Official apps only &middot; no prompt box &middot; no synthetic input</span>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="why">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">Why Bufferx</span>
+      <h2>Less switching. Less setup. No lost logins.</h2>
+      <p>Freebuff is built for one window at a time. Bufferx keeps several real windows and PCs in one calm place, without turning Freebuff into something it is not.</p>
+    </div>
+    <div class="grid3">
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18" cy="17" r="2"/></svg></div>
+        <h3>One place for every account and PC</h3>
+        <p>Home shows the next useful action in plain words. Drive puts every account lane on this PC and paired PCs in one view, with a needs-you strip, details and a keyboard path. No more hunting through windows to find which account is running.</p>
+      </article>
+      <article class="card">
+        <div class="ico g"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 4.4 3.2 7.4 8 8 4.8-.6 8-3.6 8-8V7z"/><path d="m9 12 2 2 4-4"/></svg></div>
+        <h3>A human is always in control</h3>
+        <p>Bufferx runs the official Freebuff apps, one account per person. Every session starts by hand, every prompt is typed in the real window, and nothing is automated, copied or bypassed. You see state and make the call.</p>
+      </article>
+      <article class="card">
+        <div class="ico a"><svg viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 9-12h-6z"/></svg></div>
+        <h3>No terminal tax, no lock-in</h3>
+        <p>Double-click to start. Home uses big buttons and plain steps; Show all tools opens Drive when you want more. Use the panel on a phone or narrow window, keep secrets on your own PCs, and export your recap whenever you like.</p>
+      </article>
     </div>
   </div>
 </section>
@@ -304,28 +339,28 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
   <div class="wrap">
     <div class="section-head">
       <span class="eyebrow">How it works</span>
-      <h2>Three steps. No extra Windows users.</h2>
-      <p>Each profile has its own data folder and its own Freebuff login. Bufferx reads the same log and process signals the CLI uses.</p>
+      <h2>Three steps. No terminal needed.</h2>
+      <p>Home is the first screen. Show all tools opens Drive when you need every lane and tool. Each profile has its own data folder and its own Freebuff login.</p>
     </div>
     <div class="steps">
       <article class="step">
         <span class="step-num">STEP 01</span>
         <h3>Open Bufferx on one PC</h3>
-        <p>Double-click <span class="mono">fbx.exe</span> (or <span class="mono">Start Bufferx.cmd</span>). Bufferx starts on your home network, saves the panel and join links, and opens the simple Home screen in your browser by itself. No terminal command to type.</p>
+        <p>Double-click <span class="mono">fbx.exe</span> (or <span class="mono">Start Bufferx.cmd</span>). Bufferx starts on your home network, reuses the saved panel and join links, and opens the simple Home screen in your browser by itself. Press <b>Add account</b> and <b>Sign in / Start</b>, or <b>Start my accounts</b>. No terminal command to type.</p>
       </article>
       <article class="step">
         <span class="step-num">STEP 02</span>
         <h3>Pair your other PCs</h3>
-        <p>Open the join link on the other PC. On Windows it runs a one-click script; on Linux it installs a small agent or a systemd user service. Its accounts then show up in Drive on your main PC with live stats and tool tags, ready to start, stop and open from there. The real Freebuff window always opens on its own PC.</p>
+        <p>Open the join link or type the short Pair a PC code on the other PC. On Windows it runs a one-click script; on Linux it installs a small agent or a systemd user service. Use the second-PC checklist to check start, stop, clipboard and files. Its accounts then show up in Drive on your main PC, ready to start, stop and open from there. The real Freebuff window always opens on its own PC.</p>
       </article>
       <article class="step">
         <span class="step-num">STEP 03</span>
         <h3>Do the work in the real apps</h3>
-        <p>Press Sign in / Start on any lane, local or remote. The real Freebuff window opens on that account's PC. Type every prompt there. Use Bufferx to see state, switch PCs, open the right window, move files and clipboard text, and write your recap.</p>
+        <p>Press Sign in / Start on any card or lane, local or remote. The real Freebuff window opens on that account's PC. Type every prompt there. Use Bufferx to see state, show Drive with Show all tools, open the right window, move files and clipboard text, and write your recap. It works on a phone or narrow window too.</p>
       </article>
     </div>
     <div class="code-block" id="start">
-      <div><span class="prompt">&gt;</span> Double-click fbx.exe<br><span class="cmt"># Home opens in your browser &rarr; Add account &rarr; Sign in / Start</span></div>
+      <div><span class="prompt">&gt;</span> Double-click fbx.exe<br><span class="cmt"># Home opens in your browser &rarr; Add account &rarr; Sign in / Start</span><br><span class="cmt"># Show all tools &rarr; Drive &amp; the full tabs (saved as your start view)</span></div>
       <span class="pill">Windows and Linux build</span>
     </div>
   </div>
@@ -343,7 +378,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
         <li><span class="check">&#10003;</span><span><b>No prompt box, no bots, no limit bypass.</b> No custom client, no synthetic input, no auto-start.</span></li>
         <li><span class="check">&#10003;</span><span><b>Secrets stay home.</b> Tokens and profiles stay on your PCs. No password is stored anywhere.</span></li>
         <li><span class="check">&#10003;</span><span><b>Plain HTTP on your LAN.</b> Use LAN mode on your home network only. Treat the shared token like a password.</span></li>
-        <li><span class="check">&#10003;</span><span><b>Readable by design.</b> Every tab says what it does, what it sends, and what it does not do.</span></li>
+        <li><span class="check">&#10003;</span><span><b>Readable and accessible by design.</b> Status uses text plus colour. Home and Drive work in a narrow window and by keyboard, with visible focus and Escape to close dialogs.</span></li>
       </ul>
     </div>
   </div>
@@ -368,7 +403,7 @@ footer{border-top:1px solid var(--line);padding:30px 0 42px;color:var(--dim);fon
   <div class="wrap">
     <div class="foot">
       <div><span class="brand" style="font-size:15px"><span class="logo" style="width:28px;height:28px;font-size:12px;border-radius:8px">Bx</span> Bufferx</span></div>
-      <div>Private preview &middot; v0.2.0 &middot; local-first control room for Freebuff</div>
+      <div>Private preview &middot; v0.2.0 &middot; simple Home, Drive, and a local-first control room for Freebuff</div>
     </div>
     <div class="note">Bufferx is not affiliated with or endorsed by Freebuff. Freebuff is a product of its owners. Source and binaries are private during preview.</div>
   </div>
