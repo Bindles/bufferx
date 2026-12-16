@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, archive_transfer, audit, copies, discover, files, git_transfer, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
+use fbx::{agent, archive_transfer, audit, copies, discover, files, git_transfer, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
 use std::process::exit;
 use std::time::Instant;
 
@@ -34,6 +34,7 @@ fn run(args: &[String]) -> i32 {
         Some("plan") | Some("transfer-plan") => cmd_plan(&args[1..]),
         Some("transfer-git") | Some("transfergit") => cmd_transfer_git(&args[1..]),
         Some("transfer-archive") | Some("transferarchive") => cmd_transfer_archive(&args[1..]),
+        Some("snapshot") | Some("snapshots") => cmd_snapshot(&args[1..]),
         Some("speed") | Some("transfer-speed") => cmd_speed(&args[1..]),
         Some("live-copy") | Some("copy-record") => cmd_live_copy(&args[1..]),
         Some("policy") => cmd_policy(&args[1..]),
@@ -91,6 +92,18 @@ Usage:
                                      dry run or apply a Git bundle + working tree sync with excludes
   fbx transfer-archive <project> [--from <path>] --to <path> [--format zip|7z] [--apply] [--json]
                                      dry run or apply a zip/7z archive with excludes and checksums
+  fbx snapshot pack <project> [--hub DIR] [--id ID] [--json]
+                                     pack a hub workspace snapshot (git bundle + tree, or deterministic tar)
+  fbx snapshot verify <id> [--hub DIR] [--json]
+                                     check workspace files and payload against manifest checksums
+  fbx snapshot return <id> [--hub DIR] [--json]
+                                     build a return patch from the hub workspace (home copy unchanged)
+  fbx snapshot apply <id> [--hub DIR] [--json]
+                                     accept a pending return patch into the home copy (never deletes)
+  fbx snapshot discard <id> [--hub DIR] [--json]
+                                     discard the return patch and hub workspace (home copy unchanged)
+  fbx snapshot map <id> <hub-path> [--hub DIR] [--json]
+                                     map a hub workspace path back to the local home path
   fbx speed [--probe] [--size MB] [--json]
                                      show the learned transfer speed or run a 20 MB local probe
   fbx speed record --bytes N --seconds S [--project P] [--estimate MB/s]
@@ -167,7 +180,8 @@ Env:
   FBX_DISK_FLOOR_GB  free disk floor before start (default 5, 0 disables)
   FBX_MEM_WARN_GB     low memory warning floor in GB (default 2)
   FREEBUFF_EXE   full path to Freebuff.exe
-  FBX_TIMEOUT    ready timeout in seconds (default 180)",
+  FBX_TIMEOUT    ready timeout in seconds (default 180)
+  FBX_HUB_DIR    folder for hub snapshots (default <config>/hub)",
         DEFAULT_MAX
     );
 }
@@ -2214,6 +2228,335 @@ fn cmd_transfer_archive(args: &[String]) -> i32 {
         );
     }
     if ready { 0 } else { 1 }
+}
+
+fn snapshot_usage() {
+    eprintln!(
+        "usage: fbx snapshot pack <project> [--hub DIR] [--id ID] [--json]\n\
+         \x20      fbx snapshot verify <id> [--hub DIR] [--json]\n\
+         \x20      fbx snapshot return <id> [--hub DIR] [--json]\n\
+         \x20      fbx snapshot apply <id> [--hub DIR] [--json]\n\
+         \x20      fbx snapshot discard <id> [--hub DIR] [--json]\n\
+         \x20      fbx snapshot show <id> [--hub DIR] [--json]\n\
+         \x20      fbx snapshot map <id> <hub-path> [--hub DIR] [--json]"
+    );
+}
+
+fn print_json_value(v: serde_json::Value) -> i32 {
+    match serde_json::to_string_pretty(&v) {
+        Ok(s) => {
+            println!("{}", s);
+            0
+        }
+        Err(e) => {
+            eprintln!("cannot format JSON: {}", e);
+            1
+        }
+    }
+}
+
+fn cmd_snapshot(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut hub = hub_snapshot::default_hub_dir();
+    let mut id_opt: Option<String> = None;
+    let mut positional: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--json" => json_out = true,
+            "--hub" => {
+                i += 1;
+                if i >= args.len() {
+                    eprintln!("--hub needs a folder");
+                    return 2;
+                }
+                hub = std::path::PathBuf::from(&args[i]);
+            }
+            "--id" => {
+                i += 1;
+                if i >= args.len() {
+                    eprintln!("--id needs a value");
+                    return 2;
+                }
+                id_opt = Some(args[i].clone());
+            }
+            other if other.starts_with("--hub=") => {
+                hub = std::path::PathBuf::from(&other["--hub=".len()..]);
+            }
+            other if other.starts_with("--id=") => {
+                id_opt = Some(other["--id=".len()..].to_string());
+            }
+            other if other.starts_with('-') => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => positional.push(other.to_string()),
+        }
+        i += 1;
+    }
+    let Some(sub) = positional.first().cloned() else {
+        snapshot_usage();
+        return 2;
+    };
+    let target_id = positional.get(1).cloned().or_else(|| id_opt.clone());
+    match sub.as_str() {
+        "pack" => {
+            let Some(key) = positional.get(1) else {
+                snapshot_usage();
+                return 2;
+            };
+            let path = if std::path::Path::new(key).is_dir() {
+                std::path::PathBuf::from(key)
+            } else {
+                let d = discover::run();
+                for w in &d.warnings {
+                    eprintln!("warning: {}", w);
+                }
+                match find_project(&d.projects, key) {
+                    Ok(p) => std::path::PathBuf::from(&p.path),
+                    Err(e) => {
+                        eprintln!("{}", e);
+                        return 1;
+                    }
+                }
+            };
+            match hub_snapshot::pack_snapshot_with_id(&path, "", &hub, id_opt.as_deref()) {
+                Ok(m) => {
+                    if json_out {
+                        return print_json_value(serde_json::json!({"ok": true, "manifest": m}));
+                    }
+                    println!("Snapshot {} packed ({})", m.id, m.kind);
+                    println!("  project: {} (root {})", m.project_id, m.root_name);
+                    println!("  files: {} ({} bytes uncompressed)", m.total_files, m.total_bytes);
+                    if let Some(c) = &m.base_commit {
+                        println!("  base commit: {}", c);
+                    }
+                    if let Some(b) = &m.bundle_ref {
+                        println!("  bundle: {}", b);
+                    }
+                    if let Some(a) = &m.archive_ref {
+                        println!("  archive: {}", a);
+                    }
+                    if let Some(p) = m.path_map.first() {
+                        println!("  workspace: {}", p.hub_root);
+                    }
+                    println!("  manifest sha256: {}", m.sha256);
+                    0
+                }
+                Err(e) => {
+                    eprintln!("{}", e);
+                    1
+                }
+            }
+        }
+        "verify" => {
+            let Some(id) = target_id else {
+                snapshot_usage();
+                return 2;
+            };
+            match hub_snapshot::verify_workspace(&hub, &id) {
+                Ok(report) => {
+                    let ok = report.ok;
+                    if json_out {
+                        return print_json_value(
+                            serde_json::json!({"ok": ok, "report": report}),
+                        );
+                    }
+                    println!(
+                        "Snapshot {} verification: {}",
+                        report.snapshot_id,
+                        if ok { "ok" } else { "FAILED" }
+                    );
+                    println!(
+                        "  files checked: {} · manifest hash: {}",
+                        report.checked,
+                        yes_no(report.manifest_ok)
+                    );
+                    for p in &report.missing {
+                        println!("  missing: {}", p);
+                    }
+                    for p in &report.mismatched {
+                        println!("  checksum mismatch: {}", p);
+                    }
+                    for p in &report.extra {
+                        println!("  extra file in workspace: {}", p);
+                    }
+                    println!("  {}", report.message);
+                    if ok { 0 } else { 1 }
+                }
+                Err(e) => {
+                    eprintln!("{}", e);
+                    1
+                }
+            }
+        }
+        "return" => {
+            let Some(id) = target_id else {
+                snapshot_usage();
+                return 2;
+            };
+            match hub_snapshot::return_patch(&hub, &id) {
+                Ok(patch) => {
+                    if json_out {
+                        return print_json_value(serde_json::json!({"ok": true, "patch": patch}));
+                    }
+                    println!(
+                        "Return patch for snapshot {} ({}): {} changed, {} added, {} deleted, {} artifact(s), {} conflict(s)",
+                        patch.base_snapshot_id,
+                        patch.apply_state,
+                        patch.changed.len(),
+                        patch.added.len(),
+                        patch.deleted.len(),
+                        patch.artifacts.len(),
+                        patch.conflicts.len()
+                    );
+                    for f in &patch.changed {
+                        println!("  changed: {} ({} bytes)", f.path, f.size);
+                    }
+                    for f in &patch.added {
+                        println!("  added:   {} ({} bytes)", f.path, f.size);
+                    }
+                    for p in &patch.deleted {
+                        println!("  deleted (not applied automatically): {}", p);
+                    }
+                    for f in &patch.artifacts {
+                        println!("  artifact: {} ({} bytes)", f.path, f.size);
+                    }
+                    for p in &patch.conflicts {
+                        println!("  conflict (home copy changed): {}", p);
+                    }
+                    println!("  home copy unchanged. Run `fbx snapshot apply {}` to accept or `fbx snapshot discard {}` to reject.", id, id);
+                    0
+                }
+                Err(e) => {
+                    eprintln!("{}", e);
+                    1
+                }
+            }
+        }
+        "apply" => {
+            let Some(id) = target_id else {
+                snapshot_usage();
+                return 2;
+            };
+            match hub_snapshot::apply_return(&hub, &id) {
+                Ok(report) => {
+                    if json_out {
+                        return print_json_value(serde_json::json!({"ok": report.applied, "report": report}));
+                    }
+                    println!("Snapshot {}: {}", report.snapshot_id, report.message);
+                    for p in &report.written {
+                        println!("  wrote: {}", p);
+                    }
+                    for p in &report.deleted_not_applied {
+                        println!("  deletion not applied: {}", p);
+                    }
+                    for p in &report.artifacts_not_applied {
+                        println!("  artifact saved only: {}", p);
+                    }
+                    println!("  state: {}", report.apply_state);
+                    0
+                }
+                Err(e) => {
+                    eprintln!("{}", e);
+                    1
+                }
+            }
+        }
+        "discard" => {
+            let Some(id) = target_id else {
+                snapshot_usage();
+                return 2;
+            };
+            match hub_snapshot::discard_return(&hub, &id) {
+                Ok(patch) => {
+                    if json_out {
+                        return print_json_value(serde_json::json!({"ok": true, "patch": patch}));
+                    }
+                    println!(
+                        "Snapshot {} discarded ({}): hub workspace and returned files removed; home copy unchanged.",
+                        patch.base_snapshot_id, patch.apply_state
+                    );
+                    0
+                }
+                Err(e) => {
+                    eprintln!("{}", e);
+                    1
+                }
+            }
+        }
+        "show" => {
+            let Some(id) = target_id else {
+                snapshot_usage();
+                return 2;
+            };
+            match hub_snapshot::load_manifest(&hub, &id) {
+                Ok(m) => {
+                    if json_out {
+                        return print_json_value(serde_json::json!({"ok": true, "manifest": m}));
+                    }
+                    println!("Snapshot {} ({})", m.id, m.kind);
+                    println!("  project: {} (root {})", m.project_id, m.root_name);
+                    println!(
+                        "  files: {} ({} bytes) · created {}",
+                        m.total_files, m.total_bytes, m.created
+                    );
+                    if let Some(c) = &m.base_commit {
+                        println!("  base commit: {}", c);
+                    }
+                    if let Some(b) = &m.bundle_ref {
+                        println!("  bundle: {}", b);
+                    }
+                    if let Some(a) = &m.archive_ref {
+                        println!("  archive: {}", a);
+                    }
+                    for p in &m.path_map {
+                        println!("  map: {} -> {}", p.hub_root, p.local_root);
+                    }
+                    println!("  manifest sha256: {}", m.sha256);
+                    0
+                }
+                Err(e) => {
+                    eprintln!("{}", e);
+                    1
+                }
+            }
+        }
+        "map" => {
+            let Some(id) = target_id else {
+                snapshot_usage();
+                return 2;
+            };
+            let Some(hub_path) = positional.get(2) else {
+                snapshot_usage();
+                return 2;
+            };
+            match hub_snapshot::map_hub_to_local(&hub, &id, hub_path) {
+                Ok(local) => {
+                    if json_out {
+                        return print_json_value(serde_json::json!({
+                            "ok": true,
+                            "snapshot_id": id,
+                            "hub_path": hub_path,
+                            "local_path": local,
+                        }));
+                    }
+                    println!("{}", local);
+                    0
+                }
+                Err(e) => {
+                    eprintln!("{}", e);
+                    1
+                }
+            }
+        }
+        other => {
+            eprintln!("unknown snapshot command: {}\n", other);
+            snapshot_usage();
+            2
+        }
+    }
 }
 
 fn yes_no(v: bool) -> &'static str {
