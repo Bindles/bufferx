@@ -29,6 +29,7 @@ use crate::transfer_source;
 use crate::transfer_speed;
 use crate::transfer_verify;
 use crate::transfers;
+use crate::waiting_list;
 use crate::where_engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -1366,6 +1367,7 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         ("POST", "/api/agent/register") => handle_agent_register(req, ctx),
         ("GET", "/api/where") => handle_where(ctx),
         ("GET", "/api/route") => handle_route(ctx, req),
+        ("GET", "/api/waiting") => handle_waiting(ctx),
         ("GET", "/api/tasks") => handle_task_list(),
         ("POST", "/api/tasks") => handle_task_create(req, ctx),
         ("POST", "/api/tasks/start") => handle_task_start(req, ctx),
@@ -2678,6 +2680,17 @@ fn handle_route(ctx: &Ctx, req: &Request) -> Response {
         router::route_project(&d, st_ref, &tstore.tasks, &p, &account, &action, None)
     };
     Response::json(json!({"ok": true, "route": route}))
+}
+
+fn handle_waiting(ctx: &Ctx) -> Response {
+    let d = discover::run();
+    let now = store::now();
+    let list = {
+        let guard = ctx.state.lock().ok();
+        let st_ref = guard.as_ref().map(|g| &**g);
+        waiting_list::build_for(&d, st_ref, now)
+    };
+    Response::json(json!({"ok": true, "waiting": list}))
 }
 
 fn handle_task_list() -> Response {

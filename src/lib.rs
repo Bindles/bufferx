@@ -43,4 +43,5 @@ pub mod transfer_speed;
 pub mod transfer_source;
 pub mod transfer_verify;
 pub mod transfers;
+pub mod waiting_list;
 pub mod where_engine;
