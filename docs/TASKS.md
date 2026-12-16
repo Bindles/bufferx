@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 3/22 | 26.5 | 2 d | 13% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (21 tasks, 15.9 required days)
+## Ready - pull next (18 tasks, 10.9 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -128,21 +128,6 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Size:** S - 0.3 focused days - **Owner:** human - **Milestone:** M2 Drive view (default) - **Epic:** E1 Ownership and registry
 - **Needs:** D2..D8, D11, D15 - **After:** none
 - **Done when:** Section 9 has no Open row except gated ones; D15 confirmed
-
-### [ ] T098 - PC-to-PC transfer over LAN or tailnet, resumable, progress and stop
-- **Size:** L - 2.5 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
-- **Needs:** FR-T7, NFR-6, FR-M12 - **After:** T095, T096
-- **Done when:** Bytes never go through the phone; stop works
-
-### [ ] T110 - Join token and pairing between own PCs; revoke
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
-- **Needs:** FR-F2 - **After:** T108
-- **Done when:** Unpaired PC is refused; revoked PC drops
-
-### [ ] T111 - Task object: project, account, action, suggested PC, note; created and started by a human
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
-- **Needs:** FR-F3, FR-C10 - **After:** T109, T069
-- **Done when:** Task visible before start; Where suggests PC before files; no prompt text submitted by Bufferx
 
 ### [ ] T118 - ToS gate: ask Freebuff in writing about cross-person PC sharing; record answer
 - **Size:** S - 0.3 focused days - **Owner:** human - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
@@ -199,11 +184,27 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (0 tasks, 0 required days)
+## Doing - one per agent (3 tasks, 5 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-_No cards here._
+### [ ] T098 - PC-to-PC transfer over LAN or tailnet, resumable, progress and stop
+- **Size:** L - 2.5 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
+- **Needs:** FR-T7, NFR-6, FR-M12 - **After:** T095, T096
+- **Claimed by:** local-1 since 2026-12-16
+- **Done when:** Bytes never go through the phone; stop works
+
+### [ ] T110 - Join token and pairing between own PCs; revoke
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
+- **Needs:** FR-F2 - **After:** T108
+- **Claimed by:** local-2 since 2026-12-16
+- **Done when:** Unpaired PC is refused; revoked PC drops
+
+### [ ] T111 - Task object: project, account, action, suggested PC, note; created and started by a human
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
+- **Needs:** FR-F3, FR-C10 - **After:** T109, T069
+- **Claimed by:** local-3 since 2026-12-16
+- **Done when:** Task visible before start; Where suggests PC before files; no prompt text submitted by Bufferx
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 

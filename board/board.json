@@ -1591,14 +1591,16 @@
       "epic": "E6",
       "ms": "M7",
       "req": "FR-T7, NFR-6, FR-M12",
-      "status": "todo",
+      "status": "doing",
       "days": 2.5,
       "owner": "agent",
       "deps": [
         "T095",
         "T096"
       ],
-      "done_when": "Bytes never go through the phone; stop works"
+      "done_when": "Bytes never go through the phone; stop works",
+      "claimed_by": "local-1",
+      "claimed_at": "2026-12-16"
     },
     {
       "id": "T099",
@@ -1777,13 +1779,15 @@
       "epic": "E8",
       "ms": "M8",
       "req": "FR-F2",
-      "status": "todo",
+      "status": "doing",
       "days": 1,
       "owner": "agent",
       "deps": [
         "T108"
       ],
-      "done_when": "Unpaired PC is refused; revoked PC drops"
+      "done_when": "Unpaired PC is refused; revoked PC drops",
+      "claimed_by": "local-2",
+      "claimed_at": "2026-12-16"
     },
     {
       "id": "T111",
@@ -1791,14 +1795,16 @@
       "epic": "E8",
       "ms": "M8",
       "req": "FR-F3, FR-C10",
-      "status": "todo",
+      "status": "doing",
       "days": 1.5,
       "owner": "agent",
       "deps": [
         "T109",
         "T069"
       ],
-      "done_when": "Task visible before start; Where suggests PC before files; no prompt text submitted by Bufferx"
+      "done_when": "Task visible before start; Where suggests PC before files; no prompt text submitted by Bufferx",
+      "claimed_by": "local-3",
+      "claimed_at": "2026-12-16"
     },
     {
       "id": "T112",
