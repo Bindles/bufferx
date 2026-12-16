@@ -14,7 +14,7 @@ Today: the CLI works on Windows; a static Linux binary builds; the **Command cen
 | Read this | What it gives you |
 |---|---|
 | [AGENTS.md](AGENTS.md) | Rules for multiple agents working at once: shared kanban, claim, done, block and release commands, hot files, checks and pull request style |
-| [docs/SPEC.md](docs/SPEC.md) | Complete product spec v2.57: Command center, Drive view, Network view, Pair a PC join flow, clipboard and file transfers, Move workflow, Recap and journal, live PC stats, Tiles view, Where engine, live copy, phone, fleet, Tool Hub (Workshop mode), honest use, Freebuff upstream policy |
+| [docs/SPEC.md](docs/SPEC.md) | Complete product spec v2.58: Command center, Drive view, Network view, Pair a PC join flow, clipboard and file transfers, Move workflow, Recap and journal, live PC stats, Tiles view, Where engine, live copy, phone, fleet, Tool Hub (Workshop mode), honest use, Freebuff upstream policy |
 | [docs/SECURITY.md](docs/SECURITY.md) | Security review: trust model, token gate for every route, old-agent guard, path and command checks, what is fixed and what remains |
 | [docs/board.html](docs/board.html) | **Board website:** Kanban board, estimates, days left, finish dates, filters, needs-you list |
 | [docs/TASKS.md](docs/TASKS.md) | Board agent view (same data as the website). Pull the top Ready card |

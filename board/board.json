@@ -2791,7 +2791,7 @@
       "epic": "E14",
       "ms": "M13",
       "req": "FR-K14",
-      "status": "doing",
+      "status": "done",
       "days": 1,
       "owner": "agent",
       "deps": [
@@ -2799,7 +2799,8 @@
       ],
       "done_when": "One column on a 6 inch screen; every action reachable without a mouse",
       "claimed_by": "local-buffy",
-      "claimed_at": "2026-12-16"
+      "claimed_at": "2026-12-16",
+      "done_at": "2026-12-16"
     },
     {
       "id": "T177",
