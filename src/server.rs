@@ -2558,6 +2558,18 @@ fn handle_job_action(req: &Request, ctx: &Ctx, action: &str) -> Response {
 // ---------------------------------------------------------------------------
 // Agents
 
+#[derive(Deserialize, Default)]
+struct RegisterSpec {
+    #[serde(default)]
+    os: String,
+    #[serde(default)]
+    arch: String,
+    #[serde(default)]
+    cpu: String,
+    #[serde(default)]
+    ram_gb: f64,
+}
+
 #[derive(Deserialize)]
 struct RegisterReq {
     id: String,
@@ -2572,7 +2584,13 @@ struct RegisterReq {
     #[serde(default)]
     ram_gb: f64,
     #[serde(default)]
+    spec: Option<RegisterSpec>,
+    #[serde(default)]
     tags: Vec<String>,
+    #[serde(default)]
+    tools: Vec<String>,
+    #[serde(default)]
+    capacity: Option<jobs::PcCapacity>,
     #[serde(default)]
     version: String,
     #[serde(default)]
@@ -2587,6 +2605,45 @@ struct RegisterReq {
     /// after a network blip must not requeue the job that is still running.
     #[serde(default)]
     fresh: bool,
+}
+
+/// Apply the reported machine spec. Top-level fields keep old agents working;
+/// the `spec` object wins when it has a value.
+fn apply_register_spec(pc: &mut PcInfo, r: &RegisterReq) {
+    pc.os = r.os.clone();
+    pc.arch = r.arch.clone();
+    pc.cpu = r.cpu.clone();
+    pc.ram_gb = r.ram_gb;
+    if let Some(s) = &r.spec {
+        if !s.os.trim().is_empty() {
+            pc.os = s.os.trim().to_string();
+        }
+        if !s.arch.trim().is_empty() {
+            pc.arch = s.arch.trim().to_string();
+        }
+        if !s.cpu.trim().is_empty() {
+            pc.cpu = s.cpu.trim().to_string();
+        }
+        if s.ram_gb.is_finite() && s.ram_gb > 0.0 {
+            pc.ram_gb = s.ram_gb;
+        }
+    }
+}
+
+/// Merge reported tools into both the PC tags and its stats tool list.
+fn merge_register_tools(pc: &mut PcInfo, tools: &[String]) {
+    for t in jobs::clean_tools(tools) {
+        if !pc.tags.iter().any(|x| x.eq_ignore_ascii_case(&t)) {
+            pc.tags.push(t.clone());
+        }
+        if !pc.stats.tools.iter().any(|x| x.eq_ignore_ascii_case(&t)) {
+            pc.stats.tools.push(t);
+        }
+    }
+}
+
+fn register_capacity(r: &RegisterReq) -> jobs::PcCapacity {
+    jobs::clean_capacity(r.capacity.as_ref().unwrap_or(&jobs::PcCapacity::default()))
 }
 
 fn handle_agent_register(req: &Request, ctx: &Ctx) -> Response {
@@ -2621,6 +2678,9 @@ fn handle_agent_register(req: &Request, ctx: &Ctx) -> Response {
         pc.tags = r.tags.iter().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()).collect();
         pc.version = r.version.clone();
         pc.stats = r.stats.clone();
+        apply_register_spec(pc, &r);
+        merge_register_tools(pc, &r.tools);
+        pc.capacity = register_capacity(&r);
         pc.caps = jobs::clean_caps(&r.caps);
         pc.profiles = jobs::clean_profiles(r.profiles.clone());
         if r.probe.is_some() {
@@ -2635,15 +2695,15 @@ fn handle_agent_register(req: &Request, ctx: &Ctx) -> Response {
             pc.registered = now;
         }
     } else {
-        st.pcs.push(PcInfo {
+        let mut pc = PcInfo {
             id: id.clone(),
             name: if r.name.trim().is_empty() { id.clone() } else { r.name.trim().to_string() },
-            os: r.os,
-            arch: r.arch,
-            cpu: r.cpu,
+            os: r.os.clone(),
+            arch: r.arch.clone(),
+            cpu: r.cpu.clone(),
             ram_gb: r.ram_gb,
             tags: r.tags.iter().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()).collect(),
-            version: r.version,
+            version: r.version.clone(),
             ip: req.peer.clone(),
             remote: true,
             registered: now,
@@ -2652,11 +2712,15 @@ fn handle_agent_register(req: &Request, ctx: &Ctx) -> Response {
             jobs_done: 0,
             jobs_failed: 0,
             avg_secs: None,
-            stats: r.stats,
+            stats: r.stats.clone(),
             caps: jobs::clean_caps(&r.caps),
-            profiles: jobs::clean_profiles(r.profiles),
-            probe: r.probe,
-        });
+            profiles: jobs::clean_profiles(r.profiles.clone()),
+            probe: r.probe.clone(),
+            capacity: register_capacity(&r),
+        };
+        apply_register_spec(&mut pc, &r);
+        merge_register_tools(&mut pc, &r.tools);
+        st.pcs.push(pc);
     }
     jobs::save_state(&st);
     drop(st);
@@ -2713,6 +2777,11 @@ fn handle_agent_heartbeat(req: &Request, ctx: &Ctx) -> Response {
     if let Some(pv) = v.get("probe") {
         if let Ok(report) = serde_json::from_value::<crate::probe::ProbeReport>(pv.clone()) {
             pc.probe = Some(report);
+        }
+    }
+    if let Some(cv) = v.get("capacity") {
+        if let Ok(cap) = serde_json::from_value::<jobs::PcCapacity>(cv.clone()) {
+            pc.capacity = jobs::clean_capacity(&cap);
         }
     }
     Response::json(json!({"ok": true, "pc_id": id}))
@@ -4252,6 +4321,7 @@ fn pc_json(pc: &PcInfo, st: &CoordState, now: u64, local_id: &str) -> Value {
         "arch": pc.arch,
         "cpu": pc.cpu,
         "ram_gb": pc.ram_gb,
+        "capacity": pc.capacity,
         "tags": pc.tags,
         "version": pc.version,
         "caps": pc.caps,
@@ -4788,6 +4858,59 @@ pub fn http_get(url: &str, token: Option<&str>) -> Result<(u16, Value), String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn register_stores_spec_tools_and_capacity() {
+        let body = json!({
+            "id": "agent1",
+            "name": "Agent One",
+            "spec": {"os": "linux", "arch": "aarch64", "cpu": "ARM CPU", "ram_gb": 32.0},
+            "os": "old-os",
+            "arch": "old-arch",
+            "cpu": "Old CPU",
+            "ram_gb": 1.0,
+            "tools": ["Git", "rust", "git", "bad tool!"],
+            "capacity": {"max_copies": 6, "disk_floor_gb": 10.0, "mem_warn_gb": 3.0},
+            "tags": ["hub"]
+        });
+        let r: RegisterReq = serde_json::from_value(body).unwrap();
+        let mut pc: PcInfo = serde_json::from_value(json!({"id": "agent1", "name": "Agent One"})).unwrap();
+        pc.tags = r.tags.clone();
+        pc.stats = r.stats.clone();
+        apply_register_spec(&mut pc, &r);
+        merge_register_tools(&mut pc, &r.tools);
+        pc.capacity = register_capacity(&r);
+        assert_eq!(pc.os, "linux");
+        assert_eq!(pc.arch, "aarch64");
+        assert_eq!(pc.cpu, "ARM CPU");
+        assert_eq!(pc.ram_gb, 32.0);
+        assert_eq!(pc.tags, vec!["hub".to_string(), "git".to_string(), "rust".to_string()]);
+        assert_eq!(pc.stats.tools, vec!["git".to_string(), "rust".to_string()]);
+        assert_eq!(pc.capacity.max_copies, 6);
+        assert_eq!(pc.capacity.disk_floor_gb, 10.0);
+        assert_eq!(pc.capacity.mem_warn_gb, 3.0);
+        let st = crate::jobs::CoordState {
+            version: 1,
+            local_pc: "local".into(),
+            next_job: 1,
+            jobs: Vec::new(),
+            pcs: Vec::new(),
+            updated: 0,
+        };
+        let state = pc_json(&pc, &st, 10, "local");
+        assert_eq!(state["capacity"]["max_copies"], 6);
+        // Old agents without spec/capacity keep their top-level fields and defaults.
+        let old: RegisterReq = serde_json::from_value(json!({
+            "id": "old", "os": "windows", "cpu": "Old", "ram_gb": 8.0
+        }))
+        .unwrap();
+        let mut opc: PcInfo = serde_json::from_value(json!({"id": "old", "name": "Old"})).unwrap();
+        apply_register_spec(&mut opc, &old);
+        opc.capacity = register_capacity(&old);
+        assert_eq!(opc.os, "windows");
+        assert_eq!(opc.cpu, "Old");
+        assert_eq!(opc.capacity.max_copies, jobs::PcCapacity::default().max_copies);
+    }
 
     #[test]
     fn lan_base_and_url_encoding() {

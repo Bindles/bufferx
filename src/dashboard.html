@@ -1976,7 +1976,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     const maxDone = Math.max(1, ...s.pcs.map(function (p) { return p.jobs_done || 0; }));
     $('fleet-grid').innerHTML = s.pcs.map(function (p) {
       const tags = (p.tags || []).map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join('') || '<span class="chip">no tags</span>';
-      const extra = (p.os ? '<span class="chip">' + esc(p.os) + (p.arch ? ' · ' + esc(p.arch) : '') + '</span>' : '') + (p.version ? '<span class="chip">v' + esc(p.version) + '</span>' : '') + (p.ip ? '<span class="chip mono">' + esc(p.ip) + '</span>' : '');
+      const extra = (p.os ? '<span class="chip">' + esc(p.os) + (p.arch ? ' · ' + esc(p.arch) : '') + '</span>' : '') + (p.version ? '<span class="chip">v' + esc(p.version) + '</span>' : '') + (p.capacity && p.capacity.max_copies ? '<span class="chip">cap ' + esc(p.capacity.max_copies) + ' copies</span>' : '') + (p.ip ? '<span class="chip mono">' + esc(p.ip) + '</span>' : '');
       const bits = pcStatBits(p);
       const nowLine = p.current_job
         ? '<span class="pill running"><span class="dot"></span>Running ' + esc(p.current_title || p.current_job) + '</span>'

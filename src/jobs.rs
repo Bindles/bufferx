@@ -123,6 +123,94 @@ pub struct PcInfo {
     /// Latest real probe report from this PC (tool versions, login, GPU).
     #[serde(default)]
     pub probe: Option<crate::probe::ProbeReport>,
+    /// Capacity reported by this PC (copy cap and start limits).
+    #[serde(default)]
+    pub capacity: PcCapacity,
+}
+
+/// Capacity a PC reports on register and heartbeat: the copy cap and start
+/// limits this PC works with. Free disk and RAM are live numbers in `stats`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct PcCapacity {
+    #[serde(default = "default_max_copies")]
+    pub max_copies: usize,
+    #[serde(default = "default_disk_floor")]
+    pub disk_floor_gb: f64,
+    #[serde(default = "default_mem_warn")]
+    pub mem_warn_gb: f64,
+}
+
+fn default_max_copies() -> usize {
+    crate::limits::DEFAULT_MAX_COPIES
+}
+
+fn default_disk_floor() -> f64 {
+    crate::limits::DEFAULT_DISK_FLOOR_GB
+}
+
+fn default_mem_warn() -> f64 {
+    crate::limits::DEFAULT_MEM_WARN_GB
+}
+
+impl Default for PcCapacity {
+    fn default() -> Self {
+        PcCapacity {
+            max_copies: default_max_copies(),
+            disk_floor_gb: default_disk_floor(),
+            mem_warn_gb: default_mem_warn(),
+        }
+    }
+}
+
+impl PcCapacity {
+    /// Read this PC's real limits from the same env switches the CLI uses.
+    pub fn from_env() -> Self {
+        let l = crate::limits::Limits::from_env();
+        PcCapacity {
+            max_copies: l.max_copies,
+            disk_floor_gb: l.disk_floor_gb,
+            mem_warn_gb: l.mem_warn_gb,
+        }
+    }
+}
+
+/// Keep a reported capacity in a sane range. Zero or bad numbers fall back to
+/// the defaults instead of making a PC look unusable.
+#[allow(dead_code)]
+pub fn clean_capacity(cap: &PcCapacity) -> PcCapacity {
+    let d = PcCapacity::default();
+    PcCapacity {
+        max_copies: if cap.max_copies == 0 { d.max_copies } else { cap.max_copies.min(64) },
+        disk_floor_gb: if cap.disk_floor_gb.is_finite() && cap.disk_floor_gb >= 0.0 && cap.disk_floor_gb <= 100_000.0 {
+            cap.disk_floor_gb
+        } else {
+            d.disk_floor_gb
+        },
+        mem_warn_gb: if cap.mem_warn_gb.is_finite() && cap.mem_warn_gb >= 0.0 && cap.mem_warn_gb <= 100_000.0 {
+            cap.mem_warn_gb
+        } else {
+            d.mem_warn_gb
+        },
+    }
+}
+
+/// Normalize a reported tool list: lowercase, bounded, de-duplicated.
+#[allow(dead_code)]
+pub fn clean_tools(raw: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for t in raw {
+        let t = t.trim().to_lowercase();
+        if t.is_empty() || t.len() > 32 || out.len() >= 64 {
+            continue;
+        }
+        if !t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.') {
+            continue;
+        }
+        if !out.contains(&t) {
+            out.push(t);
+        }
+    }
+    out
 }
 
 impl PcInfo {
@@ -393,6 +481,7 @@ pub fn ensure_local_pc(state: &mut CoordState, info: &PcInfo) {
         pc.ram_gb = info.ram_gb;
         pc.tags = info.tags.clone();
         pc.version = info.version.clone();
+        pc.capacity = info.capacity.clone();
         if !info.ip.is_empty() {
             pc.ip = info.ip.clone();
         }
@@ -462,6 +551,7 @@ pub fn local_pc(id: &str, name: &str, tags: Vec<String>, cpu: &str, ram_gb: f64)
         caps: vec![CAP_TRANSFERS.to_string(), CAP_PROFILES.to_string()],
         profiles: Vec::new(),
         probe: crate::probe::load().ok(),
+        capacity: PcCapacity::from_env(),
     }
 }
 
@@ -1608,6 +1698,7 @@ mod tests {
             caps: Vec::new(),
             profiles: Vec::new(),
             probe: None,
+            capacity: PcCapacity::default(),
         }
     }
 

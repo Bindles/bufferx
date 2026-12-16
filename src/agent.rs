@@ -24,6 +24,59 @@ pub struct AgentOptions {
     pub roots: Vec<String>,
 }
 
+/// Tool names this PC reports: live PATH detection plus tools that passed
+/// the real probe, lowercased and de-duplicated.
+pub fn tool_names(stats: &pcstats::PcStats, probe: Option<&crate::probe::ProbeReport>) -> Vec<String> {
+    let mut raw: Vec<String> = stats.tools.clone();
+    if let Some(p) = probe {
+        for t in &p.tools {
+            if t.found && t.ok {
+                raw.push(t.name.clone());
+            }
+        }
+    }
+    jobs::clean_tools(&raw)
+}
+
+/// Build the register body: name, spec, tools, capacity, version, live stats,
+/// capabilities, profile snapshots and the probe report. Old top-level spec
+/// fields stay so an older coordinator still understands the call.
+pub fn register_body(
+    id: &str,
+    name: &str,
+    pc: &discover::Pc,
+    tags: &[String],
+    stats: &pcstats::PcStats,
+    probe: Option<&crate::probe::ProbeReport>,
+    capacity: &jobs::PcCapacity,
+    fresh: bool,
+) -> serde_json::Value {
+    let tools = tool_names(stats, probe);
+    json!({
+        "id": id,
+        "name": name,
+        "spec": {
+            "os": pc.os,
+            "arch": pc.arch,
+            "cpu": pc.cpu,
+            "ram_gb": pc.ram_gb
+        },
+        "os": pc.os,
+        "arch": pc.arch,
+        "cpu": pc.cpu,
+        "ram_gb": pc.ram_gb,
+        "tags": tags,
+        "tools": tools,
+        "capacity": capacity,
+        "version": env!("CARGO_PKG_VERSION"),
+        "stats": stats,
+        "caps": [jobs::CAP_TRANSFERS, jobs::CAP_PROFILES],
+        "profiles": server::local_profile_snapshots(),
+        "probe": probe,
+        "fresh": fresh
+    })
+}
+
 fn register(
     coord: &str,
     id: &str,
@@ -34,21 +87,9 @@ fn register(
     fresh: bool,
     stats: &pcstats::PcStats,
 ) -> Result<(), String> {
-    let body = json!({
-        "id": id,
-        "name": name,
-        "os": pc.os,
-        "arch": pc.arch,
-        "cpu": pc.cpu,
-        "ram_gb": pc.ram_gb,
-        "tags": tags,
-        "version": env!("CARGO_PKG_VERSION"),
-        "stats": stats,
-        "caps": [jobs::CAP_TRANSFERS, jobs::CAP_PROFILES],
-        "profiles": server::local_profile_snapshots(),
-        "probe": crate::probe::probe_and_save().ok(),
-        "fresh": fresh
-    });
+    let probe = crate::probe::probe_and_save().ok();
+    let capacity = jobs::PcCapacity::from_env();
+    let body = register_body(id, name, pc, tags, stats, probe.as_ref(), &capacity, fresh);
     match server::http_post(&format!("{}/api/agent/register", coord), &body, Some(token)) {
         Ok((200, _)) => Ok(()),
         Ok((s, v)) => Err(format!(
@@ -65,6 +106,7 @@ fn heartbeat_loop(coord: &str, id: &str, token: &str, stop: &AtomicBool) {
     while !stop.load(Ordering::Relaxed) {
         let body = json!({
             "id": id,
+            "capacity": jobs::PcCapacity::from_env(),
             "stats": sampler.sample(),
             "profiles": server::local_profile_snapshots(),
             "probe": crate::probe::load().ok()
@@ -410,5 +452,64 @@ pub fn run_agent(opts: AgentOptions) -> Result<(), String> {
                 thread::sleep(Duration::from_secs(3));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_pc() -> discover::Pc {
+        discover::Pc {
+            name: "TESTPC".into(),
+            os: "windows".into(),
+            arch: "x86_64".into(),
+            cpu: "Test CPU".into(),
+            ram_gb: 16.0,
+            user: "tester".into(),
+        }
+    }
+
+    #[test]
+    fn register_body_has_spec_tools_and_capacity() {
+        let mut stats = pcstats::PcStats::default();
+        stats.tools = vec!["git".into(), "Rust".into(), "git".into()];
+        let cap = jobs::PcCapacity { max_copies: 2, disk_floor_gb: 8.0, mem_warn_gb: 3.0 };
+        let body = register_body(
+            "testpc",
+            "Test PC",
+            &test_pc(),
+            &["rust".into(), "git".into()],
+            &stats,
+            None,
+            &cap,
+            true,
+        );
+        assert_eq!(body["id"], "testpc");
+        assert_eq!(body["spec"]["os"], "windows");
+        assert_eq!(body["spec"]["arch"], "x86_64");
+        assert_eq!(body["spec"]["cpu"], "Test CPU");
+        assert_eq!(body["spec"]["ram_gb"], 16.0);
+        assert_eq!(body["os"], "windows");
+        assert_eq!(body["tools"], json!(["git", "rust"]));
+        assert_eq!(body["capacity"]["max_copies"], 2);
+        assert_eq!(body["capacity"]["disk_floor_gb"], 8.0);
+        assert_eq!(body["capacity"]["mem_warn_gb"], 3.0);
+        assert_eq!(body["fresh"], true);
+        assert_eq!(body["caps"], json!(["transfers", "profiles"]));
+    }
+
+    #[test]
+    fn tool_names_merge_probe_ok_tools() {
+        let mut stats = pcstats::PcStats::default();
+        stats.tools = vec!["node".into()];
+        let probe = crate::probe::ProbeReport {
+            tools: vec![
+                crate::probe::ToolProbe { name: "Git".into(), found: true, ok: true, ..Default::default() },
+                crate::probe::ToolProbe { name: "broken".into(), found: true, ok: false, ..Default::default() },
+            ],
+            ..Default::default()
+        };
+        assert_eq!(tool_names(&stats, Some(&probe)), vec!["node".to_string(), "git".to_string()]);
     }
 }

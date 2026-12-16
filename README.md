@@ -56,6 +56,9 @@ All commands and the full first-run steps are in [docs/NEW-USER.md](docs/NEW-USE
 # easiest join: type the short Pair a PC link (http://<panel-ip>:8788/j/<8 digits>) on the other PC
 # manual agent command (token is saved in %APPDATA%\fbx\panel_token)
 ./target/release/fbx.exe agent --coord http://192.168.1.20:8788 --token "<secret>" --tags rust,node
+# same binary, explicit mode names (T108)
+./target/release/fbx.exe serve agent --coord http://192.168.1.20:8788 --token "<secret>" --tags rust,node
+./target/release/fbx.exe serve coordinator --lan --port 8788
 
 # map files on this PC (or pass folders)
 ./target/release/fbx.exe files scan
