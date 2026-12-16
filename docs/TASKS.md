@@ -194,21 +194,22 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (1 tasks, 1 required days)
+## Doing - one per agent (0 tasks, 0 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
+
+_No cards here._
+
+## Blocked - waiting on a person or answer (1 tasks, 1 required days)
+
+> Read Blocked. Release the card if you stop work on it.
 
 ### [ ] T175 - Soak: 8 hours, 100 jobs, 4 profiles, no memory or disk leak; state refresh stays under 100 ms
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M13 Command center - **Epic:** E14 Command center
 - **Needs:** FR-K13 - **After:** T166, T169
 - **Claimed by:** local-buffy since 2026-12-16
+- **Blocked:** Needs an uninterrupted 8-hour run with 4 real signed-in running Freebuff profiles and the user present; safe unsigned harness tools/soak.js is ready and the 100-job short run passed
 - **Done when:** Long run passes with stable memory and no stuck jobs
-
-## Blocked - waiting on a person or answer (0 tasks, 0 required days)
-
-> Read Blocked. Release the card if you stop work on it.
-
-_No cards here._
 
 ## Backlog - waiting on other tasks (91 tasks, 99.7 required days)
 
