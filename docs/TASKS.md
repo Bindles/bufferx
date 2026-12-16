@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 3/22 | 26.5 | 2 d | 13% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (23 tasks, 19.9 required days)
+## Ready - pull next (20 tasks, 14.4 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -129,20 +129,10 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** D2..D8, D11, D15 - **After:** none
 - **Done when:** Section 9 has no Open row except gated ones; D15 confirmed
 
-### [ ] T097 - Delta transfer for large folders: copy once, then changed files only
-- **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
-- **Needs:** FR-T12 - **After:** T095, T096
-- **Done when:** Second transfer sends only deltas
-
 ### [ ] T098 - PC-to-PC transfer over LAN or tailnet, resumable, progress and stop
 - **Size:** L - 2.5 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
 - **Needs:** FR-T7, NFR-6, FR-M12 - **After:** T095, T096
 - **Done when:** Bytes never go through the phone; stop works
-
-### [ ] T109 - Coordinator: PC list, live registry, copies
-- **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
-- **Needs:** FR-R9, FR-F2 - **After:** T108
-- **Done when:** One list shows every PC, copy and state
 
 ### [ ] T110 - Join token and pairing between own PCs; revoke
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
@@ -179,11 +169,6 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-F8 - **After:** none
 - **Done when:** SPEC updated
 
-### [ ] T133 - Packaging: zip, startup shortcut, uninstall keeps projects, export audit log
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M11 Release - **Epic:** E10 Release and polish
-- **Needs:** FR-N5, FR-S5, FR-S7 - **After:** T029
-- **Done when:** New PC ready in 20 minutes; projects survive uninstall
-
 ### [ ] T162 - Repo visibility: keep Bufferx repo, docs and email draft private; if a remote exists, set it private; note the public-release gate
 - **Size:** S - 0.2 focused days - **Owner:** human - **Milestone:** M11 Release - **Epic:** E12 Board and docs
 - **Needs:** D19 - **After:** none
@@ -209,11 +194,27 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (0 tasks, 0 required days)
+## Doing - one per agent (3 tasks, 5.5 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-_No cards here._
+### [ ] T097 - Delta transfer for large folders: copy once, then changed files only
+- **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
+- **Needs:** FR-T12 - **After:** T095, T096
+- **Claimed by:** local-1 since 2026-12-16
+- **Done when:** Second transfer sends only deltas
+
+### [ ] T109 - Coordinator: PC list, live registry, copies
+- **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
+- **Needs:** FR-R9, FR-F2 - **After:** T108
+- **Claimed by:** local-2 since 2026-12-16
+- **Done when:** One list shows every PC, copy and state
+
+### [ ] T133 - Packaging: zip, startup shortcut, uninstall keeps projects, export audit log
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M11 Release - **Epic:** E10 Release and polish
+- **Needs:** FR-N5, FR-S5, FR-S7 - **After:** T029
+- **Claimed by:** local-3 since 2026-12-16
+- **Done when:** New PC ready in 20 minutes; projects survive uninstall
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 
