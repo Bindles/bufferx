@@ -77,7 +77,6 @@ All commands and the full first-run steps are in [docs/NEW-USER.md](docs/NEW-USE
 ./target/release/fbx.exe pcs
 ./target/release/fbx.exe pcs --json
 
-D
 # direct PC-to-PC file pull over HTTP (resumable, progress and stop)
 ./target/release/fbx.exe transfer-direct send typex --file C:/Project/typex/assets.zip --to second
 ./target/release/fbx.exe transfer-direct list
