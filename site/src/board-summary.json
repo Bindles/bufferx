@@ -1,10 +1,10 @@
 {
   "updated": "2026-12-15",
-  "tasks_done": 66,
+  "tasks_done": 69,
   "tasks_total": 189,
-  "percent_tasks_done": 34.9,
-  "days_done": 67.5,
-  "days_remaining": 142.1,
+  "percent_tasks_done": 36.5,
+  "days_done": 73.5,
+  "days_remaining": 136.1,
   "milestones_done": 1,
   "milestones_total": 13,
   "milestones": [
@@ -67,18 +67,18 @@
     {
       "id": "M7",
       "name": "Transfers and live copy",
-      "tasks_done": 5,
+      "tasks_done": 6,
       "tasks": 17,
-      "days_remaining": 16.0,
-      "percent": 30.4
+      "days_remaining": 14.5,
+      "percent": 37.0
     },
     {
       "id": "M8",
       "name": "Fleet and shares",
-      "tasks_done": 0,
+      "tasks_done": 1,
       "tasks": 13,
-      "days_remaining": 17.3,
-      "percent": 0.0
+      "days_remaining": 15.3,
+      "percent": 11.6
     },
     {
       "id": "M9",
@@ -99,10 +99,10 @@
     {
       "id": "M12",
       "name": "Tool Hub (Workshop mode)",
-      "tasks_done": 2,
+      "tasks_done": 3,
       "tasks": 22,
-      "days_remaining": 29.0,
-      "percent": 4.9
+      "days_remaining": 26.5,
+      "percent": 13.1
     },
     {
       "id": "M13",

@@ -1556,7 +1556,7 @@
       "epic": "E6",
       "ms": "M7",
       "req": "FR-T11",
-      "status": "doing",
+      "status": "done",
       "days": 1.5,
       "owner": "agent",
       "deps": [
@@ -1564,7 +1564,8 @@
       ],
       "done_when": "Checksums match on target",
       "claimed_by": "local-1",
-      "claimed_at": "2026-12-16"
+      "claimed_at": "2026-12-16",
+      "done_at": "2026-12-16"
     },
     {
       "id": "T097",
@@ -1739,7 +1740,7 @@
       "epic": "E8",
       "ms": "M8",
       "req": "FR-F1, FR-F2",
-      "status": "doing",
+      "status": "done",
       "days": 2,
       "owner": "agent",
       "deps": [
@@ -1747,7 +1748,8 @@
       ],
       "done_when": "PC joins with spec, tools and capacity",
       "claimed_by": "local-2",
-      "claimed_at": "2026-12-16"
+      "claimed_at": "2026-12-16",
+      "done_at": "2026-12-16"
     },
     {
       "id": "T109",
@@ -2319,7 +2321,7 @@
       "epic": "E13",
       "ms": "M12",
       "req": "FR-H4",
-      "status": "doing",
+      "status": "done",
       "days": 2.5,
       "owner": "agent",
       "deps": [
@@ -2327,7 +2329,8 @@
       ],
       "done_when": "A real project snapshot round-trips on the LAN; excludes hold; hub paths map to local; home changes only on accept",
       "claimed_by": "local-3",
-      "claimed_at": "2026-12-16"
+      "claimed_at": "2026-12-16",
+      "done_at": "2026-12-16"
     },
     {
       "id": "T148",
