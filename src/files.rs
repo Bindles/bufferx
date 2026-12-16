@@ -223,6 +223,15 @@ pub fn save_pc_map(pc: &str, map: &FileMap) -> Result<(), String> {
     fs::write(path, text).map_err(|e| e.to_string())
 }
 
+/// Remove the saved file map of a remote PC (for example after revoke).
+pub fn remove_remote_map(pc: &str) -> Result<(), String> {
+    let path = remote_dir().join(format!("{}.json", safe_pc_file(pc)));
+    if path.exists() {
+        fs::remove_file(&path).map_err(|e| format!("cannot remove {}: {}", path.display(), e))?;
+    }
+    Ok(())
+}
+
 /// Local map plus every agent-reported map. Local wins on duplicate PC id.
 /// PCs whose last file scan includes this project root.
 pub fn pcs_with_root(root: &str) -> Vec<String> {

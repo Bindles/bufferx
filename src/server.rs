@@ -15,6 +15,7 @@ use crate::metrics;
 use crate::migrate;
 use crate::needs;
 use crate::network;
+use crate::pairing;
 use crate::pc_registry;
 use crate::pcstats;
 use crate::proc;
@@ -80,6 +81,8 @@ struct Ctx {
     /// not the panel token and cannot call the API.
     join_code: Arc<Mutex<JoinCode>>,
     join_attempts: Arc<Mutex<BTreeMap<String, Vec<u64>>>>,
+    /// Paired PCs and one-time join tokens. Only token hashes are stored.
+    pairing: Arc<Mutex<pairing::PairingStore>>,
 }
 
 #[derive(Default)]
@@ -356,6 +359,7 @@ pub fn serve(mut opts: ServeOptions) -> Result<(), String> {
             expires: store::now() + JOIN_CODE_TTL_SECS,
         })),
         join_attempts: Arc::new(Mutex::new(BTreeMap::new())),
+        pairing: Arc::new(Mutex::new(pairing::load())),
     };
 
     let lan_http_base = if is_loopback(&opts.bind) { None } else { lan_base(&ctx) };
@@ -389,7 +393,7 @@ pub fn serve(mut opts: ServeOptions) -> Result<(), String> {
             println!("Join a PC:      {}/join{}", base, token_q);
             println!("Short join (expires in 10 min): {}/j/{}", base, current_join_code(&ctx));
             println!("Local tags:     {}", if tags.is_empty() { "(none)".into() } else { tags.join(", ") });
-            println!("Agents:         fbx agent --coord {} --id <name> --token <secret>", base);
+            println!("Agents:         fbx pair token, then fbx agent --coord {} --id <name> --token <secret> --join-token <token>", base);
             if lan_http_base.is_some() {
                 println!("Links saved:    {}", store::config_dir().join("panel-link.txt").display());
             } else {
@@ -1010,9 +1014,10 @@ fn batch_value(s: &str) -> Result<String, String> {
     Ok(s.replace('%', "%%"))
 }
 
-fn windows_join_script(base: &str, token: &str) -> Result<String, String> {
+fn windows_join_script(base: &str, token: &str, join_token: &str) -> Result<String, String> {
     let base_b = batch_value(base)?;
     let token_b = batch_value(token)?;
+    let join_b = batch_value(join_token)?;
     let url_b = batch_value(&format!("{}/join/fbx.exe?token={}", base, url_encode_component(token)))?;
     let lines = vec![
         "@echo off".to_string(),
@@ -1029,6 +1034,7 @@ fn windows_join_script(base: &str, token: &str) -> Result<String, String> {
         ")".to_string(),
         format!("set \"FBX_URL={}\"", base_b),
         format!("set \"FBX_TOKEN={}\"", token_b),
+        format!("set \"FBX_JOIN_TOKEN={}\"", join_b),
         "set \"FBX_EXE=%TEMP%\\fbx-join-%RANDOM%.exe\"".to_string(),
         format!("curl.exe -fsSL --connect-timeout 10 \"{}\" -o \"%FBX_EXE%\"", url_b),
         "if errorlevel 1 (".to_string(),
@@ -1037,7 +1043,7 @@ fn windows_join_script(base: &str, token: &str) -> Result<String, String> {
         "  pause".to_string(),
         "  exit /b 1".to_string(),
         ")".to_string(),
-        "\"%FBX_EXE%\" agent --coord \"%FBX_URL%\" --token \"%FBX_TOKEN%\"".to_string(),
+        "\"%FBX_EXE%\" agent --coord \"%FBX_URL%\" --token \"%FBX_TOKEN%\" --join-token \"%FBX_JOIN_TOKEN%\"".to_string(),
         "del \"%FBX_EXE%\" >nul 2>nul".to_string(),
         "pause".to_string(),
     ];
@@ -1106,6 +1112,19 @@ fn handle_short_join(req: &Request, path: &str, ctx: &Ctx) -> Response {
     }
 }
 
+fn new_join_token(ctx: &Ctx, now: u64) -> String {
+    let mut store = match ctx.pairing.lock() {
+        Ok(g) => g,
+        Err(_) => return String::new(),
+    };
+    let (token, _) = pairing::create_join_token(&mut store, now, pairing::JOIN_TTL_SECS);
+    if let Err(e) = pairing::save(&mut store, now) {
+        eprintln!("cannot save join token: {}", e);
+        return String::new();
+    }
+    token
+}
+
 fn join_page(ctx: &Ctx) -> Response {
     let lan_on = lan_base(ctx);
     let base = lan_on
@@ -1126,23 +1145,26 @@ fn join_page(ctx: &Ctx) -> Response {
     let exe_url = html_escape(&format!("{}/join/fbx.exe?token={}", base, tok_url));
     let linux_raw = format!("{}/join/fbx-linux?token={}", base, tok_url);
     let linux_url = html_escape(&linux_raw);
+    let join_tok = new_join_token(ctx, store::now());
     let ps_cmd = html_escape(&format!(
-        "$u={}; $t={}; $f=\"$env:TEMP\\fbx-join.exe\"; Invoke-WebRequest -UseBasicParsing -Uri \"$u/join/fbx.exe?token={}\" -OutFile $f; & $f agent --coord $u --token $t",
+        "$u={}; $t={}; $j={}; $f=\"$env:TEMP\\fbx-join.exe\"; Invoke-WebRequest -UseBasicParsing -Uri \"$u/join/fbx.exe?token={}\" -OutFile $f; & $f agent --coord $u --token $t --join-token $j",
         ps_quote(&base),
         ps_quote(tok),
+        ps_quote(&join_tok),
         tok_url
     ));
     let linux_cmd = html_escape(&format!(
-        "curl -fsSL {} -o ~/fbx && chmod +x ~/fbx && ~/fbx agent --coord {} --token {}",
+        "curl -fsSL {} -o ~/fbx && chmod +x ~/fbx && ~/fbx agent --coord {} --token {} --join-token {}",
         sh_quote(&linux_raw),
         sh_quote(&base),
-        sh_quote(tok)
+        sh_quote(tok),
+        sh_quote(&join_tok)
     ));
     let hub_raw = format!("{}/join/hub-install.sh?token={}", base, tok_url);
     let hub_cmd = html_escape(&format!("curl -fsSL {} | sh", sh_quote(&hub_raw)));
     let agent_cmd = html_escape(&format!(
-        "fbx.exe agent --coord \"{}\" --token \"{}\"",
-        base, tok
+        "fbx.exe agent --coord \"{}\" --token \"{}\" --join-token \"{}\"",
+        base, tok, join_tok
     ));
     let windows_download = if cfg!(windows) {
         format!(
@@ -1176,15 +1198,17 @@ fn join_page(ctx: &Ctx) -> Response {
     Response::html(&page)
 }
 
-fn hub_install_script(base: &str, token: &str) -> String {
+fn hub_install_script(base: &str, token: &str, join_token: &str) -> String {
     let base_q = sh_quote(base);
     let token_q = sh_quote(token);
+    let join_q = sh_quote(join_token);
     format!(
         r#"#!/bin/sh
 set -eu
 # Bufferx Omarchy hub agent installer. No admin rights. Run inside the desktop terminal.
 BASE={base_q}
 TOKEN={token_q}
+JOIN_TOKEN={join_q}
 ID="${{1:-hub3060}}"
 NAME="${{2:-Hub 3060}}"
 case "$ID" in
@@ -1210,7 +1234,7 @@ Description=Bufferx agent (Tool Hub)
 After=network-online.target graphical-session.target
 [Service]
 Type=simple
-ExecStart="$BIN_DIR/fbx" agent --coord "$BASE" --token "$TOKEN" --id "$ID" --name "$NAME" --tags hub
+ExecStart="$BIN_DIR/fbx" agent --coord "$BASE" --token "$TOKEN" --join-token "$JOIN_TOKEN" --id "$ID" --name "$NAME" --tags hub
 Restart=always
 RestartSec=3
 Environment=XDG_RUNTIME_DIR=${{XDG_RUNTIME_DIR:-/run/user/$(id -u)}}
@@ -1227,12 +1251,13 @@ if systemctl --user enable fbx-agent.service && systemctl --user restart fbx-age
   echo "Logs: journalctl --user -u fbx-agent -f"
 else
   echo "Could not start the user service. Run the agent in this desktop terminal instead:" >&2
-  echo "  $BIN_DIR/fbx agent --coord $BASE --token $TOKEN --id $ID --name \"$NAME\" --tags hub" >&2
+  echo "  $BIN_DIR/fbx agent --coord $BASE --token $TOKEN --join-token $JOIN_TOKEN --id $ID --name \"$NAME\" --tags hub" >&2
   exit 1
 fi
 "#,
         base_q = base_q,
-        token_q = token_q
+        token_q = token_q,
+        join_q = join_q
     )
 }
 
@@ -1243,7 +1268,8 @@ fn handle_join_hub_script(req: &Request, ctx: &Ctx) -> Response {
     let Some(base) = lan_base(ctx) else {
         return Response::text(400, "LAN mode is off. Restart the panel with: fbx panel --lan");
     };
-    let script = hub_install_script(&base, &ctx.opts.token);
+    let join_tok = new_join_token(ctx, store::now());
+    let script = hub_install_script(&base, &ctx.opts.token, &join_tok);
     Response::bytes(200, "application/x-sh", script.into_bytes())
 }
 
@@ -1254,7 +1280,8 @@ fn handle_join_cmd(req: &Request, ctx: &Ctx) -> Response {
     let Some(base) = lan_base(ctx) else {
         return Response::text(400, "LAN mode is off. Restart the panel with: fbx panel --lan");
     };
-    match windows_join_script(&base, &ctx.opts.token) {
+    let join_tok = new_join_token(ctx, store::now());
+    match windows_join_script(&base, &ctx.opts.token, &join_tok) {
         Ok(s) => Response::bytes(200, "application/octet-stream", s.into_bytes()),
         Err(e) => Response::text(400, &e),
     }
@@ -1325,6 +1352,11 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         },
         ("GET", "/api/migrate") => handle_migrate(ctx),
         ("GET", "/api/pcs") => handle_pc_list(ctx),
+        ("GET", "/api/pair") => handle_pair_list(ctx),
+        ("POST", "/api/pair/token") => handle_pair_token(req, ctx),
+        ("POST", "/api/pair/revoke") => handle_pair_revoke(req, ctx),
+        ("POST", "/api/agent/pair") => handle_agent_pair(req, ctx),
+        ("POST", "/api/agent/register") => handle_agent_register(req, ctx),
         ("GET", "/api/where") => handle_where(ctx),
         ("GET", "/api/copies") => handle_copies(req),
         ("GET", "/api/live-copy") => handle_live_copy_get(req),
@@ -1361,7 +1393,6 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         ("POST", "/api/jobs/cancel") => handle_job_action(req, ctx, "cancel"),
         ("POST", "/api/jobs/apply") => handle_job_action(req, ctx, "apply"),
         ("POST", "/api/jobs/discard") => handle_job_action(req, ctx, "discard"),
-        ("POST", "/api/agent/register") => handle_agent_register(req, ctx),
         ("POST", "/api/agent/heartbeat") => handle_agent_heartbeat(req, ctx),
         ("POST", "/api/agent/poll") => handle_agent_poll(req, ctx),
         ("POST", "/api/agent/result") => handle_agent_result(req, ctx),
@@ -2665,6 +2696,202 @@ fn register_capacity(r: &RegisterReq) -> jobs::PcCapacity {
     jobs::clean_capacity(r.capacity.as_ref().unwrap_or(&jobs::PcCapacity::default()))
 }
 
+fn agent_pair_check(req: &Request, ctx: &Ctx, id: &str) -> Result<(), Response> {
+    let got = req.headers.get("x-fbx-pair-token").map(String::as_str).unwrap_or("");
+    let store = match ctx.pairing.lock() {
+        Ok(g) => g,
+        Err(_) => return Err(Response::err(500, "pairing lock failed")),
+    };
+    pairing::verify(&store, id, got).map_err(|e| Response::err(401, e.message()))
+}
+
+fn pairing_view(store: &pairing::PairingStore, now: u64) -> Value {
+    let paired: Vec<Value> = store
+        .paired
+        .iter()
+        .map(|p| {
+            json!({
+                "id": p.id,
+                "name": p.name,
+                "paired_at": p.paired_at,
+                "paired_text": audit::format_time(p.paired_at)
+            })
+        })
+        .collect();
+    let join_tokens: Vec<Value> = store
+        .join_tokens
+        .iter()
+        .filter(|t| t.used_by.is_none() && t.expires > now)
+        .map(|t| {
+            json!({
+                "created": t.created,
+                "expires": t.expires,
+                "expires_in": t.expires.saturating_sub(now)
+            })
+        })
+        .collect();
+    json!({
+        "ok": true,
+        "now": now,
+        "paired": paired,
+        "paired_count": store.paired.len(),
+        "join_tokens": join_tokens,
+        "join_tokens_count": store.join_tokens.iter().filter(|t| t.used_by.is_none() && t.expires > now).count(),
+        "revoked_count": store.revoked.len()
+    })
+}
+
+fn handle_pair_list(ctx: &Ctx) -> Response {
+    let now = store::now();
+    let store = match ctx.pairing.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "pairing lock failed"),
+    };
+    let mut v = pairing_view(&store, now);
+    if let Some(o) = v.as_object_mut() {
+        o.insert("local_pc".into(), json!(ctx.local_id));
+    }
+    Response::json(v)
+}
+
+fn handle_pair_token(req: &Request, ctx: &Ctx) -> Response {
+    let ttl = if req.body.is_empty() {
+        0
+    } else {
+        match json_body(&req.body) {
+            Ok(v) => v.get("ttl_secs").and_then(Value::as_u64).unwrap_or(0),
+            Err(e) => return Response::err(400, &e),
+        }
+    };
+    let now = store::now();
+    let mut store = match ctx.pairing.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "pairing lock failed"),
+    };
+    let (token, expires) = pairing::create_join_token(&mut store, now, ttl);
+    if let Err(e) = pairing::save(&mut store, now) {
+        return Response::err(500, &e);
+    }
+    let base = lan_base(ctx).unwrap_or_else(|| format!("http://127.0.0.1:{}", ctx.port));
+    Response::json(json!({
+        "ok": true,
+        "token": token,
+        "expires": expires,
+        "expires_in": expires.saturating_sub(now),
+        "paired_at": now,
+        "command": format!("fbx agent --coord {} --join-token {}", base, token)
+    }))
+}
+
+fn handle_pair_revoke(req: &Request, ctx: &Ctx) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let pc = v
+        .get("pc")
+        .or_else(|| v.get("id"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+    if pc.is_empty() {
+        return Response::err(400, "pc is required");
+    }
+    let now = store::now();
+    let mut store = match ctx.pairing.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "pairing lock failed"),
+    };
+    let name = match pairing::revoke(&mut store, &pc, now) {
+        Ok(name) => name,
+        Err(pairing::PairError::Unpaired) => return Response::err(404, &format!("PC {} is not paired", pc)),
+        Err(e) => return Response::err(400, e.message()),
+    };
+    if let Err(e) = pairing::save(&mut store, now) {
+        return Response::err(500, &e);
+    }
+    drop(store);
+    let mut st = match ctx.state.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "state lock failed"),
+    };
+    // A running job goes back to the queue (or fails after its retry), then
+    // the PC drops from coordinator state and from the live PC list.
+    drop_revoked_pc(&mut st, &pc, now);
+    jobs::save_state(&st);
+    drop(st);
+    let _ = files::remove_remote_map(&pc);
+    if let Ok(mut q) = ctx.profile_actions.lock() {
+        q.retain(|a| a.pc != pc);
+    }
+    let mut ev = audit::local(
+        AuditKind::Revoke,
+        &pc,
+        AuditResult::Ok,
+        &format!("PC {} ({}) pairing revoked; old token refused", name, pc),
+    );
+    ev.pc = Some(pc.clone());
+    audit::record(&ev);
+    Response::json(json!({
+        "ok": true,
+        "pc": pc,
+        "name": name,
+        "revoked": true,
+        "message": format!("PC {} revoked and dropped from the PC list", pc)
+    }))
+}
+
+/// Drop a revoked PC from coordinator state after requeuing its running job.
+fn drop_revoked_pc(st: &mut CoordState, pc: &str, now: u64) {
+    jobs::requeue_pc_job(st, pc, now);
+    st.pcs.retain(|p| p.id != pc);
+}
+
+fn handle_agent_pair(req: &Request, ctx: &Ctx) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("").trim().to_lowercase();
+    if !pairing::valid_pc_id(&id) {
+        return Response::err(400, pairing::PairError::BadId.message());
+    }
+    if id == ctx.local_id {
+        return Response::err(400, "this PC is the panel/coordinator and already runs jobs locally. Run the agent on another PC (or pass a different --id only for a test).");
+    }
+    let join_token = v.get("join_token").and_then(Value::as_str).unwrap_or("");
+    let name = v.get("name").and_then(Value::as_str).unwrap_or("");
+    let now = store::now();
+    let mut store = match ctx.pairing.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "pairing lock failed"),
+    };
+    let pc_token = match pairing::pair_with_join_token(&mut store, join_token, &id, name, now) {
+        Ok(t) => t,
+        Err(pairing::PairError::BadId) => return Response::err(400, pairing::PairError::BadId.message()),
+        Err(e) => return Response::err(401, e.message()),
+    };
+    if let Err(e) = pairing::save(&mut store, now) {
+        return Response::err(500, &e);
+    }
+    drop(store);
+    let mut ev = audit::local(
+        AuditKind::Pair,
+        &id,
+        AuditResult::Ok,
+        &format!("PC {} paired with a one-time join token", id),
+    );
+    ev.pc = Some(id.clone());
+    audit::record(&ev);
+    Response::json(json!({
+        "ok": true,
+        "pc_id": id,
+        "pc_token": pc_token,
+        "paired_at": now
+    }))
+}
+
 fn handle_agent_register(req: &Request, ctx: &Ctx) -> Response {
     let r: RegisterReq = match serde_json::from_slice(&req.body) {
         Ok(v) => v,
@@ -2676,6 +2903,9 @@ fn handle_agent_register(req: &Request, ctx: &Ctx) -> Response {
     }
     if id == ctx.local_id {
         return Response::err(400, "this PC is the panel/coordinator and already runs jobs locally. Run the agent on another PC (or pass a different --id only for a test).");
+    }
+    if let Err(resp) = agent_pair_check(req, ctx, &id) {
+        return resp;
     }
     let now = store::now();
     let display_name = if r.name.trim().is_empty() { id.clone() } else { r.name.trim().to_string() };
@@ -2765,6 +2995,9 @@ fn handle_agent_heartbeat(req: &Request, ctx: &Ctx) -> Response {
     if id.is_empty() {
         return Response::err(400, "id is required");
     }
+    if let Err(resp) = agent_pair_check(req, ctx, &id) {
+        return resp;
+    }
     let now = store::now();
     let mut st = match ctx.state.lock() {
         Ok(g) => g,
@@ -2827,6 +3060,9 @@ fn handle_agent_profile_result(req: &Request, ctx: &Ctx) -> Response {
         Err(e) => return Response::err(400, &format!("bad profile result body: {}", e)),
     };
     let id = r.id.trim().to_lowercase();
+    if let Err(resp) = agent_pair_check(req, ctx, &id) {
+        return resp;
+    }
     let now = store::now();
     let mut st = match ctx.state.lock() {
         Ok(g) => g,
@@ -2860,6 +3096,9 @@ fn handle_agent_poll(req: &Request, ctx: &Ctx) -> Response {
     let id = v.get("id").and_then(Value::as_str).unwrap_or("").to_lowercase();
     if id.is_empty() {
         return Response::err(400, "id is required");
+    }
+    if let Err(resp) = agent_pair_check(req, ctx, &id) {
+        return resp;
     }
     let now = store::now();
     let mut st = match ctx.state.lock() {
@@ -3018,6 +3257,9 @@ fn handle_agent_result(req: &Request, ctx: &Ctx) -> Response {
         Ok(v) => v,
         Err(e) => return Response::err(400, &format!("bad result body: {}", e)),
     };
+    if let Err(resp) = agent_pair_check(req, ctx, r.pc.trim()) {
+        return resp;
+    }
     let now = store::now();
     let mut st = match ctx.state.lock() {
         Ok(g) => g,
@@ -3077,6 +3319,9 @@ fn handle_agent_files(req: &Request, ctx: &Ctx) -> Response {
     }
     if map.pc == ctx.local_id {
         return Response::err(400, "the coordinator PC maps itself; an agent cannot overwrite it");
+    }
+    if let Err(resp) = agent_pair_check(req, ctx, &map.pc) {
+        return resp;
     }
     let known = match ctx.state.lock() {
         Ok(st) => st.pcs.iter().any(|p| p.id == map.pc),
@@ -3462,6 +3707,9 @@ fn handle_agent_clipboard_result(req: &Request, ctx: &Ctx) -> Response {
     if pc.is_empty() {
         return Response::err(400, "pc is required");
     }
+    if let Err(resp) = agent_pair_check(req, ctx, &pc) {
+        return resp;
+    }
     let known = match ctx.state.lock() {
         Ok(st) => st.pcs.iter().any(|p| p.id == pc),
         Err(_) => false,
@@ -3521,6 +3769,9 @@ fn handle_agent_clipboard_data(req: &Request, ctx: &Ctx) -> Response {
     let pc = r.pc.trim().to_lowercase();
     if pc.is_empty() {
         return Response::err(400, "pc is required");
+    }
+    if let Err(resp) = agent_pair_check(req, ctx, &pc) {
+        return resp;
     }
     let known = match ctx.state.lock() {
         Ok(st) => st.pcs.iter().any(|p| p.id == pc),
@@ -3873,6 +4124,9 @@ fn handle_agent_transfer_result(req: &Request, ctx: &Ctx) -> Response {
     if pc.is_empty() {
         return Response::err(400, "pc is required");
     }
+    if let Err(resp) = agent_pair_check(req, ctx, &pc) {
+        return resp;
+    }
     let known = match ctx.state.lock() {
         Ok(st) => st.pcs.iter().any(|p| p.id == pc),
         Err(_) => false,
@@ -3956,6 +4210,9 @@ fn handle_agent_transfer_data(req: &Request, ctx: &Ctx) -> Response {
     let pc = r.pc.trim().to_lowercase();
     if pc.is_empty() {
         return Response::err(400, "pc is required");
+    }
+    if let Err(resp) = agent_pair_check(req, ctx, &pc) {
+        return resp;
     }
     let known = match ctx.state.lock() {
         Ok(st) => st.pcs.iter().any(|p| p.id == pc),
@@ -4857,6 +5114,16 @@ fn build_state(ctx: &Ctx) -> Result<Value, String> {
 // Tiny HTTP client (used by the CLI and the agent)
 
 pub fn http_json(method: &str, url: &str, body: Option<&Value>, token: Option<&str>) -> Result<(u16, Value), String> {
+    http_json_with_pair(method, url, body, token, None)
+}
+
+fn http_json_with_pair(
+    method: &str,
+    url: &str,
+    body: Option<&Value>,
+    token: Option<&str>,
+    pair_token: Option<&str>,
+) -> Result<(u16, Value), String> {
     let rest = url
         .strip_prefix("http://")
         .ok_or_else(|| "only http:// URLs are supported".to_string())?;
@@ -4888,6 +5155,11 @@ pub fn http_json(method: &str, url: &str, body: Option<&Value>, token: Option<&s
             req.push_str(&format!("X-FBX-Token: {}\r\n", t));
         }
     }
+    if let Some(t) = pair_token {
+        if !t.is_empty() {
+            req.push_str(&format!("X-FBX-Pair-Token: {}\r\n", t));
+        }
+    }
     req.push_str("\r\n");
     req.push_str(&payload);
     stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
@@ -4911,6 +5183,16 @@ pub fn http_json(method: &str, url: &str, body: Option<&Value>, token: Option<&s
 
 pub fn http_post(url: &str, body: &Value, token: Option<&str>) -> Result<(u16, Value), String> {
     http_json("POST", url, Some(body), token)
+}
+
+/// Agent call with both the panel token and this PC's pairing token.
+pub fn http_post_pair(
+    url: &str,
+    body: &Value,
+    token: Option<&str>,
+    pair_token: Option<&str>,
+) -> Result<(u16, Value), String> {
+    http_json_with_pair("POST", url, Some(body), token, pair_token)
 }
 
 pub fn http_get(url: &str, token: Option<&str>) -> Result<(u16, Value), String> {
@@ -4972,6 +5254,34 @@ mod tests {
         assert_eq!(opc.os, "windows");
         assert_eq!(opc.cpu, "Old");
         assert_eq!(opc.capacity.max_copies, jobs::PcCapacity::default().max_copies);
+    }
+
+    #[test]
+    fn revoked_pc_drops_from_state_and_job_requeues() {
+        let job: Job = serde_json::from_value(json!({
+            "id": "J001", "title": "t", "command": "echo hi", "status": "running",
+            "created": 100, "pc": "pc1", "started": 110
+        }))
+        .unwrap();
+        let mut remote: PcInfo = serde_json::from_value(json!({
+            "id": "pc1", "name": "PC One", "remote": true, "last_seen": 120, "current_job": "J001"
+        }))
+        .unwrap();
+        remote.remote = true;
+        let local = jobs::local_pc("local", "Local PC", vec![], "CPU", 16.0);
+        let mut st = CoordState {
+            version: 1,
+            local_pc: "local".into(),
+            next_job: 2,
+            jobs: vec![job],
+            pcs: vec![local, remote],
+            updated: 0,
+        };
+        drop_revoked_pc(&mut st, "pc1", 200);
+        assert!(!st.pcs.iter().any(|p| p.id == "pc1"));
+        assert!(st.pcs.iter().any(|p| p.id == "local"));
+        assert_eq!(st.jobs[0].status, "queued");
+        assert_eq!(st.jobs[0].pc, None);
     }
 
     #[test]
@@ -5089,13 +5399,14 @@ mod tests {
 
     #[test]
     fn windows_join_script_is_complete() {
-        let s = windows_join_script("http://10.0.0.168:8788", "abc123").unwrap();
+        let s = windows_join_script("http://10.0.0.168:8788", "abc123", "join-xyz").unwrap();
         assert!(s.contains("curl.exe -fsSL"));
         assert!(s.contains("http://10.0.0.168:8788/join/fbx.exe?token=abc123"));
-        assert!(s.contains("agent --coord \"%FBX_URL%\" --token \"%FBX_TOKEN%\""));
+        assert!(s.contains("agent --coord \"%FBX_URL%\" --token \"%FBX_TOKEN%\" --join-token \"%FBX_JOIN_TOKEN%\""));
+        assert!(s.contains("set \"FBX_JOIN_TOKEN=join-xyz\""));
         assert!(s.contains("no profiles folder here"));
         assert!(s.contains("\r\n"));
-        assert!(windows_join_script("http://10.0.0.168:8788", "bad\"token").is_err());
+        assert!(windows_join_script("http://10.0.0.168:8788", "bad\"token", "join-xyz").is_err());
     }
 
     #[test]
@@ -5108,8 +5419,10 @@ mod tests {
 
     #[test]
     fn hub_install_script_is_complete() {
-        let s = hub_install_script("http://10.0.0.168:8788", "abc123");
+        let s = hub_install_script("http://10.0.0.168:8788", "abc123", "join-xyz");
         assert!(s.starts_with("#!/bin/sh"));
+        assert!(s.contains("JOIN_TOKEN='join-xyz'"));
+        assert!(s.contains("--join-token \"$JOIN_TOKEN\""));
         assert!(s.contains("curl -fsSL \"$BASE/join/fbx-linux?token=$TOKEN\""));
         assert!(s.contains("~/.local/bin") || s.contains("$HOME/.local/bin"));
         assert!(s.contains("systemctl --user enable fbx-agent.service"));
