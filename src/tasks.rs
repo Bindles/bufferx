@@ -65,6 +65,13 @@ pub struct Task {
     pub job_id: Option<String>,
     #[serde(default)]
     pub log_link: Option<String>,
+    /// Router outcome: suggested, transfer, waiting or no_match (empty on old tasks).
+    #[serde(default)]
+    pub route_outcome: String,
+    #[serde(default)]
+    pub waiting: Option<crate::router::WaitingEntry>,
+    #[serde(default)]
+    pub transfer_offer: Option<crate::router::TransferOffer>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -358,11 +365,44 @@ pub fn add_task(
         chosen_pc_name: None,
         job_id: None,
         log_link: None,
+        route_outcome: String::new(),
+        waiting: None,
+        transfer_offer: None,
     };
     store.tasks.push(task.clone());
     if store.tasks.len() > MAX_TASKS {
         let extra = store.tasks.len() - MAX_TASKS;
         store.tasks.drain(0..extra);
+    }
+    Ok(task)
+}
+
+/// Add a task using the T112 router result: records the outcome, waiting
+/// entry and transfer offer together with the suggested PC.
+pub fn add_routed_task(
+    store: &mut TaskStore,
+    input: &CreateInput,
+    project: &ProjectInfo,
+    route: &crate::router::RouteDecision,
+    now: u64,
+) -> Result<Task, String> {
+    let mut task = add_task(store, input, project, &route.to_decision(), now)?;
+    let next = if let Some(w) = &route.waiting {
+        w.next_actions.clone()
+    } else {
+        route
+            .no_match
+            .as_ref()
+            .map(|nm| nm.next_actions.clone())
+            .unwrap_or_default()
+    };
+    if let Some(t) = store.tasks.iter_mut().find(|t| t.id == task.id) {
+        t.route_outcome = route.outcome.clone();
+        t.waiting = route.waiting.clone();
+        t.transfer_offer = route.transfer_offer.clone();
+        t.suggested_missing = route.missing.clone();
+        t.suggested_next = next;
+        task = t.clone();
     }
     Ok(task)
 }
