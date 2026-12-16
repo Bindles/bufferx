@@ -1,10 +1,10 @@
 {
   "updated": "2026-12-15",
-  "tasks_done": 83,
+  "tasks_done": 84,
   "tasks_total": 189,
-  "percent_tasks_done": 43.9,
-  "days_done": 93.0,
-  "days_remaining": 116.6,
+  "percent_tasks_done": 44.4,
+  "days_done": 94.5,
+  "days_remaining": 115.1,
   "milestones_done": 1,
   "milestones_total": 13,
   "milestones": [
@@ -27,10 +27,10 @@
     {
       "id": "M2",
       "name": "Drive view (default)",
-      "tasks_done": 0,
+      "tasks_done": 1,
       "tasks": 16,
-      "days_remaining": 16.8,
-      "percent": 0.0
+      "days_remaining": 15.3,
+      "percent": 8.9
     },
     {
       "id": "M3",

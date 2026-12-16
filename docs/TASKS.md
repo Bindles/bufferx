@@ -6,10 +6,10 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **83/189 tasks** (43.9%), **93 of 209.6 focused days** done.
-- Work left (required): **116.6 focused days** (699.6 hours at 6 h/day).
-- With a 25% buffer: **145.8 focused days**. At 5 focused days/week: **29.2 weeks**, finish about **2027-07-07**.
-- At 3 focused days/week: **48.6 weeks**, finish about **2027-11-20**.
+- Required progress: **84/189 tasks** (44.4%), **94.5 of 209.6 focused days** done.
+- Work left (required): **115.1 focused days** (690.6 hours at 6 h/day).
+- With a 25% buffer: **143.9 focused days**. At 5 focused days/week: **28.8 weeks**, finish about **2027-07-04**.
+- At 3 focused days/week: **48 weeks**, finish about **2027-11-16**.
 - Optional work: 8.6 days (7 open tasks), not counted above.
 
 ## How to use this board
@@ -57,7 +57,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 |---|---|---|---|---|---|---|---|
 | M0 | Core, CLI, docs, board | 14/14 | 15.5 | 0 | - | 100% | CLI, discovery, spec, board and site exist |
 | M1 | Ownership and registry | 11/16 | 11.5 | 3.6 | - | 76% | Locked project refuses wrong profile; allow-list works |
-| M2 | Drive view (default) | 0/16 | 0 | 16.8 | - | 0% | Run 2 accounts from Drive view with no terminal; 4 lanes fit |
+| M2 | Drive view (default) | 1/16 | 1.5 | 15.3 | - | 9% | Run 2 accounts from Drive view with no terminal; 4 lanes fit |
 | M3 | Tiles view (opt-in) | 0/10 | 0 | 11.5 | - | 0% | 4 real windows tile, take input, switch tabs; Drive restores |
 | M4 | Co-driver | 0/8 | 0 | 9.5 | - | 0% | Panel says what needs you; previews; 2 clicks |
 | M5 | Where engine | 7/12 | 9.5 | 5 | - | 66% | GPU job routes to 3060 PC; missing tool shows fix; edit names home PC |
@@ -76,7 +76,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 |---|---|---|---|---|---|
 | E0 | Core and CLI | 11/12 | 0.1 | - | 99% |
 | E1 | Ownership and registry | 11/16 | 3.8 | - | 75% |
-| E2 | Drive view | 1/15 | 16 | - | 11% |
+| E2 | Drive view | 2/15 | 14.5 | - | 19% |
 | E3 | Tiles view | 0/10 | 11.5 | 2.5 d | 0% |
 | E4 | Co-driver and needs-you | 0/8 | 9.5 | - | 0% |
 | E5 | Phone and remote | 0/15 | 18.5 | - | 0% |
@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 3/22 | 26.5 | 2 d | 13% |
 | E14 | Command center | 25/29 | 2.5 | - | 90% |
 
-## Ready - pull next (15 tasks, 7.4 required days)
+## Ready - pull next (21 tasks, 15.4 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -114,6 +114,26 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-A6 - **After:** T008
 - **Done when:** Every account id has a label and a person
 
+### [ ] T032 - Account lanes: 2 to 4 fit at 1040x720; 5th shows a counter
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
+- **Needs:** FR-V2, FR-V9 - **After:** T031
+- **Done when:** 4 lanes fit without scrolling; 5th shows N more
+
+### [ ] T033 - Lane main action: Start, Stop or Open real window; state gating
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
+- **Needs:** FR-V3, FR-A2, FR-P3 - **After:** T031
+- **Done when:** One primary button per lane; wrong state explains itself
+
+### [ ] T035 - Details drawer: port, pid, memory, uptime, path, policy, log tail
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
+- **Needs:** FR-V7, FR-P5 - **After:** T031
+- **Done when:** Data matches fbx ls; closed by default
+
+### [ ] T039 - Drive view empty, onboarding and error states
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
+- **Needs:** FR-V10, FR-P12 - **After:** T031
+- **Done when:** Every empty state offers Add account, Discover or Open folder
+
 ### [ ] T045 - 3060 PC: back up projects and files before the wipe (handled by the hub-side agent; do not wipe from the Bufferx agent on LEGIONPC)
 - **Size:** M - 1.5 focused days - **Owner:** human - **Milestone:** M12 Tool Hub (Workshop mode) - **Epic:** E13 Tool Hub
 - **Needs:** Q9, FR-H13 - **After:** none
@@ -123,6 +143,16 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Size:** S - 0.3 focused days - **Owner:** human - **Milestone:** M2 Drive view (default) - **Epic:** E1 Ownership and registry
 - **Needs:** D2..D8, D11, D15 - **After:** none
 - **Done when:** Section 9 has no Open row except gated ones; D15 confirmed
+
+### [ ] T057 - Co-driver pane: plain-words state and one next action
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M4 Co-driver - **Epic:** E4 Co-driver and needs-you
+- **Needs:** FR-P6, FR-P15 - **After:** T031
+- **Done when:** Every state has a sentence and a button
+
+### [ ] T072 - Where bar in Drive and Tiles: suggested PC, reason, Change, one action
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine
+- **Needs:** FR-C7, FR-C13 - **After:** T069, T031
+- **Done when:** Never starts anything automatically; missing copy shows transfer estimate and asks first
 
 ### [ ] T118 - ToS gate: ask Freebuff in writing about cross-person PC sharing; record answer
 - **Size:** S - 0.3 focused days - **Owner:** human - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
@@ -169,15 +199,11 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (1 tasks, 1.5 required days)
+## Doing - one per agent (0 tasks, 0 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-### [ ] T031 - Drive view shell and default view toggle
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
-- **Needs:** FR-V1, FR-P1, FR-P2, FR-V8 - **After:** T011, T022
-- **Claimed by:** local-buffy since 2026-12-16
-- **Done when:** Panel opens in Drive view with needs-you and running lanes; works from discovery alone on one PC
+_No cards here._
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 
@@ -185,7 +211,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 
 _No cards here._
 
-## Backlog - waiting on other tasks (97 tasks, 107.7 required days)
+## Backlog - waiting on other tasks (91 tasks, 99.7 required days)
 
 > Becomes Ready when its After tasks are done.
 
@@ -199,25 +225,10 @@ _No cards here._
 - **Needs:** FR-A7 - **After:** T020
 - **Done when:** Expired profile opens real sign-in; state updates after human sign-in
 
-### [ ] T032 - Account lanes: 2 to 4 fit at 1040x720; 5th shows a counter
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
-- **Needs:** FR-V2, FR-V9 - **After:** T031
-- **Done when:** 4 lanes fit without scrolling; 5th shows N more
-
-### [ ] T033 - Lane main action: Start, Stop or Open real window; state gating
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
-- **Needs:** FR-V3, FR-A2, FR-P3 - **After:** T031
-- **Done when:** One primary button per lane; wrong state explains itself
-
 ### [ ] T034 - Open and focus the real Freebuff window by pid or process tree
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
 - **Needs:** FR-V6, FR-A10 - **After:** T033
 - **Done when:** Real window comes to front and receives keys
-
-### [ ] T035 - Details drawer: port, pid, memory, uptime, path, policy, log tail
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
-- **Needs:** FR-V7, FR-P5 - **After:** T031
-- **Done when:** Data matches fbx ls; closed by default
 
 ### [ ] T036 - Needs-you strip v1: login expired, stopped, cap, policy block
 - **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
@@ -233,11 +244,6 @@ _No cards here._
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
 - **Needs:** FR-V5, FR-A4, FR-P3 - **After:** T033
 - **Done when:** 4 accounts start in one action; one failure does not hide the rest
-
-### [ ] T039 - Drive view empty, onboarding and error states
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
-- **Needs:** FR-V10, FR-P12 - **After:** T031
-- **Done when:** Every empty state offers Add account, Discover or Open folder
 
 ### [ ] T040 - Status by text plus colour; contrast and focus check
 - **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
@@ -314,11 +320,6 @@ _No cards here._
 - **Needs:** FR-G11, NFR-10, NFR-12 - **After:** T055
 - **Done when:** Focus visible; view switch under 150 ms; reflow under 200 ms
 
-### [ ] T057 - Co-driver pane: plain-words state and one next action
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M4 Co-driver - **Epic:** E4 Co-driver and needs-you
-- **Needs:** FR-P6, FR-P15 - **After:** T031
-- **Done when:** Every state has a sentence and a button
-
 ### [ ] T058 - Action preview before launch, focus, stop or move; no synthetic input
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M4 Co-driver - **Epic:** E4 Co-driver and needs-you
 - **Needs:** FR-P14 - **After:** T057
@@ -353,11 +354,6 @@ _No cards here._
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M4 Co-driver - **Epic:** E4 Co-driver and needs-you
 - **Needs:** FR-T2 - **After:** T057
 - **Done when:** Plan shows method, bytes, time, disk, sessions to stop
-
-### [ ] T072 - Where bar in Drive and Tiles: suggested PC, reason, Change, one action
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine
-- **Needs:** FR-C7, FR-C13 - **After:** T069, T031
-- **Done when:** Never starts anything automatically; missing copy shows transfer estimate and asks first
 
 ### [ ] T073 - Edit route names the home PC; offline handling
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine
@@ -674,7 +670,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (84 tasks, 93 required days)
+## Done - proven (85 tasks, 94.5 required days)
 
 > Done when its acceptance line was true.
 
@@ -807,6 +803,12 @@ _No cards here._
 - **Needs:** FR-S4, NFR-3 - **After:** T001
 - **Claimed by:** local-3 since 2026-12-15 - done 2026-12-15
 - **Done when:** Soft-block shows numbers, not a vague error
+
+### [x] T031 - Drive view shell and default view toggle
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
+- **Needs:** FR-V1, FR-P1, FR-P2, FR-V8 - **After:** T011, T022
+- **Claimed by:** local-buffy since 2026-12-16 - done 2026-12-16
+- **Done when:** Home opens by default; Show all tools opens Drive and saves it as the start view; Drive shows the needs-you strip and account lanes with no extra setup on one PC
 
 ### [x] T065 - Tool scan: rust, node, python, git, docker, editors, GPU/CUDA, OS, RAM, disk
 - **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine

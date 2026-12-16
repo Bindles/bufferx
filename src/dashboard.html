@@ -608,7 +608,7 @@ body.simple nav.tabs .tab:not([data-tab="home"]):not(#simple-toggle){display:non
   <button class="tab" data-tab="network">Network <span class="badge" id="badge-network">LAN</span></button>
   <button class="tab" data-tab="fleet">Fleet <span class="badge" id="badge-fleet">0/0</span></button>
   <button class="tab" data-tab="recap">Recap <span class="badge" id="badge-recap">Recap</span></button>
-  <button class="tab" id="simple-toggle" type="button" title="Show or hide the extra tools">Show all tools</button>
+  <button class="tab" id="simple-toggle" type="button" title="Show all tools and open Drive as your start view">Show all tools</button>
 </nav>
 </div>
 <main id="main-content" tabindex="-1">
@@ -657,7 +657,7 @@ body.simple nav.tabs .tab:not([data-tab="home"]):not(#simple-toggle){display:non
     <div id="drive-where" class="where-bar" aria-label="Where bar"></div>
     <div id="drive-needs"></div>
     <div class="drive-head">
-      <div><div class="eyebrow">Drive · default view</div><h2>Your accounts · all paired PCs</h2><p class="sub">One lane per account on every paired PC. The PC list filters lanes; Start all and Stop all act on the chosen PC. Start, stop and open the real window on its own PC. Work happens in the real Freebuff app; Bufferx never sends prompts.</p></div>
+      <div><div class="eyebrow">Drive · accounts</div><h2>Your accounts · all paired PCs</h2><p class="sub">One lane per account on every paired PC. The PC list filters lanes; Start all and Stop all act on the chosen PC. Start, stop and open the real window on its own PC. Work happens in the real Freebuff app; Bufferx never sends prompts.</p></div>
       <div class="hero-actions">
         <select id="drive-pc" class="btn" style="padding:8px 10px;min-width:140px" aria-label="Choose PC"></select>
         <button class="btn" id="drive-start-all" data-action="start-all">Start all</button>
@@ -1523,7 +1523,10 @@ body.simple nav.tabs .tab:not([data-tab="home"]):not(#simple-toggle){display:non
   function applySimpleMode() {
     document.body.classList.toggle('simple', simpleMode);
     const b = $('simple-toggle');
-    if (b) b.textContent = simpleMode ? 'Show all tools' : 'Simple view';
+    if (b) {
+      b.textContent = simpleMode ? 'Show all tools' : 'Simple view';
+      b.title = simpleMode ? 'Show all tools and open Drive as your start view' : 'Use the simple Home screen as your start view';
+    }
   }
   function setSimpleMode(on, goHome) {
     simpleMode = !!on;
@@ -3245,7 +3248,7 @@ body.simple nav.tabs .tab:not([data-tab="home"]):not(#simple-toggle){display:non
     const lane = e.target.closest('[data-drive-id]');
     if (lane && !e.target.closest('button')) { openDriveDetails(lane.dataset.driveId); return; }
     if (e.target.closest('#simple-toggle')) {
-      if (simpleMode) setSimpleMode(false, false);
+      if (simpleMode) { setSimpleMode(false, false); switchTab('drive'); }
       else setSimpleMode(true, true);
       return;
     }
