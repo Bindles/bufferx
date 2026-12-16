@@ -12,7 +12,7 @@ use crate::store;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 pub const SCHEMA: u32 = 1;
 pub const ROTATE_BYTES: u64 = 1_000_000;
@@ -377,11 +377,67 @@ pub fn readable_line(ev: &AuditEvent) -> String {
     s
 }
 
-/// Readable export text, one line per event.
+fn is_redact_delim(b: u8) -> bool {
+    b.is_ascii_whitespace()
+        || matches!(b, b'&' | b'|' | b'"' | b'\'' | b')' | b',' | b';' | b']' | b'}' | b'<')
+}
+
+/// Remove token-like strings from export text. Audit lines should never hold
+/// secrets, but this is a second guard: long hex strings and values after
+/// token/password/secret keys become `[redacted]`.
+pub fn redact_secrets(text: &str) -> String {
+    const KEYS: [&str; 6] = [
+        "token=",
+        "--token ",
+        "password=",
+        "passwd=",
+        "secret=",
+        "api_key=",
+    ];
+    let lower = text.to_ascii_lowercase();
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if let Some(key) = KEYS.iter().find(|k| lower[i..].starts_with(**k)) {
+            let key_end = i + key.len();
+            out.push_str(&text[i..key_end]);
+            let mut j = key_end;
+            while j < bytes.len() && !is_redact_delim(bytes[j]) {
+                j += 1;
+            }
+            if j > key_end {
+                out.push_str("[redacted]");
+            }
+            i = j;
+            continue;
+        }
+        let ch = text[i..].chars().next().unwrap();
+        if ch.is_ascii_hexdigit() {
+            let mut j = i;
+            while j < bytes.len() && (bytes[j] as char).is_ascii_hexdigit() {
+                j += 1;
+            }
+            let run = &text[i..j];
+            if run.len() >= 32 {
+                out.push_str("[redacted]");
+            } else {
+                out.push_str(run);
+            }
+            i = j;
+            continue;
+        }
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// Readable export text, one line per event. Secrets are redacted.
 pub fn export_text(events: &[AuditEvent]) -> String {
     let mut out = String::new();
     for ev in events {
-        out.push_str(&readable_line(ev));
+        out.push_str(&redact_secrets(&readable_line(ev)));
         out.push('\n');
     }
     out
@@ -398,9 +454,125 @@ pub fn export_to(path: &Path, events: &[AuditEvent]) -> Result<(), String> {
     fs::write(path, export_text(events)).map_err(|e| format!("cannot write {}: {}", path.display(), e))
 }
 
-/// JSON export text (pretty array).
+/// JSON export text (pretty array). Secrets are redacted.
 pub fn export_json(events: &[AuditEvent]) -> Result<String, String> {
-    serde_json::to_string_pretty(events).map_err(|e| e.to_string())
+    let raw = serde_json::to_string_pretty(events).map_err(|e| e.to_string())?;
+    Ok(redact_secrets(&raw))
+}
+
+fn path_key(p: &Path) -> String {
+    let full = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(p)
+    };
+    // Canonicalize the nearest existing parent so a new file under a real
+    // folder compares equal to the same path after the folder is made.
+    let mut suffix: Vec<std::ffi::OsString> = Vec::new();
+    let mut cur = full.clone();
+    let canon = loop {
+        if let Ok(c) = fs::canonicalize(&cur) {
+            let mut out = c;
+            for part in suffix.iter().rev() {
+                out.push(part);
+            }
+            break out;
+        }
+        match cur.file_name() {
+            Some(name) => {
+                suffix.push(name.to_os_string());
+                if !cur.pop() {
+                    break full.clone();
+                }
+            }
+            None => break full.clone(),
+        }
+    };
+    let mut s = canon.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
+    while s.len() > 3 && s.ends_with('/') {
+        s.pop();
+    }
+    s
+}
+
+fn token_file_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    crate::jobs::is_secret_file(name)
+        || matches!(
+            lower.as_str(),
+            "panel_token" | "panel-link.txt" | "join-link.txt" | "join-long-link.txt"
+        )
+}
+
+/// Check a user-given audit export path. Refuses `..`, secret and token file
+/// names, symlinks, folders, paths inside `profiles_root`, the live audit log
+/// itself and an existing file unless `force` is true.
+pub fn validate_export_path_in(
+    dest: &Path,
+    force: bool,
+    profiles_root: &Path,
+    audit_path: &Path,
+) -> Result<(), String> {
+    if dest.as_os_str().is_empty() {
+        return Err("export path is empty; give a file path or -".to_string());
+    }
+    if dest.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err("export path must not contain '..'".to_string());
+    }
+    let name = match dest.file_name().and_then(|n| n.to_str()) {
+        Some(n) if !n.trim().is_empty() => n,
+        _ => return Err("export path needs a file name".to_string()),
+    };
+    if token_file_name(name) {
+        return Err(format!(
+            "refusing to export to a secret or token file name: {}",
+            name
+        ));
+    }
+    if dest.is_dir() {
+        return Err(format!(
+            "{} is a folder; choose a file path",
+            dest.display()
+        ));
+    }
+    if let Ok(meta) = fs::symlink_metadata(dest) {
+        if meta.file_type().is_symlink() {
+            return Err(format!(
+                "refusing to write through the link {}",
+                dest.display()
+            ));
+        }
+    }
+    let key = path_key(dest);
+    let profiles = path_key(profiles_root);
+    if key == profiles || key.starts_with(&format!("{}/", profiles)) {
+        return Err("refusing to export inside the profiles folder (it holds logins)".to_string());
+    }
+    let live = path_key(audit_path);
+    if key == live
+        || key == format!("{}.1", live)
+        || key == format!("{}.2", live)
+        || key == format!("{}.3", live)
+    {
+        return Err(format!(
+            "refusing to overwrite the audit log itself: {}",
+            dest.display()
+        ));
+    }
+    if dest.exists() && !force {
+        return Err(format!(
+            "{} already exists; use --force to overwrite or choose another path",
+            dest.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Check an audit export path against this PC's profiles folder and audit log.
+pub fn validate_export_path(dest: &Path, force: bool) -> Result<(), String> {
+    validate_export_path_in(dest, force, &crate::store::root(), &audit_file())
 }
 
 #[cfg(test)]
@@ -532,5 +704,68 @@ mod tests {
         assert_eq!(format_time(0), "1970-01-01 00:00:00 UTC");
         assert_eq!(format_time(86_400), "1970-01-02 00:00:00 UTC");
         assert_eq!(format_time(86_399), "1970-01-01 23:59:59 UTC");
+    }
+
+    #[test]
+    fn exports_redact_token_like_values() {
+        let token = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718";
+        let ev = AuditEvent::new(
+            AuditKind::Start,
+            "local",
+            AuditResult::Ok,
+            &format!("connect --token {token} password=hunter2 token={token}"),
+        );
+        let text = export_text(&[ev.clone()]);
+        assert!(!text.contains(token));
+        assert!(!text.contains("hunter2"));
+        assert!(text.contains("--token [redacted]"));
+        assert!(text.contains("password=[redacted]"));
+        assert!(text.contains("token=[redacted]"));
+        assert!(text.contains("who=local"));
+        assert!(text.contains("UTC"));
+        let json = export_json(&[ev]).unwrap();
+        assert!(!json.contains(token));
+        assert!(!json.contains("hunter2"));
+        let parsed: Vec<AuditEvent> = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.len(), 1);
+        // Short ordinary words with hex letters stay readable.
+        assert_eq!(redact_secrets("added cafe deadbeef"), "added cafe deadbeef");
+    }
+
+    #[test]
+    fn export_path_checks_refuse_unsafe_paths() {
+        let dir = std::env::temp_dir().join(format!("fbx-audit-path-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let profiles = dir.join("profiles");
+        fs::create_dir_all(&profiles).unwrap();
+        let live = dir.join("audit.jsonl");
+        fs::write(&live, b"{}\n").unwrap();
+        let safe = dir.join("exports").join("audit.txt");
+        assert!(validate_export_path_in(&safe, false, &profiles, &live).is_ok());
+        assert!(validate_export_path_in(&profiles.join("audit.txt"), false, &profiles, &live)
+            .unwrap_err()
+            .contains("profiles folder"));
+        let dotdot = PathBuf::from(format!("{}/a/../audit.txt", dir.display()));
+        assert!(validate_export_path_in(&dotdot, false, &profiles, &live)
+            .unwrap_err()
+            .contains(".."));
+        assert!(validate_export_path_in(&dir.join("panel_token"), false, &profiles, &live)
+            .unwrap_err()
+            .contains("secret"));
+        assert!(validate_export_path_in(&dir.join(".env"), false, &profiles, &live)
+            .unwrap_err()
+            .contains("secret"));
+        assert!(validate_export_path_in(&live, true, &profiles, &live)
+            .unwrap_err()
+            .contains("audit log"));
+        assert!(validate_export_path_in(&dir, false, &profiles, &live)
+            .unwrap_err()
+            .contains("folder"));
+        fs::write(&dir.join("exists.txt"), b"old").unwrap();
+        assert!(validate_export_path_in(&dir.join("exists.txt"), false, &profiles, &live)
+            .unwrap_err()
+            .contains("--force"));
+        assert!(validate_export_path_in(&dir.join("exists.txt"), true, &profiles, &live).is_ok());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -8,7 +8,7 @@ On Linux (Omarchy), use [LINUX.md](LINUX.md).
 
 - [ ] 1. Freebuff desktop is installed and you signed in once.
 - [ ] 2. You have the Bufferx folder (no `profiles\`, no `target\` needed).
-- [ ] 3. Rust and a C++ linker are installed (step 3).
+- [ ] 3. You have the release binaries (portable zip) or Rust and a C++ linker are installed (steps 3-4).
 - [ ] 4. `fbx doctor` shows the app path and the profiles path; `fbx discover` shows the projects and accounts.
 - [ ] 5. You added a profile and started it.
 - [ ] 6. You logged in with the second account in its own window.
@@ -24,6 +24,8 @@ If your path is different, set `FREEBUFF_EXE` to the full path of `Freebuff.exe`
 **2. Get the Bufferx folder**
 Copy the project folder from the main PC. Skip `profiles\` (it holds logins) and `target\` (build output).
 Put it in a simple place, for example `C:\Tools\fbx`.
+
+**Portable zip (no Rust build on the new PC):** on the PC that has the release build, run `fbx package zip --out bufferx-portable.zip`. It holds `fbx.exe`, `fbx-board.exe`, `README.md`, `docs/NEW-USER.md` and `docs/SPEC.md` only. Copy the zip to the new PC, unzip it to `C:\Tools\fbx`, run `.\fbx.exe doctor`, and skip steps 3 and 4.
 
 **3. Install Rust and a linker**
 Rust alone is not enough on Windows. The build also needs a C++ linker.

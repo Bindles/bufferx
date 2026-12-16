@@ -1,6 +1,7 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, archive_transfer, audit, copies, delta_transfer, discover, files, git_transfer, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
+use fbx::{agent, archive_transfer, audit, copies, delta_transfer, discover, files, git_transfer, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
+use std::path::PathBuf;
 use std::process::exit;
 use std::time::Instant;
 
@@ -55,6 +56,7 @@ fn run(args: &[String]) -> i32 {
         Some("migrate") => cmd_migrate(&args[1..]),
         Some("recap") => cmd_recap(&args[1..]),
         Some("audit") => cmd_audit(&args[1..]),
+        Some("package") | Some("pkg") => cmd_package(&args[1..]),
         Some("bench") => cmd_bench(),
         Some(other) => {
             eprintln!("unknown command: {}\n", other);
@@ -171,8 +173,14 @@ Usage:
   fbx recap [--json] [--md FILE|-] [--html FILE|-] [--note TEXT [--tag TAG]]
                                      show today, last session and this week; add a note; export a share page
   fbx label <name> <text>            rename a profile label
-  fbx audit [--tail N] [--kind K] [--json] [--export FILE|-]
+  fbx audit [--tail N] [--kind K] [--json] [--export FILE|-] [--force]
                                      show or export the readable audit log
+  fbx package zip [--out FILE] [--bin-dir DIR] [--root DIR] [--force] [--json]
+                                     make a portable zip (fbx.exe, fbx-board.exe, README, NEW-USER, SPEC)
+  fbx package startup [--exe PATH] [--workdir DIR] [--startup-dir DIR] [--remove] [--json]
+                                     add or remove a Startup shortcut for the LAN panel (no admin)
+  fbx package uninstall [--dir DIR] [--startup-dir DIR] [--yes] [--json]
+                                     remove program files and the shortcut; keep projects, profiles and data
   fbx health                         profile health check in one screen
 
 Notes:
@@ -854,10 +862,12 @@ fn cmd_audit(args: &[String]) -> i32 {
     let mut tail: Option<usize> = None;
     let mut export: Option<String> = None;
     let mut kind: Option<String> = None;
+    let mut force = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--json" => json_out = true,
+            "--force" | "-f" => force = true,
             "--tail" | "-n" => {
                 i += 1;
                 let n = args.get(i).and_then(|v| v.parse::<usize>().ok());
@@ -933,6 +943,10 @@ fn cmd_audit(args: &[String]) -> i32 {
         return 0;
     }
     let path = std::path::Path::new(&dest);
+    if let Err(e) = audit::validate_export_path(path, force) {
+        eprintln!("{}", e);
+        return 1;
+    }
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             if let Err(e) = std::fs::create_dir_all(parent) {
@@ -948,6 +962,406 @@ fn cmd_audit(args: &[String]) -> i32 {
         }
         Err(e) => {
             eprintln!("cannot write {}: {}", path.display(), e);
+            1
+        }
+    }
+}
+
+fn package_usage() {
+    println!(
+        "Usage:
+  fbx package zip [--out FILE] [--bin-dir DIR] [--root DIR] [--force] [--json]
+  fbx package startup [--exe PATH] [--workdir DIR] [--startup-dir DIR] [--remove] [--json]
+  fbx package uninstall [--dir DIR] [--startup-dir DIR] [--yes] [--json]
+
+zip: make a portable zip with fbx.exe, fbx-board.exe, README.md, docs/NEW-USER.md and docs/SPEC.md.
+startup: add or remove a Startup shortcut for the LAN panel (panel --lan --port 8788); no admin needed.
+uninstall: remove program files and the startup shortcut only; projects, profiles and fbx data stay."
+    );
+}
+
+fn cmd_package(args: &[String]) -> i32 {
+    match args.first().map(|s| s.as_str()) {
+        Some("zip") => cmd_package_zip(&args[1..]),
+        Some("startup") | Some("shortcut") => cmd_package_startup(&args[1..]),
+        Some("uninstall") | Some("remove") => cmd_package_uninstall(&args[1..]),
+        _ => {
+            package_usage();
+            2
+        }
+    }
+}
+
+fn cmd_package_zip(args: &[String]) -> i32 {
+    let mut out: Option<String> = None;
+    let mut bin_dir: Option<String> = None;
+    let mut root: Option<String> = None;
+    let mut force = false;
+    let mut json_out = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" | "-o" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => out = Some(v.clone()),
+                    None => {
+                        eprintln!("--out needs a file path");
+                        return 2;
+                    }
+                }
+            }
+            "--bin-dir" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => bin_dir = Some(v.clone()),
+                    None => {
+                        eprintln!("--bin-dir needs a folder");
+                        return 2;
+                    }
+                }
+            }
+            "--root" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => root = Some(v.clone()),
+                    None => {
+                        eprintln!("--root needs the Bufferx folder");
+                        return 2;
+                    }
+                }
+            }
+            "--force" | "-f" => force = true,
+            "--json" => json_out = true,
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    let out_path = out
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("bufferx-portable.zip"));
+    let bin_path = bin_dir
+        .map(PathBuf::from)
+        .unwrap_or_else(packaging::default_bin_dir);
+    let root_path = root.map(PathBuf::from).unwrap_or_else(|| {
+        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+    });
+    match packaging::build_portable_zip(&out_path, &bin_path, &root_path, force) {
+        Ok(rep) => {
+            if json_out {
+                let files: Vec<serde_json::Value> = rep
+                    .files
+                    .iter()
+                    .map(|f| serde_json::json!({"name": f.name, "bytes": f.bytes}))
+                    .collect();
+                println!(
+                    "{}",
+                    serde_json::json!({"ok": true, "out": rep.out, "bytes": rep.bytes, "files": files})
+                );
+            } else {
+                println!("Portable zip: {} ({} bytes)", rep.out, rep.bytes);
+                for f in &rep.files {
+                    println!("  {} ({} bytes)", f.name, f.bytes);
+                }
+                println!("No profiles, tokens, logs or board files are in the zip.");
+            }
+            0
+        }
+        Err(e) => {
+            if json_out {
+                println!("{}", serde_json::json!({"ok": false, "error": e}));
+            }
+            eprintln!("{}", e);
+            1
+        }
+    }
+}
+
+fn cmd_package_startup(args: &[String]) -> i32 {
+    let mut exe: Option<String> = None;
+    let mut workdir: Option<String> = None;
+    let mut startup: Option<String> = None;
+    let mut remove = false;
+    let mut json_out = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--exe" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => exe = Some(v.clone()),
+                    None => {
+                        eprintln!("--exe needs the path to fbx.exe");
+                        return 2;
+                    }
+                }
+            }
+            "--workdir" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => workdir = Some(v.clone()),
+                    None => {
+                        eprintln!("--workdir needs a folder");
+                        return 2;
+                    }
+                }
+            }
+            "--startup-dir" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => startup = Some(v.clone()),
+                    None => {
+                        eprintln!("--startup-dir needs a folder");
+                        return 2;
+                    }
+                }
+            }
+            "--remove" => remove = true,
+            "--json" => json_out = true,
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    let startup_dir = match startup.map(PathBuf::from).or_else(|| packaging::startup_dir().ok()) {
+        Some(p) => p,
+        None => {
+            let msg = packaging::startup_dir()
+                .err()
+                .unwrap_or_else(|| "cannot find the Startup folder; pass --startup-dir DIR".to_string());
+            if json_out {
+                println!("{}", serde_json::json!({"ok": false, "error": msg}));
+            }
+            eprintln!("{}", msg);
+            return 1;
+        }
+    };
+    if remove {
+        let path = packaging::shortcut_file(&startup_dir);
+        return match packaging::remove_startup_at(&startup_dir) {
+            Ok(removed) => {
+                if json_out {
+                    println!(
+                        "{}",
+                        serde_json::json!({"ok": true, "removed": removed, "path": path.display().to_string()})
+                    );
+                } else if removed {
+                    println!("Startup shortcut removed: {}", path.display());
+                } else {
+                    println!("No startup shortcut at {}", path.display());
+                }
+                0
+            }
+            Err(e) => {
+                if json_out {
+                    println!("{}", serde_json::json!({"ok": false, "error": e}));
+                }
+                eprintln!("{}", e);
+                1
+            }
+        };
+    }
+    let exe_path = exe
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_exe().ok())
+        .unwrap_or_else(|| PathBuf::from("fbx.exe"));
+    let work_path = workdir.map(PathBuf::from).unwrap_or_else(|| {
+        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+    });
+    match packaging::install_startup_at(&exe_path, &work_path, &startup_dir) {
+        Ok(rep) => {
+            if json_out {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "ok": true,
+                        "path": rep.path,
+                        "target": rep.target,
+                        "args": rep.args,
+                        "workdir": rep.workdir,
+                        "removed": rep.removed
+                    })
+                );
+            } else {
+                println!("Startup shortcut: {}", rep.path);
+                println!("  target: {}", rep.target);
+                println!("  args: {}", rep.args);
+                println!("  workdir: {}", rep.workdir);
+                println!("The panel starts at sign-in; no admin rights are needed.");
+            }
+            0
+        }
+        Err(e) => {
+            if json_out {
+                println!("{}", serde_json::json!({"ok": false, "error": e}));
+            }
+            eprintln!("{}", e);
+            1
+        }
+    }
+}
+
+fn cmd_package_uninstall(args: &[String]) -> i32 {
+    let mut dir: Option<String> = None;
+    let mut startup: Option<String> = None;
+    let mut yes = false;
+    let mut json_out = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--dir" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => dir = Some(v.clone()),
+                    None => {
+                        eprintln!("--dir needs the Bufferx program folder");
+                        return 2;
+                    }
+                }
+            }
+            "--startup-dir" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => startup = Some(v.clone()),
+                    None => {
+                        eprintln!("--startup-dir needs a folder");
+                        return 2;
+                    }
+                }
+            }
+            "--yes" | "-y" => yes = true,
+            "--json" => json_out = true,
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    if json_out && !yes {
+        eprintln!("--json needs --yes for uninstall");
+        return 2;
+    }
+    let app_dir = dir
+        .map(PathBuf::from)
+        .unwrap_or_else(packaging::default_bin_dir);
+    let startup_dir = match startup.map(PathBuf::from).or_else(|| packaging::startup_dir().ok()) {
+        Some(p) => p,
+        None => {
+            let msg = packaging::startup_dir()
+                .err()
+                .unwrap_or_else(|| "cannot find the Startup folder; pass --startup-dir DIR".to_string());
+            if json_out {
+                println!("{}", serde_json::json!({"ok": false, "error": msg}));
+            }
+            eprintln!("{}", msg);
+            return 1;
+        }
+    };
+    if !app_dir.is_dir() {
+        let msg = format!(
+            "app folder not found: {}; pass --dir DIR",
+            app_dir.display()
+        );
+        if json_out {
+            println!("{}", serde_json::json!({"ok": false, "error": msg}));
+        }
+        eprintln!("{}", msg);
+        return 1;
+    }
+    if !yes {
+        let targets = packaging::plan_uninstall(&app_dir, &startup_dir);
+        println!("Uninstall Bufferx in {}", app_dir.display());
+        for p in &targets.files {
+            println!(
+                "  {} {}",
+                if p.is_file() { "remove" } else { "missing" },
+                p.display()
+            );
+        }
+        if targets.startup_present {
+            println!("  remove startup shortcut {}", targets.startup.display());
+        } else {
+            println!("  no startup shortcut at {}", targets.startup.display());
+        }
+        println!("Kept: profiles/ (logins), project folders, fbx data in the config folder.");
+        print!("Remove these program files and the shortcut? [y/N] ");
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+        let mut line = String::new();
+        let ok = std::io::stdin().read_line(&mut line).is_ok()
+            && matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes");
+        if !ok {
+            println!("Cancelled; nothing removed.");
+            return 0;
+        }
+    }
+    match packaging::uninstall_at(&app_dir, &startup_dir) {
+        Ok(rep) => {
+            let result = if rep.failed.is_empty() {
+                audit::AuditResult::Ok
+            } else {
+                audit::AuditResult::Error
+            };
+            let detail = format!(
+                "uninstall in {}: removed {} file(s); shortcut removed {}; failed {}",
+                rep.app_dir,
+                rep.removed.len(),
+                rep.startup_removed,
+                rep.failed.len()
+            );
+            audit::log(audit::AuditKind::Delete, "local", result, &detail);
+            if json_out {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "ok": rep.failed.is_empty(),
+                        "app_dir": rep.app_dir,
+                        "startup_dir": rep.startup_dir,
+                        "startup_path": rep.startup_path,
+                        "removed": rep.removed,
+                        "missing": rep.missing,
+                        "failed": rep.failed,
+                        "startup_removed": rep.startup_removed,
+                        "kept": rep.kept
+                    })
+                );
+            } else {
+                println!("Uninstall Bufferx in {}", rep.app_dir);
+                for r in &rep.removed {
+                    println!("  removed: {}", r);
+                }
+                if rep.startup_removed {
+                    println!("  removed startup shortcut: {}", rep.startup_path);
+                } else {
+                    println!("  startup shortcut: not removed (missing or failed): {}", rep.startup_path);
+                }
+                for m in &rep.missing {
+                    println!("  missing: {}", m);
+                }
+                for f in &rep.failed {
+                    eprintln!("  failed: {}", f);
+                }
+                println!("  kept: profiles/ (logins), project folders, fbx data in the config folder");
+            }
+            if rep.failed.is_empty() { 0 } else { 1 }
+        }
+        Err(e) => {
+            audit::log(
+                audit::AuditKind::Delete,
+                "local",
+                audit::AuditResult::Error,
+                &format!("uninstall failed: {}", e),
+            );
+            if json_out {
+                println!("{}", serde_json::json!({"ok": false, "error": e}));
+            }
+            eprintln!("{}", e);
             1
         }
     }
