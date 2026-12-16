@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 3/22 | 26.5 | 2 d | 13% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (20 tasks, 13.9 required days)
+## Ready - pull next (17 tasks, 9.9 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -129,16 +129,6 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** D2..D8, D11, D15 - **After:** none
 - **Done when:** Section 9 has no Open row except gated ones; D15 confirmed
 
-### [ ] T099 - Verify transfer: file count, checksums, git fsck, open test
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
-- **Needs:** FR-T5 - **After:** T098
-- **Done when:** Mismatch stops and reports
-
-### [ ] T112 - Router across PCs: allowed account, tools, capacity; else waiting list or transfer offer
-- **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
-- **Needs:** FR-F4, FR-C9 - **After:** T111, T070
-- **Done when:** Never suggests a blocked profile or missing tool
-
 ### [ ] T118 - ToS gate: ask Freebuff in writing about cross-person PC sharing; record answer
 - **Size:** S - 0.3 focused days - **Owner:** human - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
 - **Needs:** FR-F14, Q12 - **After:** none
@@ -148,11 +138,6 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Size:** S - 0.5 focused days - **Owner:** human - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream
 - **Needs:** FR-E2, FR-E8, Q13 - **After:** T121
 - **Done when:** Reply recorded; features confirmed or dropped
-
-### [ ] T123 - Supported-hook registry: documented flags, mobile app, documented state only
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream
-- **Needs:** FR-E5, FR-S13 - **After:** T121
-- **Done when:** Each hook has a source and date; recheck after app update
 
 ### [ ] T124 - Contributing workflow: fork open repo, Bun build, tests, first small PR
 - **Size:** M - 1 focused day - **Owner:** both - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream
@@ -194,11 +179,27 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (0 tasks, 0 required days)
+## Doing - one per agent (3 tasks, 4 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-_No cards here._
+### [ ] T099 - Verify transfer: file count, checksums, git fsck, open test
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
+- **Needs:** FR-T5 - **After:** T098
+- **Claimed by:** local-1 since 2026-12-16
+- **Done when:** Mismatch stops and reports
+
+### [ ] T112 - Router across PCs: allowed account, tools, capacity; else waiting list or transfer offer
+- **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
+- **Needs:** FR-F4, FR-C9 - **After:** T111, T070
+- **Claimed by:** local-2 since 2026-12-16
+- **Done when:** Never suggests a blocked profile or missing tool
+
+### [ ] T123 - Supported-hook registry: documented flags, mobile app, documented state only
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream
+- **Needs:** FR-E5, FR-S13 - **After:** T121
+- **Claimed by:** local-3 since 2026-12-16
+- **Done when:** Each hook has a source and date; recheck after app update
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 

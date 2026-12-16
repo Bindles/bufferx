@@ -1609,13 +1609,15 @@
       "epic": "E6",
       "ms": "M7",
       "req": "FR-T5",
-      "status": "todo",
+      "status": "doing",
       "days": 1,
       "owner": "agent",
       "deps": [
         "T098"
       ],
-      "done_when": "Mismatch stops and reports"
+      "done_when": "Mismatch stops and reports",
+      "claimed_by": "local-1",
+      "claimed_at": "2026-12-16"
     },
     {
       "id": "T100",
@@ -1815,14 +1817,16 @@
       "epic": "E8",
       "ms": "M8",
       "req": "FR-F4, FR-C9",
-      "status": "todo",
+      "status": "doing",
       "days": 2,
       "owner": "agent",
       "deps": [
         "T111",
         "T070"
       ],
-      "done_when": "Never suggests a blocked profile or missing tool"
+      "done_when": "Never suggests a blocked profile or missing tool",
+      "claimed_by": "local-2",
+      "claimed_at": "2026-12-16"
     },
     {
       "id": "T113",
@@ -1973,13 +1977,15 @@
       "epic": "E9",
       "ms": "M9",
       "req": "FR-E5, FR-S13",
-      "status": "todo",
+      "status": "doing",
       "days": 1,
       "owner": "agent",
       "deps": [
         "T121"
       ],
-      "done_when": "Each hook has a source and date; recheck after app update"
+      "done_when": "Each hook has a source and date; recheck after app update",
+      "claimed_by": "local-3",
+      "claimed_at": "2026-12-16"
     },
     {
       "id": "T124",
