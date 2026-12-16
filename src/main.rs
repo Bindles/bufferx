@@ -41,7 +41,8 @@ fn run(args: &[String]) -> i32 {
         Some("needs") => cmd_needs(&args[1..]),
         Some("where") => cmd_where(&args[1..]),
         Some("probe") => cmd_probe(&args[1..]),
-        Some("panel") | Some("serve") => cmd_panel(&args[1..]),
+        Some("panel") => cmd_panel(&args[1..]),
+        Some("serve") => cmd_serve(&args[1..]),
         Some("agent") => cmd_agent(&args[1..]),
         Some("files") => cmd_files(&args[1..]),
         Some("net") | Some("network") => cmd_net(&args[1..]),
@@ -133,7 +134,12 @@ Usage:
   fbx panel [--port 8787] [--lan] [--bind 127.0.0.1 --token T] [--tags rust,node]
                                      start the rich web panel + coordinator (local worker)
                                      --lan binds 0.0.0.0 and reuses/creates a saved token
-  fbx agent [--coord http://PC:8787] [--id NAME] [--tags rust,node] [--token T] [--scan]
+  fbx serve [coordinator] [panel options]
+                                     same as fbx panel: one binary runs agent or coordinator
+  fbx serve agent [--coord http://PC:8787] [--id NAME] [--name NAME]
+                  [--tags rust,node] [--token T] [--scan] [--root DIR]
+                                     same as fbx agent: join a panel as a worker
+  fbx agent [--coord http://PC:8787] [--id NAME] [--name NAME] [--tags rust,node] [--token T] [--scan]
                                      join another PC's panel as a worker
   fbx files scan [folder...]         map files on this PC (default: its projects)
   fbx files find <text>              search files across all mapped PCs
@@ -3236,6 +3242,38 @@ fn ms(d: std::time::Duration) -> f64 {
     d.as_secs_f64() * 1000.0
 }
 
+#[derive(Debug, PartialEq)]
+enum ServeMode {
+    Agent,
+    Coordinator,
+}
+
+/// Route `fbx serve ...`: `agent` (or `worker`) starts the worker loop;
+/// `coordinator` (or `panel`/`server`) and plain `fbx serve` start the panel.
+fn serve_mode(args: &[String]) -> Result<(ServeMode, &[String]), String> {
+    match args.first().map(|s| s.as_str()) {
+        Some("agent") | Some("worker") => Ok((ServeMode::Agent, &args[1..])),
+        Some("coordinator") | Some("panel") | Some("server") => Ok((ServeMode::Coordinator, &args[1..])),
+        None => Ok((ServeMode::Coordinator, args)),
+        Some(s) if s.starts_with('-') => Ok((ServeMode::Coordinator, args)),
+        Some(other) => Err(format!(
+            "unknown serve mode: {} (use: fbx serve agent ... or fbx serve coordinator ...)",
+            other
+        )),
+    }
+}
+
+fn cmd_serve(args: &[String]) -> i32 {
+    match serve_mode(args) {
+        Ok((ServeMode::Agent, rest)) => cmd_agent(rest),
+        Ok((ServeMode::Coordinator, rest)) => cmd_panel(rest),
+        Err(e) => {
+            eprintln!("{}", e);
+            2
+        }
+    }
+}
+
 fn cmd_panel(args: &[String]) -> i32 {
     let mut opts = server::ServeOptions::default();
     let mut lan = false;
@@ -3770,5 +3808,51 @@ fn mb(bytes: u64) -> String {
         "-".into()
     } else {
         format!("{}M", bytes / (1024 * 1024))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn serve_routes_agent_and_coordinator_modes() {
+        let a = args(&["serve", "agent", "--coord", "http://10.0.0.2:8788", "--id", "hub"]);
+        let (mode, rest) = serve_mode(&a[1..]).unwrap();
+        assert_eq!(mode, ServeMode::Agent);
+        assert_eq!(rest, &a[2..]);
+
+        let a = args(&["serve", "worker", "--scan"]);
+        let (mode, rest) = serve_mode(&a[1..]).unwrap();
+        assert_eq!(mode, ServeMode::Agent);
+        assert_eq!(rest, &["--scan".to_string()]);
+
+        let a = args(&["serve", "coordinator", "--lan", "--port", "8788"]);
+        let (mode, rest) = serve_mode(&a[1..]).unwrap();
+        assert_eq!(mode, ServeMode::Coordinator);
+        assert_eq!(rest, &a[2..]);
+
+        let a = args(&["serve", "panel", "--port", "8790"]);
+        let (mode, rest) = serve_mode(&a[1..]).unwrap();
+        assert_eq!(mode, ServeMode::Coordinator);
+        assert_eq!(rest, &a[2..]);
+
+        let a = args(&["serve"]);
+        let (mode, rest) = serve_mode(&a[1..]).unwrap();
+        assert_eq!(mode, ServeMode::Coordinator);
+        assert!(rest.is_empty());
+
+        let a = args(&["serve", "--lan", "--port", "8788"]);
+        let (mode, rest) = serve_mode(&a[1..]).unwrap();
+        assert_eq!(mode, ServeMode::Coordinator);
+        assert_eq!(rest, &a[1..]);
+
+        let a = args(&["serve", "bogus"]);
+        let err = serve_mode(&a[1..]).unwrap_err();
+        assert!(err.contains("unknown serve mode"));
     }
 }
