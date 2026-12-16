@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, archive_transfer, audit, copy_archive, copy_guard, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hooks, hub_snapshot, jobs, launch, limits, live_copy, local_edit, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, router, server, store, tasks, tools, transfer_plan, transfer_source, transfer_speed, transfer_verify, where_engine};
+use fbx::{agent, archive_transfer, audit, copy_archive, copy_guard, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hooks, hub_snapshot, jobs, launch, limits, live_copy, local_edit, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, router, server, store, tasks, tools, transfer_plan, transfer_source, transfer_speed, transfer_verify, waiting_list, where_engine};
 use std::path::PathBuf;
 use std::process::exit;
 use std::time::Instant;
@@ -50,6 +50,7 @@ fn run(args: &[String]) -> i32 {
         Some("needs") => cmd_needs(&args[1..]),
         Some("where") => cmd_where(&args[1..]),
         Some("route") => cmd_route(&args[1..]),
+        Some("waiting") | Some("queue") => cmd_waiting(&args[1..]),
         Some("task") | Some("tasks") => cmd_task(&args[1..]),
         Some("probe") => cmd_probe(&args[1..]),
         Some("panel") => cmd_panel(&args[1..]),
@@ -197,6 +198,7 @@ Usage:
   fbx task start <id> --confirm-human [--pc PC] [--job J003] [--json]
                                      record your start by hand (Bufferx never starts Freebuff or prompts)
   fbx task cancel <id> [--json]      mark a task cancelled
+  fbx waiting [--json]               one waiting list across PCs: cap per PC, ready or waiting tasks
   fbx probe [--json]                 run a real probe on this PC: tool versions, login state, GPU
   fbx panel [--port 8787] [--lan] [--bind 127.0.0.1 --token T] [--tags rust,node]
                                      start the rich web panel + coordinator (local worker)
@@ -5289,6 +5291,96 @@ fn cmd_task_create(args: &[String]) -> i32 {
         task.id
     );
     0
+}
+
+fn cmd_waiting(args: &[String]) -> i32 {
+    let mut json_out = false;
+    for a in args {
+        match a.as_str() {
+            "--json" => json_out = true,
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+    }
+    let d = discover::run();
+    for w in &d.warnings {
+        eprintln!("warning: {}", w);
+    }
+    let st = jobs::load_state(&d.pc.name);
+    let list = waiting_list::build_for(&d, Some(&st), store::now());
+    if json_out {
+        match serde_json::to_string_pretty(&serde_json::json!({"ok": true, "waiting": list})) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format waiting list: {}", e);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    print_waiting_list(&list);
+    0
+}
+
+fn print_waiting_list(list: &waiting_list::WaitingList) {
+    println!(
+        "Waiting list across {} PC(s): {} item(s), {} ready, {} waiting",
+        list.pcs.len(),
+        list.count,
+        list.ready_count,
+        list.waiting_count
+    );
+    for s in &list.pcs {
+        println!(
+            "  {}: {}/{} copies in use ({}, {} running, {} ready tasks){} · {}",
+            s.name,
+            s.used,
+            s.max_copies,
+            if s.online { "online" } else { "offline" },
+            s.running_copies,
+            s.pending_tasks,
+            if s.full { " · FULL" } else { "" },
+            if s.free == 1 {
+                "1 free slot".to_string()
+            } else {
+                format!("{} free slots", s.free)
+            }
+        );
+    }
+    if list.entries.is_empty() {
+        println!("  No created tasks in the waiting list.");
+    } else {
+        for e in &list.entries {
+            match e.status.as_str() {
+                "ready" => println!(
+                    "  #{} {}  ready on {}  {}  {}  account {} · {}",
+                    e.position,
+                    e.task_id,
+                    e.pc_name.as_deref().unwrap_or("-"),
+                    e.project,
+                    e.action,
+                    e.account,
+                    e.reason
+                ),
+                _ => println!(
+                    "  #{} {}  waits #{}  {}  {}  account {} · {}",
+                    e.position,
+                    e.task_id,
+                    e.waiting_position.unwrap_or(e.position),
+                    e.project,
+                    e.action,
+                    e.account,
+                    e.reason
+                ),
+            }
+            for n in e.next_actions.iter().take(3) {
+                println!("      next: {}", n);
+            }
+        }
+    }
+    println!("  {}", list.note);
 }
 
 fn cmd_task_list(args: &[String]) -> i32 {
