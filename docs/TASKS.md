@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 3/22 | 26.5 | 2 d | 13% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (19 tasks, 10.9 required days)
+## Ready - pull next (17 tasks, 9.9 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -128,16 +128,6 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Size:** S - 0.3 focused days - **Owner:** human - **Milestone:** M2 Drive view (default) - **Epic:** E1 Ownership and registry
 - **Needs:** D2..D8, D11, D15 - **After:** none
 - **Done when:** Section 9 has no Open row except gated ones; D15 confirmed
-
-### [ ] T106 - Local edit mode: explicit checkout, clear sync-back state, guarded sync
-- **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy - **optional**
-- **Needs:** FR-X6 - **After:** T103
-- **Done when:** Two writers never overlap; sync is visible
-
-### [ ] T113 - Waiting list: cap per PC, one list across PCs, human starts each item
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
-- **Needs:** FR-F5 - **After:** T112
-- **Done when:** 5th task waits; nothing auto-starts
 
 ### [ ] T118 - ToS gate: ask Freebuff in writing about cross-person PC sharing; record answer
 - **Size:** S - 0.3 focused days - **Owner:** human - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
@@ -189,11 +179,21 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (0 tasks, 0 required days)
+## Doing - one per agent (2 tasks, 1 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-_No cards here._
+### [ ] T106 - Local edit mode: explicit checkout, clear sync-back state, guarded sync
+- **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy - **optional**
+- **Needs:** FR-X6 - **After:** T103
+- **Claimed by:** local-1 since 2026-12-16
+- **Done when:** Two writers never overlap; sync is visible
+
+### [ ] T113 - Waiting list: cap per PC, one list across PCs, human starts each item
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
+- **Needs:** FR-F5 - **After:** T112
+- **Claimed by:** local-2 since 2026-12-16
+- **Done when:** 5th task waits; nothing auto-starts
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 

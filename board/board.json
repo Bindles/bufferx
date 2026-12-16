@@ -1727,14 +1727,16 @@
       "epic": "E6",
       "ms": "M7",
       "req": "FR-X6",
-      "status": "todo",
+      "status": "doing",
       "days": 2,
       "owner": "agent",
       "deps": [
         "T103"
       ],
       "done_when": "Two writers never overlap; sync is visible",
-      "optional": true
+      "optional": true,
+      "claimed_by": "local-1",
+      "claimed_at": "2026-12-16"
     },
     {
       "id": "T107",
@@ -1845,13 +1847,15 @@
       "epic": "E8",
       "ms": "M8",
       "req": "FR-F5",
-      "status": "todo",
+      "status": "doing",
       "days": 1,
       "owner": "agent",
       "deps": [
         "T112"
       ],
-      "done_when": "5th task waits; nothing auto-starts"
+      "done_when": "5th task waits; nothing auto-starts",
+      "claimed_by": "local-2",
+      "claimed_at": "2026-12-16"
     },
     {
       "id": "T114",
