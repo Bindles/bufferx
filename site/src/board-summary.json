@@ -1,10 +1,10 @@
 {
   "updated": "2026-12-15",
-  "tasks_done": 69,
+  "tasks_done": 72,
   "tasks_total": 189,
-  "percent_tasks_done": 36.5,
-  "days_done": 73.5,
-  "days_remaining": 136.1,
+  "percent_tasks_done": 38.1,
+  "days_done": 79.0,
+  "days_remaining": 130.6,
   "milestones_done": 1,
   "milestones_total": 13,
   "milestones": [
@@ -67,18 +67,18 @@
     {
       "id": "M7",
       "name": "Transfers and live copy",
-      "tasks_done": 6,
+      "tasks_done": 7,
       "tasks": 17,
-      "days_remaining": 14.5,
-      "percent": 37.0
+      "days_remaining": 12.5,
+      "percent": 45.7
     },
     {
       "id": "M8",
       "name": "Fleet and shares",
-      "tasks_done": 1,
+      "tasks_done": 2,
       "tasks": 13,
-      "days_remaining": 15.3,
-      "percent": 11.6
+      "days_remaining": 13.3,
+      "percent": 23.1
     },
     {
       "id": "M9",
@@ -91,10 +91,10 @@
     {
       "id": "M11",
       "name": "Release",
-      "tasks_done": 1,
+      "tasks_done": 2,
       "tasks": 9,
-      "days_remaining": 7.2,
-      "percent": 6.5
+      "days_remaining": 5.7,
+      "percent": 26.0
     },
     {
       "id": "M12",

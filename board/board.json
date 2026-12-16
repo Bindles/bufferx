@@ -1573,7 +1573,7 @@
       "epic": "E6",
       "ms": "M7",
       "req": "FR-T12",
-      "status": "doing",
+      "status": "done",
       "days": 2,
       "owner": "agent",
       "deps": [
@@ -1582,7 +1582,8 @@
       ],
       "done_when": "Second transfer sends only deltas",
       "claimed_by": "local-1",
-      "claimed_at": "2026-12-16"
+      "claimed_at": "2026-12-16",
+      "done_at": "2026-12-16"
     },
     {
       "id": "T098",
@@ -1759,7 +1760,7 @@
       "epic": "E8",
       "ms": "M8",
       "req": "FR-R9, FR-F2",
-      "status": "doing",
+      "status": "done",
       "days": 2,
       "owner": "agent",
       "deps": [
@@ -1767,7 +1768,8 @@
       ],
       "done_when": "One list shows every PC, copy and state",
       "claimed_by": "local-2",
-      "claimed_at": "2026-12-16"
+      "claimed_at": "2026-12-16",
+      "done_at": "2026-12-16"
     },
     {
       "id": "T110",
@@ -2107,7 +2109,7 @@
       "epic": "E10",
       "ms": "M11",
       "req": "FR-N5, FR-S5, FR-S7",
-      "status": "doing",
+      "status": "done",
       "days": 1.5,
       "owner": "agent",
       "deps": [
@@ -2115,7 +2117,8 @@
       ],
       "done_when": "New PC ready in 20 minutes; projects survive uninstall",
       "claimed_by": "local-3",
-      "claimed_at": "2026-12-16"
+      "claimed_at": "2026-12-16",
+      "done_at": "2026-12-16"
     },
     {
       "id": "T134",
