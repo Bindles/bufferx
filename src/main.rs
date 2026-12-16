@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, archive_transfer, audit, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, router, server, store, tasks, tools, transfer_plan, transfer_speed, transfer_verify, where_engine};
+use fbx::{agent, archive_transfer, audit, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hooks, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, router, server, store, tasks, tools, transfer_plan, transfer_speed, transfer_verify, where_engine};
 use std::path::PathBuf;
 use std::process::exit;
 use std::time::Instant;
@@ -43,6 +43,7 @@ fn run(args: &[String]) -> i32 {
         Some("live-copy") | Some("copy-record") => cmd_live_copy(&args[1..]),
         Some("policy") => cmd_policy(&args[1..]),
         Some("tools") => cmd_tools(&args[1..]),
+        Some("hooks") | Some("hook") => cmd_hooks(&args[1..]),
         Some("needs") => cmd_needs(&args[1..]),
         Some("where") => cmd_where(&args[1..]),
         Some("route") => cmd_route(&args[1..]),
@@ -146,6 +147,11 @@ Usage:
   fbx policy <project> shared [account,...]
                                      share with an allow-list (no accounts = all accounts)
   fbx tools [--refresh] [--json]    scan installed tools, OS, RAM and disk; store the scan with time
+  fbx hooks [--json]                 list supported Freebuff hooks with source and checked date
+  fbx hooks --check [--json]         compare the app signature/version; exit 1 when a recheck is due
+  fbx hooks --confirm                record a fresh check after a Freebuff app update
+  fbx hooks --disable <id> --reason TEXT | --enable <id>
+                                     turn off only one broken hook's feature
   fbx needs <project> [--json]       show detected and manual project needs
   fbx needs <project> add <tool>     add a required tool
   fbx needs <project> remove <tool>  remove a detected or added tool
@@ -4609,6 +4615,201 @@ fn cmd_task_cancel(args: &[String]) -> i32 {
         println!("{}", serde_json::json!({"ok": true, "task": task}));
     } else {
         println!("Task {} cancelled", task.id);
+    }
+    0
+}
+
+fn cmd_hooks(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut check = false;
+    let mut confirm = false;
+    let mut disable_id: Option<String> = None;
+    let mut enable_id: Option<String> = None;
+    let mut reason = String::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--json" => json_out = true,
+            "--check" => check = true,
+            "--confirm" => confirm = true,
+            "--disable" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => disable_id = Some(v.clone()),
+                    None => {
+                        eprintln!("--disable needs a hook id");
+                        return 2;
+                    }
+                }
+            }
+            "--enable" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => enable_id = Some(v.clone()),
+                    None => {
+                        eprintln!("--enable needs a hook id");
+                        return 2;
+                    }
+                }
+            }
+            "--reason" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => reason = v.clone(),
+                    None => {
+                        eprintln!("--reason needs some text");
+                        return 2;
+                    }
+                }
+            }
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    let hooks = hooks::registry();
+    if let Err(e) = hooks::validate_registry(&hooks) {
+        eprintln!("{}", e);
+        return 1;
+    }
+    let mut state = hooks::load();
+    let now = store::now();
+    if let Some(id) = disable_id {
+        if let Err(e) = hooks::disable(&mut state, &id, &reason) {
+            eprintln!("{}", e);
+            return 1;
+        }
+        if let Err(e) = hooks::save(&state) {
+            eprintln!("{}", e);
+            return 1;
+        }
+        let disabled = hooks::disabled_features(&state);
+        if json_out {
+            println!(
+                "{}",
+                serde_json::json!({"ok": true, "disabled": id, "reason": reason.trim(), "disabled_features": disabled})
+            );
+        } else {
+            println!("Hook {} disabled: {}", id, reason.trim());
+            println!(
+                "Disabled features: {}",
+                if disabled.is_empty() { "none".to_string() } else { disabled.join(", ") }
+            );
+        }
+        return 0;
+    }
+    if let Some(id) = enable_id {
+        let was = match hooks::enable(&mut state, &id) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("{}", e);
+                return 1;
+            }
+        };
+        if let Err(e) = hooks::save(&state) {
+            eprintln!("{}", e);
+            return 1;
+        }
+        let disabled = hooks::disabled_features(&state);
+        if json_out {
+            println!(
+                "{}",
+                serde_json::json!({"ok": true, "enabled": id, "changed": was, "disabled_features": disabled})
+            );
+        } else if was {
+            println!("Hook {} enabled", id);
+        } else {
+            println!("Hook {} was not disabled", id);
+        }
+        return 0;
+    }
+    let current = hooks::app_fingerprint();
+    if confirm {
+        if let Err(e) = hooks::confirm_recheck(&mut state, &hooks, &current, now) {
+            eprintln!("{}", e);
+            return 1;
+        }
+        if let Err(e) = hooks::save(&state) {
+            eprintln!("{}", e);
+            return 1;
+        }
+        if json_out {
+            println!(
+                "{}",
+                serde_json::json!({"ok": true, "app": current, "checked": hooks.len(), "checked_at": state.checked.values().next().cloned().unwrap_or_default()})
+            );
+        } else {
+            println!(
+                "Recorded a fresh check for {} hook(s); app version {}",
+                hooks.len(),
+                if current.version.is_empty() { "unknown" } else { current.version.as_str() }
+            );
+        }
+        return 0;
+    }
+    if check {
+        let outcome = hooks::check_app(&mut state, &hooks, &current, now);
+        if outcome.baseline_recorded {
+            if let Err(e) = hooks::save(&state) {
+                eprintln!("{}", e);
+                return 1;
+            }
+        }
+        if json_out {
+            println!(
+                "{}",
+                serde_json::json!({"ok": !outcome.update_detected, "outcome": outcome, "app": current, "disabled_features": hooks::disabled_features(&state)})
+            );
+        } else {
+            println!("{}", outcome.message);
+            if outcome.update_detected {
+                for h in &hooks {
+                    println!("  recheck: {} ({})", h.id, h.source);
+                }
+            }
+        }
+        return if outcome.update_detected { 1 } else { 0 };
+    }
+    let update = hooks::update_detected(&state, &current);
+    let views = hooks::views(&state);
+    let disabled = hooks::disabled_features(&state);
+    if json_out {
+        println!(
+            "{}",
+            serde_json::json!({"ok": true, "app": current, "update_detected": update, "disabled_features": disabled, "hooks": views})
+        );
+    } else {
+        println!("Supported Freebuff hooks ({}):", views.len());
+        for v in &views {
+            println!("- {} [{} / {}] {}", v.id, v.kind, v.feature, v.name);
+            println!("  value: {}", v.value);
+            println!("  use: {}", v.use_text);
+            println!("  source: {} ({})", v.source, v.basis);
+            println!(
+                "  checked: {}{}",
+                v.checked,
+                if v.disabled_reason.is_empty() {
+                    String::new()
+                } else {
+                    format!(" | DISABLED: {}", v.disabled_reason)
+                }
+            );
+        }
+        if update {
+            println!("Recheck needed: the Freebuff app changed since the last check. Recheck the hooks, then run `fbx hooks --confirm`.");
+        } else if state.app_signature.is_empty() && state.app_version.is_empty() {
+            println!("No app baseline yet. Run `fbx hooks --check` to record it.");
+        } else {
+            println!(
+                "App matches the last check ({}).",
+                if state.app_version.is_empty() { "version unknown" } else { state.app_version.as_str() }
+            );
+        }
+        if !disabled.is_empty() {
+            println!("Disabled features: {}", disabled.join(", "));
+        }
     }
     0
 }
