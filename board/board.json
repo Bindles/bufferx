@@ -2779,7 +2779,7 @@
       "epic": "E14",
       "ms": "M13",
       "req": "FR-K13",
-      "status": "doing",
+      "status": "blocked",
       "days": 1,
       "owner": "agent",
       "deps": [
@@ -2788,7 +2788,8 @@
       ],
       "done_when": "Long run passes with stable memory and no stuck jobs",
       "claimed_by": "local-buffy",
-      "claimed_at": "2026-12-16"
+      "claimed_at": "2026-12-16",
+      "blocked_reason": "Needs an uninterrupted 8-hour run with 4 real signed-in running Freebuff profiles and the user present; safe unsigned harness tools/soak.js is ready and the 100-job short run passed"
     },
     {
       "id": "T176",
