@@ -50,6 +50,7 @@ fn run(args: &[String]) -> i32 {
         Some("files") => cmd_files(&args[1..]),
         Some("net") | Some("network") => cmd_net(&args[1..]),
         Some("pcs") => cmd_pcs(&args[1..]),
+        Some("pair") => cmd_pair(&args[1..]),
         Some("job") | Some("jobs") => cmd_job(&args[1..]),
         Some("label") => cmd_label(&args[1..]),
         Some("health") => cmd_health(),
@@ -156,16 +157,23 @@ Usage:
   fbx serve [coordinator] [panel options]
                                      same as fbx panel: one binary runs agent or coordinator
   fbx serve agent [--coord http://PC:8787] [--id NAME] [--name NAME]
-                  [--tags rust,node] [--token T] [--scan] [--root DIR]
+                  [--tags rust,node] [--token T] [--join-token J] [--scan] [--root DIR]
                                      same as fbx agent: join a panel as a worker
-  fbx agent [--coord http://PC:8787] [--id NAME] [--name NAME] [--tags rust,node] [--token T] [--scan]
-                                     join another PC's panel as a worker
+  fbx agent [--coord http://PC:8787] [--id NAME] [--name NAME] [--tags rust,node] [--token T]
+            [--join-token J] [--scan]
+                                     join another PC's panel as a paired worker
   fbx files scan [folder...]         map files on this PC (default: its projects)
   fbx files find <text>              search files across all mapped PCs
   fbx net [--scan] [--json] [--ping IP]
                                      show PCs and phones on this network
   fbx pcs [--json] [--url URL] [--token T]
                                      one list of every PC on the panel: state, copies, sizes, last sync
+  fbx pair [list] [--json] [--url URL] [--token T]
+                                     show paired PCs and open join tokens
+  fbx pair token [--ttl SECS] [--json]
+                                     make a one-time join token for another PC
+  fbx pair revoke <pc> [--json]
+                                     revoke a paired PC; its token is refused and it drops from the PC list
   fbx job add <command> [--title T] [--target auto|PC] [--require rust] [--root DIR]
               [--send-files] [--url http://127.0.0.1:8787] [--token T]
                                      queue a human-started job on the panel
@@ -4402,6 +4410,7 @@ fn cmd_agent(args: &[String]) -> i32 {
         id: files::local_pc_id(),
         name: String::new(),
         token: std::env::var("FBX_TOKEN").unwrap_or_default(),
+        join_token: std::env::var("FBX_JOIN_TOKEN").unwrap_or_default(),
         tags: Vec::new(),
         scan: false,
         roots: Vec::new(),
@@ -4433,6 +4442,12 @@ fn cmd_agent(args: &[String]) -> i32 {
                     opts.token = v.clone();
                 }
             }
+            "--join-token" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    opts.join_token = v.clone();
+                }
+            }
             "--tags" => {
                 i += 1;
                 if let Some(v) = args.get(i) {
@@ -4446,6 +4461,9 @@ fn cmd_agent(args: &[String]) -> i32 {
                     opts.roots.push(v.clone());
                     opts.scan = true;
                 }
+            }
+            other if other.starts_with("--join-token=") => {
+                opts.join_token = other["--join-token=".len()..].to_string();
             }
             other => {
                 eprintln!("unexpected argument: {}", other);
@@ -4461,6 +4479,161 @@ fn cmd_agent(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+fn cmd_pair(args: &[String]) -> i32 {
+    let mut sub = String::new();
+    let mut pc = String::new();
+    let mut url = std::env::var("FBX_URL").unwrap_or_else(|_| "http://127.0.0.1:8787".into());
+    let mut token = std::env::var("FBX_TOKEN").unwrap_or_default();
+    let mut ttl: Option<u64> = None;
+    let mut as_json = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--json" => as_json = true,
+            "--url" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    url = v.clone();
+                }
+            }
+            "--token" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    token = v.clone();
+                }
+            }
+            "--ttl" => {
+                i += 1;
+                match args.get(i).and_then(|v| v.parse::<u64>().ok()) {
+                    Some(v) if v > 0 => ttl = Some(v),
+                    _ => {
+                        eprintln!("--ttl needs a number of seconds");
+                        return 2;
+                    }
+                }
+            }
+            other if other.starts_with("--url=") => url = other["--url=".len()..].to_string(),
+            other if other.starts_with("--token=") => token = other["--token=".len()..].to_string(),
+            other if other.starts_with("--ttl=") => {
+                match other["--ttl=".len()..].parse::<u64>() {
+                    Ok(v) if v > 0 => ttl = Some(v),
+                    _ => {
+                        eprintln!("--ttl needs a number of seconds");
+                        return 2;
+                    }
+                }
+            }
+            other if other.starts_with('-') => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => {
+                if sub.is_empty() {
+                    sub = other.to_string();
+                } else if pc.is_empty() {
+                    pc = other.to_string();
+                } else {
+                    eprintln!("unexpected argument: {}", other);
+                    return 2;
+                }
+            }
+        }
+        i += 1;
+    }
+    if sub.is_empty() || sub == "list" || sub == "status" {
+        sub = "list".into();
+    }
+    if token.trim().is_empty() {
+        token = saved_panel_token();
+    }
+    let tok = if token.trim().is_empty() { None } else { Some(token.trim()) };
+    let base = url.trim_end_matches('/');
+    let resp = match sub.as_str() {
+        "list" => server::http_get(&format!("{}/api/pair", base), tok),
+        "token" => {
+            let body = match ttl {
+                Some(v) => serde_json::json!({"ttl_secs": v}),
+                None => serde_json::json!({}),
+            };
+            server::http_post(&format!("{}/api/pair/token", base), &body, tok)
+        }
+        "revoke" => {
+            if pc.trim().is_empty() {
+                eprintln!("usage: fbx pair revoke <pc> [--json] [--url URL] [--token T]");
+                return 2;
+            }
+            let body = serde_json::json!({"pc": pc.trim()});
+            server::http_post(&format!("{}/api/pair/revoke", base), &body, tok)
+        }
+        other => {
+            eprintln!("unknown pair command: {} (use: list, token, revoke <pc>)", other);
+            return 2;
+        }
+    };
+    match resp {
+        Ok((200, v)) => {
+            if as_json {
+                match serde_json::to_string_pretty(&v) {
+                    Ok(s) => println!("{}", s),
+                    Err(e) => {
+                        eprintln!("cannot format pairing: {}", e);
+                        return 1;
+                    }
+                }
+                return 0;
+            }
+            match sub.as_str() {
+                "list" => {
+                    let paired = v.get("paired").and_then(|x| x.as_array()).cloned().unwrap_or_default();
+                    let tokens = v.get("join_tokens_count").and_then(|x| x.as_u64()).unwrap_or(0);
+                    let revoked = v.get("revoked_count").and_then(|x| x.as_u64()).unwrap_or(0);
+                    println!(
+                        "Bufferx pairing: {} paired PC(s) · {} open join token(s) · {} revoked",
+                        paired.len(), tokens, revoked
+                    );
+                    for p in paired {
+                        let id = p.get("id").and_then(|x| x.as_str()).unwrap_or("");
+                        let name = p.get("name").and_then(|x| x.as_str()).unwrap_or(id);
+                        let at = p.get("paired_at").and_then(|x| x.as_u64()).unwrap_or(0);
+                        println!("  {} ({})  paired {}", name, id, audit::format_time(at));
+                    }
+                    if paired_count_is_zero(&v) {
+                        println!("  No paired PCs yet. Run `fbx pair token` and start the agent with --join-token.");
+                    }
+                }
+                "token" => {
+                    let t = v.get("token").and_then(|x| x.as_str()).unwrap_or("");
+                    let cmd = v.get("command").and_then(|x| x.as_str()).unwrap_or("");
+                    let mins = v.get("expires_in").and_then(|x| x.as_u64()).unwrap_or(0) / 60;
+                    println!("One-time join token (valid about {} min):", mins.max(1));
+                    println!("  {}", t);
+                    println!("On the other PC run:");
+                    println!("  {}", cmd);
+                }
+                "revoke" => {
+                    let msg = v.get("message").and_then(|x| x.as_str()).unwrap_or("revoked");
+                    println!("{}", msg);
+                }
+                _ => {}
+            }
+            0
+        }
+        Ok((s, v)) => {
+            let msg = v.get("error").and_then(|x| x.as_str()).unwrap_or("request refused");
+            eprintln!("pair request refused (status {}): {}", s, msg);
+            1
+        }
+        Err(e) => {
+            eprintln!("cannot reach the panel at {}: {}", base, e);
+            1
+        }
+    }
+}
+
+fn paired_count_is_zero(v: &serde_json::Value) -> bool {
+    v.get("paired_count").and_then(|x| x.as_u64()).unwrap_or(0) == 0
 }
 
 fn cmd_files(args: &[String]) -> i32 {

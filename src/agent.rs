@@ -3,6 +3,7 @@
 use crate::discover;
 use crate::files;
 use crate::jobs::{self, JobPacket};
+use crate::pairing;
 use crate::pcstats;
 use crate::server;
 use crate::transfers;
@@ -19,6 +20,8 @@ pub struct AgentOptions {
     pub id: String,
     pub name: String,
     pub token: String,
+    /// One-time join token from the panel (`fbx pair token` or a join link).
+    pub join_token: String,
     pub tags: Vec<String>,
     pub scan: bool,
     pub roots: Vec<String>,
@@ -84,13 +87,19 @@ fn register(
     pc: &discover::Pc,
     tags: &[String],
     token: &str,
+    pair_token: &str,
     fresh: bool,
     stats: &pcstats::PcStats,
 ) -> Result<(), String> {
     let probe = crate::probe::probe_and_save().ok();
     let capacity = jobs::PcCapacity::from_env();
     let body = register_body(id, name, pc, tags, stats, probe.as_ref(), &capacity, fresh);
-    match server::http_post(&format!("{}/api/agent/register", coord), &body, Some(token)) {
+    match server::http_post_pair(
+        &format!("{}/api/agent/register", coord),
+        &body,
+        Some(token),
+        Some(pair_token),
+    ) {
         Ok((200, _)) => Ok(()),
         Ok((s, v)) => Err(format!(
             "status {}: {}",
@@ -101,7 +110,7 @@ fn register(
     }
 }
 
-fn heartbeat_loop(coord: &str, id: &str, token: &str, stop: &AtomicBool) {
+fn heartbeat_loop(coord: &str, id: &str, token: &str, pair_token: &str, stop: &AtomicBool) {
     let mut sampler = pcstats::Sampler::new();
     while !stop.load(Ordering::Relaxed) {
         let body = json!({
@@ -111,7 +120,18 @@ fn heartbeat_loop(coord: &str, id: &str, token: &str, stop: &AtomicBool) {
             "profiles": server::local_profile_snapshots(),
             "probe": crate::probe::load().ok()
         });
-        let _ = server::http_post(&format!("{}/api/agent/heartbeat", coord), &body, Some(token));
+        match server::http_post_pair(
+            &format!("{}/api/agent/heartbeat", coord),
+            &body,
+            Some(token),
+            Some(pair_token),
+        ) {
+            Ok((401, _)) | Ok((403, _)) => {
+                stop.store(true, Ordering::Relaxed);
+                return;
+            }
+            _ => {}
+        }
         for _ in 0..50 {
             if stop.load(Ordering::Relaxed) {
                 return;
@@ -121,10 +141,15 @@ fn heartbeat_loop(coord: &str, id: &str, token: &str, stop: &AtomicBool) {
     }
 }
 
-fn push_files(coord: &str, id: &str, roots: &[String], token: &str) {
+fn push_files(coord: &str, id: &str, roots: &[String], token: &str, pair_token: &str) {
     match files::scan_for_pc(id, roots) {
         Ok(map) => match serde_json::to_value(&map) {
-            Ok(v) => match server::http_post(&format!("{}/api/agent/files", coord), &v, Some(token)) {
+            Ok(v) => match server::http_post_pair(
+                &format!("{}/api/agent/files", coord),
+                &v,
+                Some(token),
+                Some(pair_token),
+            ) {
                 Ok((200, resp)) => println!(
                     "files: sent {} file(s) in {} folder(s)",
                     resp.get("files").and_then(|x| x.as_u64()).unwrap_or(0),
@@ -171,10 +196,17 @@ fn read_transfer_file(path: &str) -> Result<Vec<u8>, String> {
     fs::read(&pb).map_err(|e| format!("cannot read {}: {}", pb.display(), e))
 }
 
-fn post_agent_reply(coord: &str, token: &str, path: &str, body: &serde_json::Value, what: &str) {
+fn post_agent_reply(
+    coord: &str,
+    token: &str,
+    pair_token: &str,
+    path: &str,
+    body: &serde_json::Value,
+    what: &str,
+) {
     let url = format!("{}{}", coord, path);
     for attempt in 0..4 {
-        match server::http_post(&url, body, Some(token)) {
+        match server::http_post_pair(&url, body, Some(token), Some(pair_token)) {
             Ok((200, _)) => return,
             Ok((s, v)) => {
                 if s < 500 {
@@ -214,6 +246,46 @@ pub fn run_agent(opts: AgentOptions) -> Result<(), String> {
     }
     let mut sampler = pcstats::Sampler::new();
     let initial_stats = sampler.sample();
+    // A saved PC token lets an agent restart without a new join link. With no
+    // saved token, pair once with the one-time join token from the panel.
+    let pc_token = match pairing::load_agent_token(&coord, &id) {
+        Some(t) => t,
+        None => {
+            if opts.join_token.trim().is_empty() {
+                return Err(format!(
+                    "this PC ({}) is not paired with {}. On the panel PC run `fbx pair token`, then start the agent with `--join-token <token>` (or open a fresh Pair a PC link).",
+                    id, coord
+                ));
+            }
+            let body = json!({"id": id, "name": name, "join_token": opts.join_token.trim()});
+            match server::http_post(&format!("{}/api/agent/pair", coord), &body, Some(&opts.token)) {
+                Ok((200, v)) => {
+                    let tok = v
+                        .get("pc_token")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    if tok.is_empty() {
+                        return Err("coordinator did not return a pairing token".into());
+                    }
+                    if let Err(e) = pairing::save_agent_token(&coord, &id, &tok) {
+                        eprintln!("warning: cannot save pairing for later restarts: {}", e);
+                    }
+                    println!("paired with coordinator");
+                    tok
+                }
+                Ok((s, v)) => {
+                    return Err(format!(
+                        "pairing refused (status {}): {}",
+                        s,
+                        v.get("error").and_then(|x| x.as_str()).unwrap_or("pairing refused")
+                    ));
+                }
+                Err(e) => return Err(format!("cannot pair with coordinator: {}", e)),
+            }
+        }
+    };
     println!(
         "agent {} ({}): coordinator {} | tags: {}",
         id,
@@ -227,8 +299,21 @@ pub fn run_agent(opts: AgentOptions) -> Result<(), String> {
     let hb_stop = Arc::new(AtomicBool::new(false));
     let mut hb_started = false;
     loop {
+        if hb_stop.load(Ordering::Relaxed) {
+            return Err("coordinator refused this PC: its pairing was revoked or the token is no longer valid.".into());
+        }
         if !registered {
-            match register(&coord, &id, &name, &d.pc, &tags, &opts.token, fresh, &initial_stats) {
+            match register(
+                &coord,
+                &id,
+                &name,
+                &d.pc,
+                &tags,
+                &opts.token,
+                &pc_token,
+                fresh,
+                &initial_stats,
+            ) {
                 Ok(_) => {
                     registered = true;
                     fresh = false;
@@ -237,12 +322,16 @@ pub fn run_agent(opts: AgentOptions) -> Result<(), String> {
                         let coord = coord.clone();
                         let id = id.clone();
                         let token = opts.token.clone();
+                        let pair_token = pc_token.clone();
                         let stop = hb_stop.clone();
-                        thread::spawn(move || heartbeat_loop(&coord, &id, &token, &stop));
+                        thread::spawn(move || heartbeat_loop(&coord, &id, &token, &pair_token, &stop));
                         hb_started = true;
                     }
                 }
                 Err(e) => {
+                    if e.starts_with("status 401") || e.starts_with("status 403") {
+                        return Err(format!("coordinator refused this PC: {}", e));
+                    }
                     eprintln!("cannot register: {}; retrying in 3s", e);
                     thread::sleep(Duration::from_secs(3));
                     continue;
@@ -251,10 +340,15 @@ pub fn run_agent(opts: AgentOptions) -> Result<(), String> {
         }
         if opts.scan && crate::store::now().saturating_sub(last_scan) >= 300 {
             last_scan = crate::store::now();
-            push_files(&coord, &id, &opts.roots, &opts.token);
+            push_files(&coord, &id, &opts.roots, &opts.token, &pc_token);
         }
         let poll_body = json!({"id": id});
-        match server::http_post(&format!("{}/api/agent/poll", coord), &poll_body, Some(&opts.token)) {
+        match server::http_post_pair(
+            &format!("{}/api/agent/poll", coord),
+            &poll_body,
+            Some(&opts.token),
+            Some(&pc_token),
+        ) {
             Ok((204, _)) => {
                 thread::sleep(Duration::from_millis(650));
             }
@@ -280,10 +374,11 @@ pub fn run_agent(opts: AgentOptions) -> Result<(), String> {
                         "chars": if ok { chars } else { 0 },
                         "error": err
                     });
-                    if let Err(e) = server::http_post(
+                    if let Err(e) = server::http_post_pair(
                         &format!("{}/api/agent/clipboard/result", coord),
                         &body,
                         Some(&opts.token),
+                        Some(&pc_token),
                     ) {
                         eprintln!("cannot send clipboard result: {}", e);
                     }
@@ -310,7 +405,7 @@ pub fn run_agent(opts: AgentOptions) -> Result<(), String> {
                         Err(e) => (false, String::new(), e),
                     };
                     let body = json!({"id": rid, "pc": id, "ok": ok, "text": text, "error": err});
-                    post_agent_reply(&coord, &opts.token, "/api/agent/clipboard/data", &body, "clipboard reply");
+                    post_agent_reply(&coord, &opts.token, &pc_token, "/api/agent/clipboard/data", &body, "clipboard reply");
                     continue;
                 }
                 if let Some(t) = v.get("transfer") {
@@ -337,7 +432,7 @@ pub fn run_agent(opts: AgentOptions) -> Result<(), String> {
                             json!({"pc": id, "id": tid, "ok": false, "saved_path": "", "error": e})
                         }
                     };
-                    post_agent_reply(&coord, &opts.token, "/api/agent/transfer/result", &body, "file result");
+                    post_agent_reply(&coord, &opts.token, &pc_token, "/api/agent/transfer/result", &body, "file result");
                     continue;
                 }
                 if let Some(t) = v.get("transfer_pull") {
@@ -359,7 +454,7 @@ pub fn run_agent(opts: AgentOptions) -> Result<(), String> {
                             json!({"pc": id, "id": tid, "ok": false, "data": "", "error": e})
                         }
                     };
-                    post_agent_reply(&coord, &opts.token, "/api/agent/transfer/data", &body, "file data");
+                    post_agent_reply(&coord, &opts.token, &pc_token, "/api/agent/transfer/data", &body, "file data");
                     continue;
                 }
                 if let Some(pa) = v.get("profile_action") {
@@ -383,7 +478,7 @@ pub fn run_agent(opts: AgentOptions) -> Result<(), String> {
                         "message": message,
                         "profiles": server::local_profile_snapshots()
                     });
-                    post_agent_reply(&coord, &opts.token, "/api/agent/profile/result", &body, "profile action result");
+                    post_agent_reply(&coord, &opts.token, &pc_token, "/api/agent/profile/result", &body, "profile action result");
                     continue;
                 }
                 let packet: JobPacket = match serde_json::from_value(v) {
@@ -408,7 +503,12 @@ pub fn run_agent(opts: AgentOptions) -> Result<(), String> {
                 match serde_json::to_value(&res) {
                     Ok(body) => {
                         for attempt in 0..5u32 {
-                            match server::http_post(&format!("{}/api/agent/result", coord), &body, Some(&opts.token)) {
+                            match server::http_post_pair(
+                                &format!("{}/api/agent/result", coord),
+                                &body,
+                                Some(&opts.token),
+                                Some(&pc_token),
+                            ) {
                                 Ok((200, _)) => {
                                     delivered = true;
                                     break;
@@ -438,11 +538,11 @@ pub fn run_agent(opts: AgentOptions) -> Result<(), String> {
                 }
             }
             Ok((s, v)) => {
-                eprintln!(
-                    "poll refused ({}): {}; re-registering in 2s",
-                    s,
-                    v.get("error").and_then(|x| x.as_str()).unwrap_or("")
-                );
+                let msg = v.get("error").and_then(|x| x.as_str()).unwrap_or("");
+                if s == 401 || s == 403 {
+                    return Err(format!("coordinator refused this PC (status {}): {}", s, msg));
+                }
+                eprintln!("poll refused ({}): {}; re-registering in 2s", s, msg);
                 registered = false;
                 thread::sleep(Duration::from_secs(2));
             }
