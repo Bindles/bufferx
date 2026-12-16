@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, archive_transfer, audit, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, server, store, tasks, tools, transfer_plan, transfer_speed, where_engine};
+use fbx::{agent, archive_transfer, audit, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, server, store, tasks, tools, transfer_plan, transfer_speed, transfer_verify, where_engine};
 use std::path::PathBuf;
 use std::process::exit;
 use std::time::Instant;
@@ -36,6 +36,7 @@ fn run(args: &[String]) -> i32 {
         Some("transfer-git") | Some("transfergit") => cmd_transfer_git(&args[1..]),
         Some("transfer-archive") | Some("transferarchive") => cmd_transfer_archive(&args[1..]),
         Some("transfer-delta") | Some("transferdelta") => cmd_transfer_delta(&args[1..]),
+        Some("verify-transfer") | Some("verifytransfer") | Some("transfer-verify") | Some("transferverify") => cmd_verify_transfer(&args[1..]),
         Some("transfer-direct") | Some("transferdirect") => cmd_transfer_direct(&args[1..]),
         Some("snapshot") | Some("snapshots") => cmd_snapshot(&args[1..]),
         Some("speed") | Some("transfer-speed") => cmd_speed(&args[1..]),
@@ -101,6 +102,8 @@ Usage:
                                      dry run or apply a zip/7z archive with excludes and checksums
   fbx transfer-delta <project> [--from <path>] --to <path> [--apply] [--json]
                                      copy once, then send only new or changed files with checksums
+  fbx verify-transfer <project> [--from <path>] --to <path> [--json]
+                                     check file count, SHA-256 checksums, git fsck and open test
   fbx transfer-direct send <project> --file <path> --to <pc> [--url URL] [--token T] [--json]
   fbx transfer-direct list|stop <id>|resume <id> [--url URL] [--token T] [--json]
                                      direct PC-to-PC pull over HTTP: resumable, progress and stop
@@ -2862,6 +2865,146 @@ fn cmd_transfer_delta(args: &[String]) -> i32 {
         );
     }
     if ready { 0 } else { 1 }
+}
+
+fn verify_transfer_usage() {
+    eprintln!("usage: fbx verify-transfer <project> [--from <path>] --to <path> [--json]");
+}
+
+fn cmd_verify_transfer(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut from: Option<String> = None;
+    let mut to: Option<String> = None;
+    let mut key: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--json" => json_out = true,
+            "--from" | "--to" => {
+                i += 1;
+                if i >= args.len() {
+                    verify_transfer_usage();
+                    return 2;
+                }
+                match a {
+                    "--from" => from = Some(args[i].clone()),
+                    _ => to = Some(args[i].clone()),
+                }
+            }
+            other if other.starts_with("--from=") => {
+                from = Some(other["--from=".len()..].to_string())
+            }
+            other if other.starts_with("--to=") => {
+                to = Some(other["--to=".len()..].to_string())
+            }
+            other if other.starts_with('-') => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => {
+                if key.is_some() {
+                    eprintln!("unexpected argument: {}", other);
+                    return 2;
+                }
+                key = Some(other.to_string());
+            }
+        }
+        i += 1;
+    }
+    let Some(project) = key else {
+        verify_transfer_usage();
+        return 2;
+    };
+    let Some(to_arg) = to else {
+        eprintln!("--to <path> is required for verify-transfer");
+        return 2;
+    };
+    let source_path = if let Some(f) = from {
+        std::path::PathBuf::from(f)
+    } else {
+        let d = discover::run();
+        for w in &d.warnings {
+            eprintln!("warning: {}", w);
+        }
+        match find_project(&d.projects, &project) {
+            Ok(p) => std::path::PathBuf::from(&p.path),
+            Err(e) => {
+                eprintln!("{}", e);
+                return 1;
+            }
+        }
+    };
+    let report = transfer_verify::verify(
+        source_path.as_path(),
+        std::path::Path::new(&to_arg),
+        &project,
+    );
+    let ok = report.ok;
+    if json_out {
+        let out = serde_json::json!({"ok": ok, "report": report});
+        match serde_json::to_string_pretty(&out) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format verification report: {}", e);
+                return 1;
+            }
+        }
+    } else {
+        println!(
+            "Transfer verification for {} ({} -> {})",
+            report.project, report.source, report.target
+        );
+        println!("  result: {}", if ok { "VERIFIED" } else { "FAILED" });
+        println!(
+            "  file count: source {}, target {} ({})",
+            report.source_files,
+            report.target_files,
+            if report.file_count_match { "match" } else { "mismatch" }
+        );
+        println!(
+            "  checksums: {} ({} file(s), {} bytes checked)",
+            if report.checksums_match { "match" } else { "mismatch" },
+            report.files_checked,
+            report.bytes_checked
+        );
+        println!(
+            "  open test: {} ({} zip archive(s) checked)",
+            if report.open_test_ok { "pass" } else { "fail" },
+            report.zip_archives_checked
+        );
+        if report.git_repo {
+            let src = if report.source_commit.is_empty() {
+                "none".to_string()
+            } else {
+                report.source_commit.chars().take(8).collect()
+            };
+            let dst = if report.target_commit.is_empty() {
+                "none".to_string()
+            } else {
+                report.target_commit.chars().take(8).collect()
+            };
+            println!(
+                "  git: fsck {}; source commit {}, target commit {}{}",
+                if report.git_fsck_ok { "ok" } else { "failed" },
+                src,
+                dst,
+                if report.git_branch.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (branch {})", report.git_branch)
+                }
+            );
+        } else {
+            println!("  git: not a Git repository");
+        }
+        if !ok {
+            println!("  stopped at: {}", report.stage);
+            println!("  error: {}", report.error);
+        }
+        println!("  {}", report.message);
+    }
+    if ok { 0 } else { 1 }
 }
 
 fn direct_transfer_usage() {
