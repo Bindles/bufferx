@@ -6,10 +6,10 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **82/189 tasks** (43.4%), **92 of 209.6 focused days** done.
-- Work left (required): **117.6 focused days** (705.6 hours at 6 h/day).
-- With a 25% buffer: **147 focused days**. At 5 focused days/week: **29.4 weeks**, finish about **2027-07-09**.
-- At 3 focused days/week: **49 weeks**, finish about **2027-11-23**.
+- Required progress: **83/189 tasks** (43.9%), **93 of 209.6 focused days** done.
+- Work left (required): **116.6 focused days** (699.6 hours at 6 h/day).
+- With a 25% buffer: **145.8 focused days**. At 5 focused days/week: **29.2 weeks**, finish about **2027-07-07**.
+- At 3 focused days/week: **48.6 weeks**, finish about **2027-11-20**.
 - Optional work: 8.6 days (7 open tasks), not counted above.
 
 ## How to use this board
@@ -68,7 +68,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | M10 | Linux agent (optional) | 0/0 | 0 | 0 | 6.6 d | 0% | Omarchy PC joins and takes a human-started task |
 | M11 | Release | 2/9 | 2 | 5.7 | - | 26% | New person reaches 1 account; demos recorded; every FR Built or Dropped |
 | M12 | Tool Hub (Workshop mode) | 3/22 | 4 | 26.5 | 2 d | 13% | On the 3060 hub: snapshot build/test, thin CLI tool and GUI desk work; fallback works; no Freebuff accounts on hub |
-| M13 | Command center | 24/29 | 20.5 | 3.5 | - | 85% | One panel shows accounts, jobs, file map, fleet and metrics; Move workflow imports accounts, tracks sign-in and file scan, and shows ready to retire the old workflow; local and agent jobs run; Apply/Discard, wait estimate and token gate pass; real two-PC LAN test remains |
+| M13 | Command center | 25/29 | 21.5 | 2.5 | - | 90% | One panel shows accounts, jobs, file map, fleet and metrics; Move workflow imports accounts, tracks sign-in and file scan, and shows ready to retire the old workflow; local and agent jobs run; Apply/Discard, wait estimate and token gate pass; real two-PC LAN test remains |
 
 ## Epics
 
@@ -88,7 +88,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E11 | Linux agent | 0/0 | 0 | 4.1 d | 0% |
 | E12 | Board and docs | 2/3 | 0.2 | - | 88% |
 | E13 | Tool Hub | 3/22 | 26.5 | 2 d | 13% |
-| E14 | Command center | 24/29 | 3.5 | - | 85% |
+| E14 | Command center | 25/29 | 2.5 | - | 90% |
 
 ## Ready - pull next (16 tasks, 8.9 required days)
 
@@ -174,15 +174,11 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (1 tasks, 1 required days)
+## Doing - one per agent (0 tasks, 0 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-### [ ] T176 - Responsive panel for phone and narrow windows; keyboard focus and grayscale check
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M13 Command center - **Epic:** E14 Command center
-- **Needs:** FR-K14 - **After:** T165
-- **Claimed by:** local-buffy since 2026-12-16
-- **Done when:** One column on a 6 inch screen; every action reachable without a mouse
+_No cards here._
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 
@@ -679,7 +675,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (83 tasks, 92 required days)
+## Done - proven (84 tasks, 93 required days)
 
 > Done when its acceptance line was true.
 
@@ -1058,6 +1054,12 @@ _No cards here._
 - **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M13 Command center - **Epic:** E14 Command center
 - **Needs:** FR-K1..K11 - **After:** T163
 - **Done when:** Docs match the shipped commands and the board regenerates with --check
+
+### [x] T176 - Responsive panel for phone and narrow windows; keyboard focus and grayscale check
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M13 Command center - **Epic:** E14 Command center
+- **Needs:** FR-K14 - **After:** T165
+- **Claimed by:** local-buffy since 2026-12-16 - done 2026-12-16
+- **Done when:** One column on a 6 inch screen; every action reachable without a mouse
 
 ### [x] T177 - Security review of token and agent endpoints: auth, replay, path traversal, command injection, log secrets
 - **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M13 Command center - **Epic:** E14 Command center

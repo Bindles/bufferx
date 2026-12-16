@@ -1,10 +1,10 @@
 {
   "updated": "2026-12-15",
-  "tasks_done": 82,
+  "tasks_done": 83,
   "tasks_total": 189,
-  "percent_tasks_done": 43.4,
-  "days_done": 92.0,
-  "days_remaining": 117.6,
+  "percent_tasks_done": 43.9,
+  "days_done": 93.0,
+  "days_remaining": 116.6,
   "milestones_done": 1,
   "milestones_total": 13,
   "milestones": [
@@ -107,10 +107,10 @@
     {
       "id": "M13",
       "name": "Command center",
-      "tasks_done": 24,
+      "tasks_done": 25,
       "tasks": 29,
-      "days_remaining": 3.5,
-      "percent": 85.4
+      "days_remaining": 2.5,
+      "percent": 89.6
     }
   ]
 }
