@@ -1,5 +1,6 @@
 //! Worker agent: registers with a coordinator and runs queued human jobs.
 
+use crate::direct_transfer;
 use crate::discover;
 use crate::files;
 use crate::jobs::{self, JobPacket};
@@ -73,7 +74,7 @@ pub fn register_body(
         "capacity": capacity,
         "version": env!("CARGO_PKG_VERSION"),
         "stats": stats,
-        "caps": [jobs::CAP_TRANSFERS, jobs::CAP_PROFILES],
+        "caps": [jobs::CAP_TRANSFERS, jobs::CAP_PROFILES, jobs::CAP_DIRECT],
         "profiles": server::local_profile_snapshots(),
         "probe": probe,
         "fresh": fresh
@@ -408,6 +409,94 @@ pub fn run_agent(opts: AgentOptions) -> Result<(), String> {
                     post_agent_reply(&coord, &opts.token, &pc_token, "/api/agent/clipboard/data", &body, "clipboard reply");
                     continue;
                 }
+                if let Some(dp) = v.get("direct_pull") {
+                    let pull: direct_transfer::DirectPull = match serde_json::from_value(dp.clone()) {
+                        Ok(p) => p,
+                        Err(e) => {
+                            eprintln!("bad direct transfer packet: {}; ignoring", e);
+                            continue;
+                        }
+                    };
+                    println!(
+                        "direct transfer {}: {} ({}) from {}",
+                        pull.id,
+                        pull.name,
+                        direct_transfer::human_bytes(pull.bytes),
+                        if pull.from.is_empty() { "source PC" } else { &pull.from }
+                    );
+                    let dir = direct_transfer::transfer_dir();
+                    let dest = transfers::downloads_dir();
+                    let mut last_report_percent = 0u64;
+                    let mut on_progress = |got: u64, total: u64| {
+                        let pct = direct_transfer::progress_percent(got, total);
+                        if pct >= last_report_percent + 1 || got == total {
+                            last_report_percent = pct;
+                            println!(
+                                "direct transfer {}: {}",
+                                pull.id,
+                                direct_transfer::progress_line(got, total)
+                            );
+                            let body = json!({
+                                "pc": id,
+                                "id": pull.id,
+                                "status": "running",
+                                "received": got,
+                                "error": ""
+                            });
+                            let _ = server::http_post_pair(
+                                &format!("{}/api/agent/direct/progress", coord),
+                                &body,
+                                Some(&opts.token),
+                                Some(&pc_token),
+                            );
+                        }
+                    };
+                    let opts_pull = direct_transfer::PullOptions {
+                        base: &coord,
+                        token: &opts.token,
+                        dir: &dir,
+                        dest_dir: &dest,
+                        local_stop: None,
+                        chunk_bytes: direct_transfer::CHUNK_BYTES,
+                    };
+                    let outcome = direct_transfer::pull_direct(&opts_pull, &pull, &mut on_progress);
+                    match outcome.status.as_str() {
+                        "done" => println!(
+                            "direct transfer {} done: {} -> {}",
+                            pull.id,
+                            direct_transfer::human_bytes(outcome.received),
+                            outcome.saved_path
+                        ),
+                        "stopped" => println!(
+                            "direct transfer {} stopped at {}; partial file kept for resume",
+                            pull.id,
+                            direct_transfer::progress_line(outcome.received, outcome.total)
+                        ),
+                        _ => eprintln!(
+                            "direct transfer {} failed at {}: {}",
+                            pull.id,
+                            direct_transfer::progress_line(outcome.received, outcome.total),
+                            outcome.error
+                        ),
+                    }
+                    let body = json!({
+                        "pc": id,
+                        "id": pull.id,
+                        "status": outcome.status,
+                        "received": outcome.received,
+                        "saved_path": outcome.saved_path,
+                        "error": outcome.error
+                    });
+                    post_agent_reply(
+                        &coord,
+                        &opts.token,
+                        &pc_token,
+                        "/api/agent/direct/progress",
+                        &body,
+                        "direct transfer result",
+                    );
+                    continue;
+                }
                 if let Some(t) = v.get("transfer") {
                     let tid = t.get("id").and_then(|x| x.as_str()).unwrap_or("");
                     let name = t.get("name").and_then(|x| x.as_str()).unwrap_or("file");
@@ -596,7 +685,7 @@ mod tests {
         assert_eq!(body["capacity"]["disk_floor_gb"], 8.0);
         assert_eq!(body["capacity"]["mem_warn_gb"], 3.0);
         assert_eq!(body["fresh"], true);
-        assert_eq!(body["caps"], json!(["transfers", "profiles"]));
+        assert_eq!(body["caps"], json!(["transfers", "profiles", "direct"]));
     }
 
     #[test]

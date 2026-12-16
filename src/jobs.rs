@@ -29,6 +29,8 @@ pub const CAP_TRANSFERS: &str = "transfers";
 /// Capability an agent reports when it sends its local profile snapshots and
 /// accepts profile start/stop/restart/focus actions from the panel PC.
 pub const CAP_PROFILES: &str = "profiles";
+/// Capability an agent reports when it can receive direct PC-to-PC file pulls.
+pub const CAP_DIRECT: &str = "direct";
 
 /// One account profile reported by a paired PC. It carries state only, never
 /// login tokens or file bodies.
@@ -227,6 +229,11 @@ impl PcInfo {
     pub fn can_profiles(&self) -> bool {
         !self.remote || self.caps.iter().any(|c| c == CAP_PROFILES)
     }
+
+    /// True when this PC can receive a direct PC-to-PC file pull.
+    pub fn can_direct(&self) -> bool {
+        !self.remote || self.caps.iter().any(|c| c == CAP_DIRECT)
+    }
 }
 
 /// Keep only short, known capability words from an agent register call.
@@ -234,7 +241,7 @@ pub fn clean_caps(raw: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for c in raw {
         let c = c.trim().to_ascii_lowercase();
-        if (c == CAP_TRANSFERS || c == CAP_PROFILES) && !out.contains(&c) {
+        if (c == CAP_TRANSFERS || c == CAP_PROFILES || c == CAP_DIRECT) && !out.contains(&c) {
             out.push(c);
         }
     }
@@ -548,7 +555,11 @@ pub fn local_pc(id: &str, name: &str, tags: Vec<String>, cpu: &str, ram_gb: f64)
         jobs_failed: 0,
         avg_secs: None,
         stats: PcStats::default(),
-        caps: vec![CAP_TRANSFERS.to_string(), CAP_PROFILES.to_string()],
+        caps: vec![
+            CAP_TRANSFERS.to_string(),
+            CAP_PROFILES.to_string(),
+            CAP_DIRECT.to_string(),
+        ],
         profiles: Vec::new(),
         probe: crate::probe::load().ok(),
         capacity: PcCapacity::from_env(),

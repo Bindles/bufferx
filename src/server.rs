@@ -7,6 +7,7 @@
 use crate::audit::{self, AuditKind, AuditResult};
 use crate::clipboard;
 use crate::copies;
+use crate::direct_transfer;
 use crate::discover;
 use crate::files;
 use crate::jobs::{self, AgentResult, CoordState, Job, PcInfo, RemoteProfile, WaitInfo};
@@ -75,6 +76,7 @@ struct Ctx {
     clip_requests: Arc<Mutex<Vec<ClipRequest>>>,
     clip_status: Arc<Mutex<BTreeMap<String, ClipStatus>>>,
     transfers: Arc<Mutex<transfers::TransferState>>,
+    direct: Arc<Mutex<direct_transfer::OfferState>>,
     profile_actions: Arc<Mutex<Vec<ProfileAction>>>,
     profile_notes: Arc<Mutex<BTreeMap<String, ProfileNote>>>,
     /// Short code for the LAN join page. It only opens the join page; it is
@@ -352,6 +354,7 @@ pub fn serve(mut opts: ServeOptions) -> Result<(), String> {
         clip_requests: Arc::new(Mutex::new(Vec::new())),
         clip_status: Arc::new(Mutex::new(BTreeMap::new())),
         transfers: Arc::new(Mutex::new(transfers::load_state())),
+        direct: Arc::new(Mutex::new(direct_transfer::load_offers(&direct_transfer::transfer_dir()))),
         profile_actions: Arc::new(Mutex::new(Vec::new())),
         profile_notes: Arc::new(Mutex::new(BTreeMap::new())),
         join_code: Arc::new(Mutex::new(JoinCode {
@@ -1410,6 +1413,13 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         ("POST", "/api/transfers") => handle_transfer_add(req, ctx),
         ("POST", "/api/transfers/clear") => handle_transfer_clear(ctx),
         ("GET", "/api/transfers/download") => handle_transfer_download(req, ctx),
+        ("POST", "/api/direct/send") => handle_direct_send(req, ctx),
+        ("GET", "/api/direct/list") => handle_direct_list(ctx),
+        ("POST", "/api/direct/stop") => handle_direct_action(req, ctx, "stop"),
+        ("POST", "/api/direct/resume") => handle_direct_action(req, ctx, "resume"),
+        ("GET", "/api/direct/status") => handle_direct_status(req, ctx),
+        ("GET", "/api/direct/chunk") => handle_direct_chunk(req, ctx),
+        ("POST", "/api/agent/direct/progress") => handle_agent_direct_progress(req, ctx),
         _ => Response::err(404, "unknown route"),
     }
 }
@@ -3249,6 +3259,30 @@ fn next_agent_payload(ctx: &Ctx, id: &str) -> Response {
             transfers::save_state(&ts);
         }
     }
+    if let Ok(mut ds) = ctx.direct.lock() {
+        let pos = ds.items.iter().position(|o| {
+            o.to == id && (o.status == "queued" || o.status == "running")
+        });
+        if let Some(pos) = pos {
+            let offer = {
+                let o = &mut ds.items[pos];
+                o.status = "running".into();
+                o.updated = now;
+                o.clone()
+            };
+            direct_transfer::save_offers(&direct_transfer::transfer_dir(), &ds);
+            return Response::json(json!({
+                "direct_pull": {
+                    "id": offer.id,
+                    "project": offer.project,
+                    "name": offer.name,
+                    "bytes": offer.bytes,
+                    "sha256": offer.sha256,
+                    "from": offer.from
+                }
+            }));
+        }
+    }
     Response { status: 204, content_type: "application/json".into(), body: Vec::new() }
 }
 
@@ -4339,6 +4373,401 @@ fn handle_agent_transfer_data(req: &Request, ctx: &Ctx) -> Response {
     transfers::prune(&mut ts);
     transfers::save_state(&ts);
     Response::json(json!({"ok": true}))
+}
+
+// ---------------------------------------------------------------------------
+// Direct PC-to-PC transfer (chunks over LAN or tailnet, no phone relay)
+
+fn direct_offer_json(o: &direct_transfer::DirectOffer, local_id: &str) -> Value {
+    json!({
+        "id": o.id,
+        "project": o.project,
+        "name": o.name,
+        "bytes": o.bytes,
+        "sha256": o.sha256,
+        "from": o.from,
+        "to": o.to,
+        "direction": if o.from == local_id { "send" } else { "receive" },
+        "status": o.status,
+        "offset": o.offset,
+        "percent": direct_transfer::progress_percent(o.offset, o.bytes),
+        "progress": direct_transfer::progress_line(o.offset, o.bytes),
+        "created": o.created,
+        "updated": o.updated,
+        "error": o.error,
+        "saved_path": o.saved_path
+    })
+}
+
+#[derive(Deserialize)]
+struct DirectSendReq {
+    #[serde(default)]
+    project: String,
+    path: String,
+    to: String,
+    #[serde(default)]
+    name: String,
+}
+
+fn handle_direct_send(req: &Request, ctx: &Ctx) -> Response {
+    let r: DirectSendReq = match serde_json::from_slice(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &format!("bad direct transfer body: {}", e)),
+    };
+    let to = r.to.trim().to_lowercase();
+    if to.is_empty() {
+        return Response::err(400, "to PC is required");
+    }
+    let project = r.project.trim().to_string();
+    if project.is_empty() {
+        return Response::err(400, "project is required");
+    }
+    if project.chars().count() > 120 {
+        return Response::err(400, "project name is too long");
+    }
+    let raw_path = r.path.trim();
+    if raw_path.is_empty() {
+        return Response::err(400, "file path on this PC is required");
+    }
+    let now = store::now();
+    let (to_name, to_remote, to_online, to_new) = match pc_lookup(ctx, &to, now) {
+        Ok(Some(v)) => v,
+        Ok(None) => return Response::err(404, &format!("unknown PC: {}", to)),
+        Err(e) => return Response::err(500, &e),
+    };
+    if !to_remote {
+        return Response::err(
+            400,
+            "Choose a paired PC as the target; direct transfer sends from this PC to another PC.",
+        );
+    }
+    if !to_online {
+        return Response::err(
+            409,
+            &format!("{} is offline. Start its agent, then try again.", to_name),
+        );
+    }
+    if !to_new {
+        return Response::err(409, &old_agent_msg(&to_name));
+    }
+    let can_direct = match ctx.state.lock() {
+        Ok(st) => st.pcs.iter().any(|p| p.id == to && p.can_direct()),
+        Err(_) => false,
+    };
+    if !can_direct {
+        return Response::err(
+            409,
+            &format!(
+                "{} runs an old Bufferx agent and cannot receive direct transfers. On that PC, run the join script again to update the agent.",
+                to_name
+            ),
+        );
+    }
+    let expanded = direct_transfer::expand_home(raw_path);
+    let path = if expanded.is_absolute() {
+        expanded
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| std::path::PathBuf::from("."))
+            .join(expanded)
+    };
+    let meta = match fs::metadata(&path) {
+        Ok(m) => m,
+        Err(e) => return Response::err(400, &format!("cannot read {}: {}", path.display(), e)),
+    };
+    if !meta.is_file() {
+        return Response::err(400, &format!("not a file: {}", path.display()));
+    }
+    let raw_name = if r.name.trim().is_empty() {
+        path.file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "file".into())
+    } else {
+        r.name.trim().to_string()
+    };
+    let name = transfers::safe_name(&raw_name);
+    if let Some(why) = direct_transfer::forbidden_source(&path, &name) {
+        return Response::err(400, &format!("refused: {}.", why));
+    }
+    let (sha256, bytes) = match direct_transfer::sha256_file(&path) {
+        Ok(v) => v,
+        Err(e) => return Response::err(500, &e),
+    };
+    let dir = direct_transfer::transfer_dir();
+    let mut ds = match ctx.direct.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "direct transfer lock failed"),
+    };
+    let offer = direct_transfer::new_offer(
+        &mut ds,
+        &project,
+        &name,
+        &path.display().to_string(),
+        bytes,
+        &sha256,
+        &ctx.local_id,
+        &to,
+        now,
+    );
+    direct_transfer::save_offers(&dir, &ds);
+    let how = if is_loopback(&ctx.opts.bind) {
+        "loopback HTTP"
+    } else {
+        "LAN/tailnet HTTP"
+    };
+    audit::log(
+        AuditKind::TransferSend,
+        "panel",
+        AuditResult::Ok,
+        &format!(
+            "direct transfer {} queued: {} ({}) from {} to {} over {}",
+            offer.id,
+            offer.name,
+            direct_transfer::human_bytes(bytes),
+            offer.from,
+            offer.to,
+            how
+        ),
+    );
+    Response::json(json!({
+        "ok": true,
+        "offer": direct_offer_json(&offer, &ctx.local_id),
+        "message": format!(
+            "Queued direct transfer {}: {} ({}) to {}. The PC pulls it over HTTP; no phone or browser carries the file.",
+            offer.id,
+            offer.name,
+            direct_transfer::human_bytes(bytes),
+            to_name
+        )
+    }))
+}
+
+fn handle_direct_list(ctx: &Ctx) -> Response {
+    let mut items: Vec<direct_transfer::DirectOffer> = match ctx.direct.lock() {
+        Ok(ds) => ds.items.clone(),
+        Err(_) => Vec::new(),
+    };
+    items.sort_by(|a, b| b.created.cmp(&a.created));
+    Response::json(json!({
+        "ok": true,
+        "now": store::now(),
+        "items": items
+            .iter()
+            .take(50)
+            .map(|o| direct_offer_json(o, &ctx.local_id))
+            .collect::<Vec<Value>>()
+    }))
+}
+
+#[derive(Deserialize)]
+struct DirectActionReq {
+    id: String,
+}
+
+fn handle_direct_action(req: &Request, ctx: &Ctx, action: &str) -> Response {
+    let r: DirectActionReq = match serde_json::from_slice(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &format!("bad direct transfer body: {}", e)),
+    };
+    let id = r.id.trim();
+    if id.is_empty() {
+        return Response::err(400, "id is required");
+    }
+    let now = store::now();
+    let dir = direct_transfer::transfer_dir();
+    let mut ds = match ctx.direct.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "direct transfer lock failed"),
+    };
+    let result = if action == "stop" {
+        direct_transfer::stop_offer(&mut ds, id, now)
+    } else {
+        direct_transfer::resume_offer(&mut ds, id, now)
+    };
+    match result {
+        Ok(offer) => {
+            direct_transfer::save_offers(&dir, &ds);
+            if action == "stop" {
+                audit::log(
+                    AuditKind::Stop,
+                    "panel",
+                    AuditResult::Ok,
+                    &format!(
+                        "direct transfer {} stopped at {} ({})",
+                        offer.id,
+                        direct_transfer::progress_line(offer.offset, offer.bytes),
+                        offer.name
+                    ),
+                );
+            } else {
+                audit::log(
+                    AuditKind::TransferSend,
+                    "panel",
+                    AuditResult::Ok,
+                    &format!(
+                        "direct transfer {} resumed from {} ({})",
+                        offer.id,
+                        direct_transfer::progress_line(offer.offset, offer.bytes),
+                        offer.name
+                    ),
+                );
+            }
+            let msg = if action == "stop" {
+                format!(
+                    "Direct transfer {} is stopping; the partial file stays on the target PC for resume.",
+                    offer.id
+                )
+            } else {
+                format!(
+                    "Direct transfer {} is queued again; it resumes from {}.",
+                    offer.id,
+                    direct_transfer::progress_line(offer.offset, offer.bytes)
+                )
+            };
+            Response::json(json!({"ok": true, "offer": direct_offer_json(&offer, &ctx.local_id), "message": msg}))
+        }
+        Err(e) => {
+            let status = if e.starts_with("unknown") { 404 } else { 409 };
+            Response::err(status, &e)
+        }
+    }
+}
+
+fn handle_direct_status(req: &Request, ctx: &Ctx) -> Response {
+    let id = query_param(&req.query, "id").unwrap_or_default();
+    if id.trim().is_empty() {
+        return Response::err(400, "id is required");
+    }
+    let ds = match ctx.direct.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "direct transfer lock failed"),
+    };
+    match direct_transfer::find_offer(&ds, id.trim()) {
+        Some(o) => Response::json(json!({
+            "ok": true,
+            "id": o.id,
+            "status": o.status,
+            "offset": o.offset,
+            "bytes": o.bytes
+        })),
+        None => Response::err(404, &format!("unknown direct transfer: {}", id.trim())),
+    }
+}
+
+fn handle_direct_chunk(req: &Request, ctx: &Ctx) -> Response {
+    let id = query_param(&req.query, "id").unwrap_or_default();
+    if id.trim().is_empty() {
+        return Response::err(400, "id is required");
+    }
+    let offset = match query_param(&req.query, "offset") {
+        Some(v) => v.trim().parse::<u64>().unwrap_or(u64::MAX),
+        None => 0,
+    };
+    let len = query_param(&req.query, "len")
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .unwrap_or(direct_transfer::CHUNK_BYTES)
+        .clamp(1, direct_transfer::CHUNK_BYTES);
+    let offer = {
+        let ds = match ctx.direct.lock() {
+            Ok(g) => g,
+            Err(_) => return Response::err(500, "direct transfer lock failed"),
+        };
+        match direct_transfer::find_offer(&ds, id.trim()) {
+            Some(o) => o.clone(),
+            None => return Response::err(404, &format!("unknown direct transfer: {}", id.trim())),
+        }
+    };
+    match offer.status.as_str() {
+        "stopped" => return Response::err(409, "transfer is stopped; resume it first"),
+        "done" | "failed" => {
+            return Response::err(409, &format!("transfer is already {}", offer.status))
+        }
+        _ => {}
+    }
+    if offset > offer.bytes {
+        return Response::err(400, "offset is past the end of the file");
+    }
+    match direct_transfer::read_chunk(std::path::Path::new(&offer.path), offset, len) {
+        Ok(bytes) => Response::bytes(200, "application/octet-stream", bytes),
+        Err(e) => Response::err(400, &e),
+    }
+}
+
+#[derive(Deserialize)]
+struct DirectProgressReq {
+    pc: String,
+    id: String,
+    status: String,
+    #[serde(default)]
+    received: u64,
+    #[serde(default)]
+    saved_path: String,
+    #[serde(default)]
+    error: String,
+}
+
+fn handle_agent_direct_progress(req: &Request, ctx: &Ctx) -> Response {
+    let r: DirectProgressReq = match serde_json::from_slice(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &format!("bad direct transfer progress: {}", e)),
+    };
+    let pc = r.pc.trim().to_lowercase();
+    if pc.is_empty() {
+        return Response::err(400, "pc is required");
+    }
+    if let Err(resp) = agent_pair_check(req, ctx, &pc) {
+        return resp;
+    }
+    let known = match ctx.state.lock() {
+        Ok(st) => st.pcs.iter().any(|p| p.id == pc),
+        Err(_) => false,
+    };
+    if !known {
+        return Response::err(400, "agent is not registered");
+    }
+    let now = store::now();
+    let dir = direct_transfer::transfer_dir();
+    let mut ds = match ctx.direct.lock() {
+        Ok(g) => g,
+        Err(_) => return Response::err(500, "direct transfer lock failed"),
+    };
+    let saved_path = r.saved_path.trim().to_string();
+    let result = direct_transfer::apply_progress(
+        &mut ds,
+        r.id.trim(),
+        &pc,
+        r.status.trim(),
+        r.received,
+        &saved_path,
+        r.error.trim(),
+        now,
+    );
+    match result {
+        Ok(offer) => {
+            direct_transfer::save_offers(&dir, &ds);
+            if offer.status == "done" {
+                let mut ev = audit::local(
+                    AuditKind::TransferRecv,
+                    &pc,
+                    AuditResult::Ok,
+                    &format!(
+                        "direct file {} ({}) from {} received (saved {})",
+                        offer.name,
+                        direct_transfer::human_bytes(offer.bytes),
+                        offer.from,
+                        offer.saved_path
+                    ),
+                );
+                ev.pc = Some(pc.clone());
+                audit::record(&ev);
+            }
+            Response::json(json!({"ok": true, "offer": direct_offer_json(&offer, &ctx.local_id)}))
+        }
+        Err(e) => {
+            let status = if e.starts_with("unknown") { 404 } else { 409 };
+            Response::err(status, &e)
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
