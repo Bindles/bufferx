@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, archive_transfer, audit, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
+use fbx::{agent, archive_transfer, audit, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, server, store, tasks, tools, transfer_plan, transfer_speed, where_engine};
 use std::path::PathBuf;
 use std::process::exit;
 use std::time::Instant;
@@ -44,6 +44,7 @@ fn run(args: &[String]) -> i32 {
         Some("tools") => cmd_tools(&args[1..]),
         Some("needs") => cmd_needs(&args[1..]),
         Some("where") => cmd_where(&args[1..]),
+        Some("task") | Some("tasks") => cmd_task(&args[1..]),
         Some("probe") => cmd_probe(&args[1..]),
         Some("panel") => cmd_panel(&args[1..]),
         Some("serve") => cmd_serve(&args[1..]),
@@ -154,6 +155,14 @@ Usage:
   fbx needs <project> action <action> notes <text> | clear
   fbx where <project> [--action <action>] [--json]
                                      suggest the best PC for a project and action, with reasons
+  fbx task create <project> --account <account> [--action start|edit|build|test|run|render]
+                           [--note TEXT] [--json]
+                                     create a visible task; Where suggests a PC before any files move
+  fbx task list [--json]             list tasks with state, suggestion and note
+  fbx task show <id> [--json]        show one task
+  fbx task start <id> --confirm-human [--pc PC] [--job J003] [--json]
+                                     record your start by hand (Bufferx never starts Freebuff or prompts)
+  fbx task cancel <id> [--json]      mark a task cancelled
   fbx probe [--json]                 run a real probe on this PC: tool versions, login state, GPU
   fbx panel [--port 8787] [--lan] [--bind 127.0.0.1 --token T] [--tags rust,node]
                                      start the rich web panel + coordinator (local worker)
@@ -3814,6 +3823,406 @@ fn cmd_where(args: &[String]) -> i32 {
         } else {
             println!("  {}: missing {}", c.name, join_or_dash(&c.missing));
         }
+    }
+    0
+}
+
+fn task_usage() {
+    println!(
+        "Usage:
+  fbx task create <project> --account <account> [--action start|edit|build|test|run|render] [--note \"text\"] [--json]
+  fbx task list [--json]
+  fbx task show <id> [--json]
+  fbx task start <id> --confirm-human [--pc PC] [--job J003] [--json]
+  fbx task cancel <id> [--json]
+
+Tasks are created and started by a human. A task is visible before start.
+Creating a task asks Where for the best PC first; no files move and no prompt text is
+stored or sent. Starting records the human's start only; the human does the work in
+the real Freebuff window."
+    );
+}
+
+fn print_task(task: &tasks::Task) {
+    println!("Task {}  {}  {}", task.id, task.state, task.project);
+    if !task.project_path.is_empty() {
+        println!("  project: {}", task.project_path);
+    }
+    println!("  account: {}", task.account);
+    println!("  action: {}", task.action);
+    if !task.note.is_empty() {
+        println!("  note: {}", task.note);
+    }
+    match &task.suggested_pc {
+        Some(pc) => {
+            println!(
+                "  where: {}",
+                task.suggested_pc_name.as_deref().unwrap_or(pc)
+            );
+            for r in &task.suggested_reasons {
+                println!("    reason: {}", r);
+            }
+        }
+        None => {
+            println!(
+                "  where: no PC matches{}",
+                if task.suggested_missing.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (missing: {})", task.suggested_missing.join(", "))
+                }
+            );
+            for n in task.suggested_next.iter().take(4) {
+                println!("    next: {}", n);
+            }
+        }
+    }
+    println!("  created: {} by {}", audit::format_time(task.created), task.created_by);
+    if let Some(pc) = &task.chosen_pc {
+        println!(
+            "  started: {} by {} on {}",
+            task.started.map(audit::format_time).unwrap_or_else(|| "-".to_string()),
+            task.started_by.as_deref().unwrap_or("human"),
+            task.chosen_pc_name.as_deref().unwrap_or(pc)
+        );
+    }
+    if let Some(link) = &task.log_link {
+        println!("  log: {}", link);
+    }
+}
+
+fn cmd_task(args: &[String]) -> i32 {
+    match args.first().map(|s| s.as_str()) {
+        Some("create") | Some("add") | Some("new") => cmd_task_create(&args[1..]),
+        Some("list") | Some("ls") => cmd_task_list(&args[1..]),
+        Some("show") => cmd_task_show(&args[1..]),
+        Some("start") => cmd_task_start(&args[1..]),
+        Some("cancel") | Some("stop") => cmd_task_cancel(&args[1..]),
+        _ => {
+            task_usage();
+            2
+        }
+    }
+}
+
+fn cmd_task_create(args: &[String]) -> i32 {
+    let mut project = String::new();
+    let mut account = String::new();
+    let mut action = "start".to_string();
+    let mut note = String::new();
+    let mut json_out = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--account" | "-a" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    account = v.clone();
+                } else {
+                    eprintln!("--account needs an account id, label or email");
+                    return 2;
+                }
+            }
+            "--action" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    action = v.clone();
+                } else {
+                    eprintln!("--action needs start, edit, build, test, run or render");
+                    return 2;
+                }
+            }
+            "--note" | "-n" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    note = v.clone();
+                } else {
+                    eprintln!("--note needs text");
+                    return 2;
+                }
+            }
+            "--json" => json_out = true,
+            other if other.starts_with("--") => {
+                let low = other.trim_start_matches('-').to_ascii_lowercase();
+                if ["prompt", "prompt-text", "command", "submit", "input", "message"].contains(&low.as_str()) {
+                    eprintln!("Tasks do not hold prompt text. Bufferx never submits prompts; write the prompt in the real Freebuff window.");
+                } else {
+                    eprintln!("unexpected argument: {}", other);
+                }
+                return 2;
+            }
+            other if project.is_empty() => project = other.to_string(),
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    if project.is_empty() {
+        eprintln!("usage: fbx task create <project> --account <account> [--action start|edit|build|test|run|render] [--note \"text\"] [--json]");
+        return 2;
+    }
+    let d = discover::run();
+    let p = match tasks::resolve_project(&d, &project) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    let st = jobs::load_state(&d.pc.name);
+    let now = store::now();
+    let mut cands = where_engine::candidates(&d, Some(&st), now);
+    where_engine::apply_project(&mut cands, &p);
+    let decision = where_engine::suggest(&p, &action, &cands);
+    let input = tasks::CreateInput {
+        project: project.clone(),
+        account,
+        action,
+        note,
+    };
+    let mut tstore = tasks::load_store();
+    let task = match tasks::add_task(&mut tstore, &input, &p, &decision, now) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    if let Err(e) = tasks::save_store(&tstore) {
+        eprintln!("{}", e);
+        return 1;
+    }
+    if json_out {
+        println!(
+            "{}",
+            serde_json::json!({"ok": true, "task": task, "where": decision})
+        );
+        return 0;
+    }
+    println!("Task {} created (visible before start)", task.id);
+    print_task(&task);
+    println!(
+        "Start it by hand: fbx task start {} --confirm-human (Bufferx never starts Freebuff or sends a prompt)",
+        task.id
+    );
+    0
+}
+
+fn cmd_task_list(args: &[String]) -> i32 {
+    let mut json_out = false;
+    for a in args {
+        match a.as_str() {
+            "--json" => json_out = true,
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+    }
+    let store = tasks::load_store();
+    if json_out {
+        println!(
+            "{}",
+            serde_json::json!({"ok": true, "count": store.tasks.len(), "tasks": store.tasks})
+        );
+        return 0;
+    }
+    if store.tasks.is_empty() {
+        println!("No tasks yet. Create one with: fbx task create <project> --account <account> --action build");
+        return 0;
+    }
+    for t in store.tasks.iter().rev() {
+        let where_txt = match &t.suggested_pc {
+            Some(pc) => format!("where {}", t.suggested_pc_name.as_deref().unwrap_or(pc)),
+            None => "where no PC matches".to_string(),
+        };
+        let note = if t.note.is_empty() {
+            String::new()
+        } else {
+            format!("  note: {}", t.note)
+        };
+        println!(
+            "{}  {}  {}  {}  account {}  {}{}",
+            t.id, t.state, t.project, t.action, t.account, where_txt, note
+        );
+    }
+    0
+}
+
+fn cmd_task_show(args: &[String]) -> i32 {
+    let mut id = String::new();
+    let mut json_out = false;
+    for a in args {
+        match a.as_str() {
+            "--json" => json_out = true,
+            other if !other.starts_with('-') && id.is_empty() => id = other.to_string(),
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+    }
+    if id.is_empty() {
+        eprintln!("usage: fbx task show <id> [--json]");
+        return 2;
+    }
+    let store = tasks::load_store();
+    let task = match tasks::find_task(&store, &id) {
+        Some(t) => t,
+        None => {
+            eprintln!("no such task: {}", id);
+            return 1;
+        }
+    };
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(task).unwrap_or_default());
+    } else {
+        print_task(task);
+    }
+    0
+}
+
+fn cmd_task_start(args: &[String]) -> i32 {
+    let mut id = String::new();
+    let mut confirm = false;
+    let mut pc_arg: Option<String> = None;
+    let mut job_arg: Option<String> = None;
+    let mut json_out = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--confirm-human" => confirm = true,
+            "--json" => json_out = true,
+            "--pc" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    pc_arg = Some(v.clone());
+                } else {
+                    eprintln!("--pc needs a PC id or name");
+                    return 2;
+                }
+            }
+            "--job" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    job_arg = Some(v.clone());
+                } else {
+                    eprintln!("--job needs a job id, for example J003");
+                    return 2;
+                }
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other if id.is_empty() => id = other.to_string(),
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+        i += 1;
+    }
+    if id.is_empty() {
+        eprintln!("usage: fbx task start <id> --confirm-human [--pc PC] [--job J003] [--json]");
+        return 2;
+    }
+    if !confirm {
+        eprintln!("Starting a task is a human action. Add --confirm-human to record your start.");
+        return 2;
+    }
+    let d = discover::run();
+    let st = jobs::load_state(&d.pc.name);
+    let now = store::now();
+    let cands = where_engine::candidates(&d, Some(&st), now);
+    let chosen = match &pc_arg {
+        Some(key) => match tasks::match_pc(&cands, key) {
+            Some(v) => Some(v),
+            None => {
+                let known: Vec<String> = cands.iter().map(|c| c.pc.clone()).collect();
+                eprintln!("unknown PC: {} (known PCs: {})", key, known.join(", "));
+                return 1;
+            }
+        },
+        None => None,
+    };
+    let job = job_arg.map(|j| j.trim().to_string()).filter(|j| !j.is_empty());
+    if let Some(j) = &job {
+        if !tasks::job_exists(&st, j) {
+            eprintln!("no such job: {} (queue a job first with fbx job add)", j);
+            return 1;
+        }
+    }
+    let log_link = job
+        .as_ref()
+        .map(|j| format!("panel Work tab · job {}", j.to_ascii_uppercase()));
+    let mut tstore = tasks::load_store();
+    let task = match tasks::start_task(&mut tstore, &id, confirm, chosen, job, log_link, now) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    if let Err(e) = tasks::save_store(&tstore) {
+        eprintln!("{}", e);
+        return 1;
+    }
+    if json_out {
+        println!("{}", serde_json::json!({"ok": true, "task": task}));
+        return 0;
+    }
+    println!(
+        "Task {} started by human on {}",
+        task.id,
+        task.chosen_pc_name.as_deref().unwrap_or("-")
+    );
+    println!("  Bufferx did not start Freebuff, move files or submit a prompt text.");
+    println!(
+        "  Do the task by hand in the real Freebuff window on {}.",
+        task.chosen_pc_name.as_deref().unwrap_or("that PC")
+    );
+    if let Some(link) = &task.log_link {
+        println!("  log: {}", link);
+    }
+    0
+}
+
+fn cmd_task_cancel(args: &[String]) -> i32 {
+    let mut id = String::new();
+    let mut json_out = false;
+    for a in args {
+        match a.as_str() {
+            "--json" => json_out = true,
+            other if !other.starts_with('-') && id.is_empty() => id = other.to_string(),
+            other => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+        }
+    }
+    if id.is_empty() {
+        eprintln!("usage: fbx task cancel <id> [--json]");
+        return 2;
+    }
+    let mut tstore = tasks::load_store();
+    let task = match tasks::cancel_task(&mut tstore, &id, store::now()) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    if let Err(e) = tasks::save_store(&tstore) {
+        eprintln!("{}", e);
+        return 1;
+    }
+    if json_out {
+        println!("{}", serde_json::json!({"ok": true, "task": task}));
+    } else {
+        println!("Task {} cancelled", task.id);
     }
     0
 }
