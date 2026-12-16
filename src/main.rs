@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, archive_transfer, audit, copies, discover, files, git_transfer, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
+use fbx::{agent, archive_transfer, audit, copies, delta_transfer, discover, files, git_transfer, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
 use std::process::exit;
 use std::time::Instant;
 
@@ -34,6 +34,7 @@ fn run(args: &[String]) -> i32 {
         Some("plan") | Some("transfer-plan") => cmd_plan(&args[1..]),
         Some("transfer-git") | Some("transfergit") => cmd_transfer_git(&args[1..]),
         Some("transfer-archive") | Some("transferarchive") => cmd_transfer_archive(&args[1..]),
+        Some("transfer-delta") | Some("transferdelta") => cmd_transfer_delta(&args[1..]),
         Some("snapshot") | Some("snapshots") => cmd_snapshot(&args[1..]),
         Some("speed") | Some("transfer-speed") => cmd_speed(&args[1..]),
         Some("live-copy") | Some("copy-record") => cmd_live_copy(&args[1..]),
@@ -92,6 +93,8 @@ Usage:
                                      dry run or apply a Git bundle + working tree sync with excludes
   fbx transfer-archive <project> [--from <path>] --to <path> [--format zip|7z] [--apply] [--json]
                                      dry run or apply a zip/7z archive with excludes and checksums
+  fbx transfer-delta <project> [--from <path>] --to <path> [--apply] [--json]
+                                     copy once, then send only new or changed files with checksums
   fbx snapshot pack <project> [--hub DIR] [--id ID] [--json]
                                      pack a hub workspace snapshot (git bundle + tree, or deterministic tar)
   fbx snapshot verify <id> [--hub DIR] [--json]
@@ -2222,6 +2225,199 @@ fn cmd_transfer_archive(args: &[String]) -> i32 {
             "  {}",
             if plan.ready {
                 "Dry run: no bytes moved. Add --apply to transfer and verify checksums."
+            } else {
+                "Not ready; fix the blockers first."
+            }
+        );
+    }
+    if ready { 0 } else { 1 }
+}
+
+fn cmd_transfer_delta(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut apply = false;
+    let mut from: Option<String> = None;
+    let mut to: Option<String> = None;
+    let mut key: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--json" => json_out = true,
+            "--apply" => apply = true,
+            "--from" | "--to" => {
+                i += 1;
+                if i >= args.len() {
+                    eprintln!("usage: fbx transfer-delta <project> [--from <path>] --to <path> [--apply] [--json]");
+                    return 2;
+                }
+                match a {
+                    "--from" => from = Some(args[i].clone()),
+                    _ => to = Some(args[i].clone()),
+                }
+            }
+            other if other.starts_with("--from=") => {
+                from = Some(other["--from=".len()..].to_string())
+            }
+            other if other.starts_with("--to=") => {
+                to = Some(other["--to=".len()..].to_string())
+            }
+            other if other.starts_with('-') => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => {
+                if key.is_some() {
+                    eprintln!("unexpected argument: {}", other);
+                    return 2;
+                }
+                key = Some(other.to_string());
+            }
+        }
+        i += 1;
+    }
+    let Some(project) = key else {
+        eprintln!("usage: fbx transfer-delta <project> [--from <path>] --to <path> [--apply] [--json]");
+        return 2;
+    };
+    let Some(to_arg) = to else {
+        eprintln!("--to <path> is required for transfer-delta");
+        return 2;
+    };
+    let from_path = if let Some(f) = from {
+        std::path::PathBuf::from(f)
+    } else {
+        let d = discover::run();
+        for w in &d.warnings {
+            eprintln!("warning: {}", w);
+        }
+        match find_project(&d.projects, &project) {
+            Ok(p) => std::path::PathBuf::from(&p.path),
+            Err(e) => {
+                eprintln!("{}", e);
+                return 1;
+            }
+        }
+    };
+    let source = from_path.as_path();
+    let target = std::path::Path::new(&to_arg);
+    if apply {
+        let report = match delta_transfer::apply(source, target, &project) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("{}", e);
+                return 1;
+            }
+        };
+        let verified = report.verified;
+        if json_out {
+            let out = serde_json::json!({"ok": verified, "report": report});
+            match serde_json::to_string_pretty(&out) {
+                Ok(s) => println!("{}", s),
+                Err(e) => {
+                    eprintln!("cannot format delta transfer report: {}", e);
+                    return 1;
+                }
+            }
+        } else {
+            let p = &report.plan;
+            println!(
+                "Delta transfer applied for {} ({} -> {})",
+                p.project, p.source, p.target
+            );
+            println!("  method: {}", p.method);
+            println!(
+                "  sent: {} file(s), {} bytes ({} unchanged)",
+                report.files_sent, report.bytes_sent, report.files_unchanged
+            );
+            println!("  removed: {}", report.removed_applied.len());
+            for r in &report.removed_applied {
+                println!("    removed {}", r);
+            }
+            println!(
+                "  target: {} file(s) checked, checksums {}",
+                report.files_checked,
+                yes_no(report.checksums_match)
+            );
+            if !report.manifest_path.is_empty() {
+                println!("  manifest: {}", report.manifest_path);
+            }
+            println!("  {}", report.message);
+        }
+        return if verified { 0 } else { 1 };
+    }
+    let plan = match delta_transfer::plan(source, target, &project) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    let ready = plan.ready;
+    if json_out {
+        let out = serde_json::json!({"ok": ready, "plan": plan});
+        match serde_json::to_string_pretty(&out) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format delta transfer plan: {}", e);
+                return 1;
+            }
+        }
+    } else {
+        println!(
+            "Delta transfer plan for {} ({} -> {})",
+            plan.project, plan.source, plan.target
+        );
+        println!(
+            "  method: {} (copy once, then new or changed files only, SHA-256 checksums)",
+            plan.method
+        );
+        println!(
+            "  target: {} folder ({})",
+            plan.target_state,
+            if plan.first_transfer {
+                "first transfer: all files"
+            } else {
+                "previous delta manifest found"
+            }
+        );
+        println!(
+            "  source files: {} ({} bytes)",
+            plan.total_files, plan.total_bytes
+        );
+        println!(
+            "  send: {} file(s) ({} bytes); unchanged: {} file(s) ({} bytes); removed: {} file(s)",
+            plan.send_files,
+            plan.send_bytes,
+            plan.unchanged_files,
+            plan.unchanged_bytes,
+            plan.removed_count
+        );
+        for f in &plan.send {
+            println!("    {} {} ({} bytes) {}", f.action, f.path, f.size, f.sha256);
+        }
+        for r in &plan.removed {
+            println!("    removed {}", r);
+        }
+        if plan.excluded_count > 0 {
+            println!(
+                "  excluded: {} path(s) skipped (caches, profiles, logs, secrets)",
+                plan.excluded_count
+            );
+            for f in &plan.excluded_skipped {
+                println!("    skipped {}", f);
+            }
+        }
+        for w in &plan.warnings {
+            println!("  warning: {}", w);
+        }
+        for b in &plan.blockers {
+            println!("  blocked: {}", b);
+        }
+        println!(
+            "  {}",
+            if plan.ready {
+                "Dry run: no bytes moved. Add --apply to copy these files and verify checksums."
             } else {
                 "Not ready; fix the blockers first."
             }

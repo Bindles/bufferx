@@ -6,6 +6,7 @@ pub mod archive_transfer;
 pub mod audit;
 pub mod clipboard;
 pub mod copies;
+pub mod delta_transfer;
 pub mod discover;
 pub mod files;
 pub mod git_transfer;
