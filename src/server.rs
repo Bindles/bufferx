@@ -1372,7 +1372,8 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         ("POST", "/api/tasks/cancel") => handle_task_cancel(req),
         ("GET", "/api/copies") => handle_copies(req),
         ("GET", "/api/live-copy") => handle_live_copy_get(req),
-        ("POST", "/api/live-copy") => handle_live_copy_post(req),
+        ("POST", "/api/live-copy") => handle_live_copy_post(req, ctx),
+        ("GET", "/api/copy-guard") => handle_copy_guard(ctx, req),
         ("GET", "/api/transfer-plan") => handle_transfer_plan(ctx, req),
         ("GET", "/api/transfer-source") => handle_transfer_source_get(),
         ("POST", "/api/transfer-source") => handle_transfer_source_post(req),
@@ -1820,7 +1821,7 @@ fn live_copy_error_status(err: &str) -> u16 {
     }
 }
 
-fn handle_live_copy_post(req: &Request) -> Response {
+fn handle_live_copy_post(req: &Request, ctx: &Ctx) -> Response {
     let v = match json_body(&req.body) {
         Ok(v) => v,
         Err(e) => return Response::err(400, &e),
@@ -1937,12 +1938,48 @@ fn handle_live_copy_post(req: &Request) -> Response {
             }
             format!("{} last synced at {}", rec.project, at)
         }
-        "writable" | "check" => {
+        "writable" | "check" | "open" => {
             let pc = text_field("pc").unwrap_or_else(|| rec.home_pc.clone());
             let path = text_field("path").unwrap_or_else(|| rec.home_path.clone());
             let actor = text_field("holder").unwrap_or_default();
-            if let Err(e) = crate::live_copy::check_writable(&rec, &pc, &path, &actor, now) {
-                return Response::err(live_copy_error_status(&e), &e);
+            let local_name = if d.pc.name.trim().is_empty() {
+                ctx.local_name.clone()
+            } else {
+                d.pc.name.clone()
+            };
+            let local_id = files::local_pc_id();
+            let home_online = {
+                match ctx.state.lock() {
+                    Ok(st) => crate::copy_guard::pc_is_online(
+                        &rec.home_pc,
+                        &st,
+                        &local_name,
+                        &local_id,
+                        now,
+                    ),
+                    Err(_) => crate::live_copy::same_pc(&rec.home_pc, &local_name)
+                        || crate::live_copy::same_pc(&rec.home_pc, &local_id),
+                }
+            };
+            if action == "open" {
+                let open = crate::copy_guard::check_open(
+                    &rec, &pc, &path, &actor, now, home_online,
+                );
+                return Response::json(json!({
+                    "ok": true,
+                    "action": action,
+                    "message": open.guard.message,
+                    "open": open,
+                    "guard": open.guard,
+                    "now": now,
+                    "record": crate::live_copy::record_json(&rec, now),
+                }));
+            }
+            let guard = crate::copy_guard::check_write(
+                &rec, &pc, &path, &actor, now, home_online,
+            );
+            if !guard.allowed {
+                return Response::err(409, &copy_guard_error_text(&guard));
             }
             format!("{} ({}) is writable", rec.project, path)
         }
@@ -1961,6 +1998,155 @@ fn handle_live_copy_post(req: &Request) -> Response {
         "now": now,
         "record": crate::live_copy::record_json(&rec, now),
     }))
+}
+
+fn copy_guard_error_text(g: &crate::copy_guard::GuardCheck) -> String {
+    let mut s = g.message.clone();
+    for (i, o) in g.options.iter().enumerate() {
+        s.push_str(&format!("\n{}. {}", i + 1, o));
+    }
+    s
+}
+
+fn copy_guard_blocked_response(g: crate::copy_guard::GuardCheck, status: u16) -> Response {
+    let body = json!({
+        "ok": false,
+        "error": copy_guard_error_text(&g),
+        "guard": g,
+    });
+    Response::bytes(
+        status,
+        "application/json; charset=utf-8",
+        serde_json::to_vec(&body).unwrap_or_default(),
+    )
+}
+
+fn copy_transfer_guard(
+    ctx: &Ctx,
+    project: &str,
+    path: &str,
+    actor: &str,
+    now: u64,
+) -> crate::copy_guard::GuardCheck {
+    let records = crate::live_copy::load_all();
+    let rec = crate::live_copy::find_record_for(&records, "", project, path);
+    let home_online = match rec {
+        Some(r) => match ctx.state.lock() {
+            Ok(st) => crate::copy_guard::pc_is_online(
+                &r.home_pc,
+                &st,
+                &ctx.local_name,
+                &ctx.local_id,
+                now,
+            ),
+            Err(_) => false,
+        },
+        None => true,
+    };
+    crate::copy_guard::check_transfer(rec, actor, now, home_online)
+}
+
+fn handle_copy_guard(ctx: &Ctx, req: &Request) -> Response {
+    let key = query_param(&req.query, "project").unwrap_or_default();
+    let key = key.trim();
+    if key.is_empty() {
+        return Response::err(400, "project is required");
+    }
+    let action = query_param(&req.query, "action")
+        .unwrap_or_else(|| "write".into())
+        .trim()
+        .to_ascii_lowercase();
+    let holder = query_param(&req.query, "holder").unwrap_or_default();
+    let now = store::now();
+    let d = discover::run();
+    let p = match find_policy_project(&d.projects, key) {
+        Ok(p) => p,
+        Err(e) => return Response::err(404, &e),
+    };
+    let local_id = files::local_pc_id();
+    let local_name = if !ctx.local_name.trim().is_empty() {
+        ctx.local_name.clone()
+    } else if !d.pc.name.trim().is_empty() {
+        d.pc.name.clone()
+    } else {
+        local_id.clone()
+    };
+    let records = crate::live_copy::load_all();
+    let pid = p.id.clone().unwrap_or_default();
+    let rec = match crate::live_copy::find_record_for(&records, &pid, &p.name, &p.path) {
+        Some(r) => r.clone(),
+        None => {
+            let home_pc = if p.home_pc.trim().is_empty() {
+                local_name.clone()
+            } else {
+                p.home_pc.clone()
+            };
+            crate::live_copy::new_record(&pid, &p.name, &home_pc, &p.path, now)
+        }
+    };
+    let home_online = match ctx.state.lock() {
+        Ok(st) => crate::copy_guard::pc_is_online(
+            &rec.home_pc,
+            &st,
+            &local_name,
+            &local_id,
+            now,
+        ),
+        Err(_) => crate::live_copy::same_pc(&rec.home_pc, &local_name)
+            || crate::live_copy::same_pc(&rec.home_pc, &local_id),
+    };
+    let pc = query_param(&req.query, "pc")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| rec.home_pc.clone());
+    let path = query_param(&req.query, "path")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            if crate::live_copy::same_pc(&pc, &rec.home_pc) {
+                rec.home_path.clone()
+            } else {
+                rec.copies
+                    .iter()
+                    .find(|c| crate::live_copy::same_pc(&c.pc, &pc) && !c.path.is_empty())
+                    .map(|c| c.path.clone())
+                    .unwrap_or_else(|| rec.home_path.clone())
+            }
+        });
+    match action.as_str() {
+        "open" => {
+            let open = crate::copy_guard::check_open(&rec, &pc, &path, &holder, now, home_online);
+            Response::json(json!({
+                "ok": true,
+                "action": "open",
+                "message": open.guard.message,
+                "open": open,
+                "guard": open.guard,
+                "now": now,
+                "record": crate::live_copy::record_json(&rec, now),
+            }))
+        }
+        "transfer" => {
+            let g = crate::copy_guard::check_transfer(Some(&rec), &holder, now, home_online);
+            if g.allowed {
+                Response::json(json!({"ok": true, "action": "transfer", "allowed": true, "message": g.message, "guard": g}))
+            } else {
+                copy_guard_blocked_response(g, 409)
+            }
+        }
+        "write" | "writable" => {
+            let g = crate::copy_guard::check_write(&rec, &pc, &path, &holder, now, home_online);
+            if g.allowed {
+                Response::json(json!({"ok": true, "action": "write", "allowed": true, "message": g.message, "guard": g}))
+            } else {
+                copy_guard_blocked_response(g, 409)
+            }
+        }
+        other => Response::err(
+            400,
+            &format!("unknown guard action: {} (use open, write or transfer)", other),
+        ),
+    }
 }
 
 fn handle_transfer_plan(ctx: &Ctx, req: &Request) -> Response {
@@ -4905,6 +5091,10 @@ fn handle_direct_send(req: &Request, ctx: &Ctx) -> Response {
     if let Some(why) = direct_transfer::forbidden_source(&path, &name) {
         return Response::err(400, &format!("refused: {}.", why));
     }
+    let guard = copy_transfer_guard(ctx, &project, &path.display().to_string(), "direct", now);
+    if !guard.allowed {
+        return copy_guard_blocked_response(guard, 409);
+    }
     let (sha256, bytes) = match direct_transfer::sha256_file(&path) {
         Ok(v) => v,
         Err(e) => return Response::err(500, &e),
@@ -5099,6 +5289,10 @@ fn handle_direct_chunk(req: &Request, ctx: &Ctx) -> Response {
             return Response::err(409, &format!("transfer is already {}", offer.status))
         }
         _ => {}
+    }
+    let guard = copy_transfer_guard(ctx, &offer.project, &offer.path, "direct", store::now());
+    if !guard.allowed {
+        return copy_guard_blocked_response(guard, 409);
     }
     if offset > offer.bytes {
         return Response::err(400, "offset is past the end of the file");

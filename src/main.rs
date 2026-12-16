@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, archive_transfer, audit, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hooks, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, router, server, store, tasks, tools, transfer_plan, transfer_source, transfer_speed, transfer_verify, where_engine};
+use fbx::{agent, archive_transfer, audit, copy_guard, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hooks, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, router, server, store, tasks, tools, transfer_plan, transfer_source, transfer_speed, transfer_verify, where_engine};
 use std::path::PathBuf;
 use std::process::exit;
 use std::time::Instant;
@@ -42,6 +42,7 @@ fn run(args: &[String]) -> i32 {
         Some("snapshot") | Some("snapshots") => cmd_snapshot(&args[1..]),
         Some("speed") | Some("transfer-speed") => cmd_speed(&args[1..]),
         Some("live-copy") | Some("copy-record") => cmd_live_copy(&args[1..]),
+        Some("copy-guard") | Some("guard") => cmd_copy_guard(&args[1..]),
         Some("policy") => cmd_policy(&args[1..]),
         Some("tools") => cmd_tools(&args[1..]),
         Some("hooks") | Some("hook") => cmd_hooks(&args[1..]),
@@ -151,6 +152,8 @@ Usage:
                                      check if this copy may be written now
   fbx live-copy <project> synced [--at UNIX_TIME]
                                      record the last synced time
+  fbx copy-guard <project> [open|write|transfer] [--pc PC] [--path PATH] [--holder NAME] [--json]
+                                     check live copy lock, offline home PC and read-only options
   fbx policy <project> [--json]      show one project's policy (name, id or path)
   fbx policy <project> exclusive [account]
                                      lock the project to one account (default: its locked account)
@@ -2285,9 +2288,16 @@ fn cmd_live_copy(args: &[String]) -> i32 {
             let pc = pc_opt.clone().unwrap_or_else(|| rec.home_pc.clone());
             let path = path_opt.clone().unwrap_or_else(|| rec.home_path.clone());
             let actor = holder_opt.clone().unwrap_or_default();
-            live_copy::check_writable(&rec, &pc, &path, &actor, now).map(|_| {
-                Some(format!("{} ({}) is writable", rec.project, path))
-            })
+            let local_id = files::local_pc_id();
+            let state = jobs::load_state(&local_id);
+            let home_online =
+                copy_guard::pc_is_online(&rec.home_pc, &state, &local_id, &local_id, now);
+            let g = copy_guard::check_write(&rec, &pc, &path, &actor, now, home_online);
+            if g.allowed {
+                Ok(Some(format!("{} ({}) is writable", rec.project, path)))
+            } else {
+                Err(copy_guard_error_text(&g))
+            }
         }
         "synced" => {
             let at = at_opt.unwrap_or(now);
@@ -2331,6 +2341,179 @@ fn cmd_live_copy(args: &[String]) -> i32 {
             }
             1
         }
+    }
+}
+
+fn copy_guard_error_text(g: &copy_guard::GuardCheck) -> String {
+    let mut s = g.message.clone();
+    for (i, o) in g.options.iter().enumerate() {
+        s.push_str(&format!("\n{}. {}", i + 1, o));
+    }
+    s
+}
+
+fn cmd_copy_guard(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut read_only = false;
+    let mut pc_opt: Option<String> = None;
+    let mut path_opt: Option<String> = None;
+    let mut holder_opt: Option<String> = None;
+    let mut action_opt: Option<String> = None;
+    let mut pos: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--json" => json_out = true,
+            "--read-only" => read_only = true,
+            "--pc" | "--path" | "--holder" | "--action" => {
+                i += 1;
+                let Some(v) = args.get(i) else {
+                    eprintln!("{} needs a value", a);
+                    return 2;
+                };
+                match a {
+                    "--pc" => pc_opt = Some(v.clone()),
+                    "--path" => path_opt = Some(v.clone()),
+                    "--holder" => holder_opt = Some(v.clone()),
+                    "--action" => action_opt = Some(v.clone()),
+                    _ => {}
+                }
+            }
+            other if other.starts_with("--pc=") => pc_opt = Some(other["--pc=".len()..].to_string()),
+            other if other.starts_with("--path=") => path_opt = Some(other["--path=".len()..].to_string()),
+            other if other.starts_with("--holder=") => holder_opt = Some(other["--holder=".len()..].to_string()),
+            other if other.starts_with("--action=") => action_opt = Some(other["--action=".len()..].to_string()),
+            other if other.starts_with('-') => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => pos.push(other.to_string()),
+        }
+        i += 1;
+    }
+    let Some(project) = pos.first() else {
+        eprintln!("usage: fbx copy-guard <project> [open|write|transfer] [--pc PC] [--path PATH] [--holder NAME] [--json]");
+        return 2;
+    };
+    let action = action_opt
+        .or_else(|| pos.get(1).cloned())
+        .unwrap_or_else(|| if read_only { "open".to_string() } else { "write".to_string() })
+        .trim()
+        .to_ascii_lowercase();
+    if !matches!(action.as_str(), "open" | "write" | "writable" | "transfer") {
+        eprintln!("unknown guard action: {} (use open, write or transfer)", action);
+        return 2;
+    }
+    let now = store::now();
+    let d = discover::run();
+    let p = match find_project(&d.projects, project) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    let local_id = files::local_pc_id();
+    let local_name = if !d.pc.name.trim().is_empty() {
+        d.pc.name.clone()
+    } else {
+        local_id.clone()
+    };
+    let pid = p.id.clone().unwrap_or_default();
+    let records = live_copy::load_all();
+    let rec = match live_copy::find_record_for(&records, &pid, &p.name, &p.path) {
+        Some(r) => r.clone(),
+        None => {
+            let home_pc = if p.home_pc.trim().is_empty() {
+                local_name.clone()
+            } else {
+                p.home_pc.clone()
+            };
+            live_copy::new_record(&pid, &p.name, &home_pc, &p.path, now)
+        }
+    };
+    let state = jobs::load_state(&local_name);
+    let home_online = copy_guard::pc_is_online(&rec.home_pc, &state, &local_name, &local_id, now);
+    let pc = pc_opt
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| rec.home_pc.clone());
+    let path = path_opt
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| {
+            if live_same_pc(&pc, &rec.home_pc) {
+                rec.home_path.clone()
+            } else {
+                rec.copies
+                    .iter()
+                    .find(|c| live_same_pc(&c.pc, &pc) && !c.path.is_empty())
+                    .map(|c| c.path.clone())
+                    .unwrap_or_else(|| rec.home_path.clone())
+            }
+        });
+    let holder = holder_opt.unwrap_or_default();
+    if action == "open" {
+        let open = copy_guard::check_open(&rec, &pc, &path, &holder, now, home_online);
+        if json_out {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "ok": true,
+                    "action": "open",
+                    "open": open,
+                    "guard": open.guard,
+                    "record": live_copy::record_json(&rec, now),
+                }))
+                .unwrap_or_else(|_| "{}".to_string())
+            );
+        } else {
+            println!("{}", open.guard.message);
+            for (n, o) in open.guard.options.iter().enumerate() {
+                println!("  {}. {}", n + 1, o);
+            }
+            println!("read-only: {}", if open.read_only { "yes" } else { "no" });
+        }
+        return 0;
+    }
+    let g = if action == "transfer" {
+        copy_guard::check_transfer(Some(&rec), &holder, now, home_online)
+    } else {
+        copy_guard::check_write(&rec, &pc, &path, &holder, now, home_online)
+    };
+    if g.allowed {
+        if json_out {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "ok": true,
+                    "action": action,
+                    "allowed": true,
+                    "guard": g,
+                    "record": live_copy::record_json(&rec, now),
+                }))
+                .unwrap_or_else(|_| "{}".to_string())
+            );
+        } else {
+            println!("{}", g.message);
+        }
+        0
+    } else {
+        if json_out {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "ok": false,
+                    "action": action,
+                    "allowed": false,
+                    "error": copy_guard_error_text(&g),
+                    "guard": g,
+                }))
+                .unwrap_or_else(|_| "{}".to_string())
+            );
+        } else {
+            eprintln!("{}", copy_guard_error_text(&g));
+        }
+        1
     }
 }
 

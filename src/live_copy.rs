@@ -396,7 +396,7 @@ pub fn check_writable(
             format!(" at {}", record.home_path)
         };
         return Err(format!(
-            "Only the home copy is writable: {} home is on {}{}, not {} ({}).",
+            "Only the home copy is writable: {} home is on {}{}, not {} ({}). Open this copy read-only; no fork is created.",
             project_label(record),
             record.home_pc,
             home_path,
@@ -407,12 +407,18 @@ pub fn check_writable(
     if let Some(w) = active_writer(record, now) {
         let who = actor.trim();
         if who.is_empty() || !w.holder.eq_ignore_ascii_case(who) {
+            let kind = if w.kind.is_empty() { "writer" } else { w.kind.as_str() };
+            let pc_text = if w.pc.trim().is_empty() { "this PC" } else { w.pc.as_str() };
             return Err(format!(
-                "Live copy of {} is locked by {} ({}). Release that lock or wait until it expires at {} before another writer or move starts.",
+                "Live copy of {} is locked by {} ({} on {}). A second writer or move is refused. Options: wait for {} to release the lock or until {} at {}; move the live copy with `fbx live-copy {} home <PC>` after release; or open another copy read-only, which stays read-only with no fork.",
                 project_label(record),
                 w.holder,
-                if w.kind.is_empty() { "writer" } else { w.kind.as_str() },
-                w.expires_at
+                kind,
+                pc_text,
+                w.holder,
+                kind,
+                w.expires_at,
+                project_label(record)
             ));
         }
     }
