@@ -635,6 +635,22 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     <div class="section-head">
       <div><h2>Work queue</h2><p class="sub">Send a command to a free PC with the tools it needs. Jobs are human-started tool commands, not Freebuff prompts. Keep files on this PC with “send a copy” and review changes before they apply.</p></div>
     </div>
+    <div class="card form-card" id="tasks-card">
+      <div class="card-head"><h3>Tasks</h3><span class="hint">visible before start · human-created</span></div>
+      <div class="form-row">
+        <input id="task-project" placeholder="Project name, id or path (a new path is fine)" autocomplete="off">
+        <input id="task-account" placeholder="Account id, label or email" autocomplete="off">
+      </div>
+      <div class="form-row">
+        <select id="task-action" aria-label="Action">
+          <option value="start">start</option><option value="edit">edit</option><option value="build">build</option><option value="test">test</option><option value="run">run</option><option value="render">render</option>
+        </select>
+        <input id="task-note" placeholder="Note (optional), never sent to Freebuff" autocomplete="off">
+        <button class="btn primary" data-action="task-create">Create task</button>
+      </div>
+      <p class="hint">Creating a task asks Where for the best PC first and stores no prompt text. Bufferx does not start Freebuff, move files or submit prompts. You start each task yourself.</p>
+    </div>
+    <div id="task-list" class="queue-grid"></div>
     <div class="card form-card">
       <div class="card-head"><h3>Queue a job</h3><span class="hint">human-started</span></div>
       <div class="form-row">
@@ -1740,7 +1756,33 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       '</div>';
   }
 
+  function renderTasks(s) {
+    const root = $('task-list');
+    if (!root) return;
+    const tasks = (s.tasks || []).slice().reverse();
+    if (!tasks.length) {
+      root.innerHTML = '<div class="card empty-card"><b>No tasks yet</b>Create a task above to see the Where suggestion before anything starts. Bufferx never sends prompt text.</div>';
+      return;
+    }
+    root.innerHTML = tasks.slice(0, 25).map(function (t) {
+      const where = t.suggested_pc
+        ? 'Where: <b>' + esc(t.suggested_pc_name || t.suggested_pc) + '</b>' + ((t.suggested_reasons || []).length ? ' · ' + esc(t.suggested_reasons.join(' · ')) : '')
+        : 'Where: <b>no PC matches</b>' + ((t.suggested_missing || []).length ? ' · missing ' + esc(t.suggested_missing.join(', ')) : '');
+      const pillClass = t.state === 'started' ? 'running' : (t.state === 'created' ? 'warn' : '');
+      const chosen = t.chosen_pc_name || t.chosen_pc || '';
+      const actions = t.state !== 'cancelled'
+        ? ((t.state === 'created' ? '<button class="btn primary small" data-action="task-start" data-id="' + esc(t.id) + '">Start task</button>' : '') +
+           '<button class="btn ghost small" data-action="task-cancel" data-id="' + esc(t.id) + '">Cancel</button>')
+        : '';
+      return '<div class="card job-card"><div class="job-top"><span class="pill ' + pillClass + '">' + esc(t.state) + '</span><span class="job-title">' + esc(t.id + ' · ' + t.project + ' · ' + t.action) + '</span><span class="job-id">' + esc(t.account) + '</span>' + actions + '</div>' +
+        '<div class="job-meta"><span>' + where + '</span>' + (t.note ? '<span>note: ' + esc(t.note) + '</span>' : '') + '</div>' +
+        (t.state === 'started' ? '<div class="job-meta"><span>started by ' + esc(t.started_by || 'human') + ' on <b>' + esc(chosen) + '</b></span>' + (t.log_link ? '<span>' + esc(t.log_link) + '</span>' : '') + '</div>' : '') +
+        '</div>';
+    }).join('');
+  }
+
   function renderWork(s) {
+    renderTasks(s);
     // selects: rebuild only when options change, preserving the current pick
     const roots = s.filemap.roots || [];
     const sig = JSON.stringify([s.pcs.map(function (p) { return [p.id, p.name, p.online, p.local]; }), roots.map(function (r) { return [r.root, r.project, r.pc]; })]);
@@ -2556,6 +2598,22 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     $('edit-label').focus();
   }
 
+  async function createTask(btn) {
+    const project = $('task-project').value.trim();
+    const account = $('task-account').value.trim();
+    if (!project) { toast('Type a project name, id or path first.', 'bad'); $('task-project').focus(); return; }
+    if (!account) { toast('Type the account for this task first.', 'bad'); $('task-account').focus(); return; }
+    const body = { project: project, account: account, action: $('task-action').value || 'start', note: $('task-note').value.trim() };
+    await runBtn(btn, 'Creating…', async function () {
+      const r = await api('/api/tasks', body);
+      toast(r.message || 'Task created', 'ok');
+      $('task-project').value = '';
+      $('task-account').value = '';
+      $('task-note').value = '';
+      await refresh();
+    });
+  }
+
   async function queueJob(btn) {
     const command = $('job-command').value.trim();
     if (!command) { toast('Type a command first, for example: cargo test', 'bad'); $('job-command').focus(); return; }
@@ -2785,6 +2843,20 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
         if (activeTab === 'migrate') { migrateData = null; await loadMigrate(true); }
       }); break;
       case 'queue-job': await queueJob(btn); break;
+      case 'task-create': await createTask(btn); break;
+      case 'task-start': {
+        if (!confirm('Start ' + data.id + ' by hand?\n\nBufferx only records your start. It does not start Freebuff, move files or send a prompt.')) break;
+        await runBtn(btn, 'Starting…', async function () {
+          const r = await api('/api/tasks/start', { id: data.id, confirm_human: true });
+          toast(r.message || 'Started', 'ok');
+          await refresh();
+        }); break;
+      }
+      case 'task-cancel': await runBtn(btn, 'Canceling…', async function () {
+        const r = await api('/api/tasks/cancel', { id: data.id });
+        toast(r.message || 'Cancelled', 'ok');
+        await refresh();
+      }); break;
       case 'job-cancel': await runBtn(btn, 'Canceling…', async function () {
         const r = await api('/api/jobs/cancel', { id: data.id });
         toast(r.message || 'Canceled', 'ok');

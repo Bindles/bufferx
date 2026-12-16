@@ -22,6 +22,7 @@ use crate::pcstats;
 use crate::proc;
 use crate::recap;
 use crate::store;
+use crate::tasks;
 use crate::transfer_plan;
 use crate::transfer_speed;
 use crate::transfers;
@@ -1361,6 +1362,10 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         ("POST", "/api/agent/pair") => handle_agent_pair(req, ctx),
         ("POST", "/api/agent/register") => handle_agent_register(req, ctx),
         ("GET", "/api/where") => handle_where(ctx),
+        ("GET", "/api/tasks") => handle_task_list(),
+        ("POST", "/api/tasks") => handle_task_create(req, ctx),
+        ("POST", "/api/tasks/start") => handle_task_start(req, ctx),
+        ("POST", "/api/tasks/cancel") => handle_task_cancel(req),
         ("GET", "/api/copies") => handle_copies(req),
         ("GET", "/api/live-copy") => handle_live_copy_get(req),
         ("POST", "/api/live-copy") => handle_live_copy_post(req),
@@ -2026,6 +2031,168 @@ fn handle_where(ctx: &Ctx) -> Response {
         "projects": projects,
         "candidates": base,
         "warnings": d.warnings,
+    }))
+}
+
+fn handle_task_list() -> Response {
+    let list = tasks::load_all();
+    Response::json(json!({"ok": true, "count": list.len(), "tasks": list}))
+}
+
+fn handle_task_create(req: &Request, ctx: &Ctx) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    if let Err(e) = tasks::check_task_json(&v) {
+        return Response::err(400, &e);
+    }
+    let project_key = v
+        .get("project")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if project_key.is_empty() {
+        return Response::err(400, "project is required");
+    }
+    let input = tasks::CreateInput {
+        project: project_key.clone(),
+        account: v.get("account").and_then(Value::as_str).unwrap_or("").to_string(),
+        action: v
+            .get("action")
+            .and_then(Value::as_str)
+            .unwrap_or("start")
+            .to_string(),
+        note: v.get("note").and_then(Value::as_str).unwrap_or("").to_string(),
+    };
+    let d = discover::run();
+    let now = store::now();
+    let p = match tasks::resolve_project(&d, &project_key) {
+        Ok(p) => p,
+        Err(e) => return Response::err(400, &e),
+    };
+    let decision = {
+        let guard = ctx.state.lock().ok();
+        let st_ref = guard.as_ref().map(|g| &**g);
+        let mut cands = where_engine::candidates(&d, st_ref, now);
+        where_engine::apply_project(&mut cands, &p);
+        where_engine::suggest(&p, &input.action, &cands)
+    };
+    let mut tstore = tasks::load_store();
+    let task = match tasks::add_task(&mut tstore, &input, &p, &decision, now) {
+        Ok(t) => t,
+        Err(e) => return Response::err(400, &e),
+    };
+    if let Err(e) = tasks::save_store(&tstore) {
+        return Response::err(500, &e);
+    }
+    Response::json(json!({
+        "ok": true,
+        "message": format!("{} created", task.id),
+        "task": task,
+        "where": decision
+    }))
+}
+
+fn handle_task_start(req: &Request, ctx: &Ctx) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    if v.get("confirm_human").and_then(Value::as_bool) != Some(true) {
+        return Response::err(400, "Tasks must be started by a human. Confirm in the panel first.");
+    }
+    let id = v
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if id.is_empty() {
+        return Response::err(400, "id is required");
+    }
+    let pc_key = v
+        .get("pc")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from);
+    let job = v
+        .get("job")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from);
+    let d = discover::run();
+    let now = store::now();
+    let guard = ctx.state.lock().ok();
+    let st_ref = guard.as_ref().map(|g| &**g);
+    let cands = where_engine::candidates(&d, st_ref, now);
+    let chosen = match &pc_key {
+        Some(key) => match tasks::match_pc(&cands, key) {
+            Some(v) => Some(v),
+            None => {
+                let known: Vec<String> = cands.iter().map(|c| c.pc.clone()).collect();
+                return Response::err(
+                    400,
+                    &format!("unknown PC: {} (known PCs: {})", key, known.join(", ")),
+                );
+            }
+        },
+        None => None,
+    };
+    if let Some(j) = &job {
+        let ok = st_ref.map(|st| tasks::job_exists(st, j)).unwrap_or(false);
+        if !ok {
+            return Response::err(400, &format!("no such job: {} (queue a job first)", j));
+        }
+    }
+    drop(guard);
+    let log_link = job
+        .as_ref()
+        .map(|j| format!("panel Work tab · job {}", j.to_ascii_uppercase()));
+    let mut tstore = tasks::load_store();
+    let task = match tasks::start_task(&mut tstore, &id, true, chosen, job, log_link, now) {
+        Ok(t) => t,
+        Err(e) => return Response::err(400, &e),
+    };
+    if let Err(e) = tasks::save_store(&tstore) {
+        return Response::err(500, &e);
+    }
+    Response::json(json!({
+        "ok": true,
+        "message": format!("{} started by human", task.id),
+        "task": task
+    }))
+}
+
+fn handle_task_cancel(req: &Request) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let id = v
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if id.is_empty() {
+        return Response::err(400, "id is required");
+    }
+    let mut tstore = tasks::load_store();
+    let task = match tasks::cancel_task(&mut tstore, &id, store::now()) {
+        Ok(t) => t,
+        Err(e) => return Response::err(400, &e),
+    };
+    if let Err(e) = tasks::save_store(&tstore) {
+        return Response::err(500, &e);
+    }
+    Response::json(json!({
+        "ok": true,
+        "message": format!("{} cancelled", task.id),
+        "task": task
     }))
 }
 
@@ -5522,6 +5689,7 @@ fn build_state(ctx: &Ctx) -> Result<Value, String> {
         "queue": queue_info,
         "outcomes": outcomes,
         "jobs": jobs_json,
+        "tasks": tasks::load_all(),
         "pcs": pcs_json,
         "online_pcs": online_pcs,
         "pc_totals": pc_totals,
