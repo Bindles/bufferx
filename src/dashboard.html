@@ -2315,6 +2315,15 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     } else {
       const p = planData;
       html += '<div class="transfer-item"><div class="transfer-main"><b>' + esc(p.project) + '</b><span class="hint">' + esc(p.from_pc) + ' → ' + esc(p.to_pc) + ' · ' + esc(p.method_detail) + '</span></div><span class="chip">' + esc(p.mode) + '</span></div>';
+      if (p.mode_plain || p.mode_note) {
+        html += '<div class="transfer-item"><div class="transfer-main"><b>What happens to the source</b><span class="hint">' + esc(p.mode_plain || p.mode_note) + '</span></div></div>';
+      }
+      if (p.source_kept_note) {
+        html += '<div class="transfer-item"><div class="transfer-main"><b>Source kept</b><span class="hint">' + esc(p.source_kept_note) + '</span></div></div>';
+      }
+      if ((p.excluded_protected || []).length) {
+        html += '<div class="transfer-item"><div class="transfer-main"><b>Never moves</b><span class="hint">profiles, logins and secrets stay on the source: ' + esc(p.excluded_protected.join(', ')) + '</span></div></div>';
+      }
       html += '<div class="transfer-item"><div class="transfer-main"><b>Cost line</b><span class="hint">' + esc(p.cost_line) + '</span></div></div>';
       html += '<div class="transfer-item"><div class="transfer-main"><span class="hint">' + esc(p.disk_note) + ' · ' + esc(p.time_text) + ' · ' + esc(p.power_note) + '</span></div></div>';
       if (p.speed_note) {

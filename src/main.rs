@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, archive_transfer, audit, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hooks, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, router, server, store, tasks, tools, transfer_plan, transfer_speed, transfer_verify, where_engine};
+use fbx::{agent, archive_transfer, audit, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hooks, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, router, server, store, tasks, tools, transfer_plan, transfer_source, transfer_speed, transfer_verify, where_engine};
 use std::path::PathBuf;
 use std::process::exit;
 use std::time::Instant;
@@ -37,6 +37,7 @@ fn run(args: &[String]) -> i32 {
         Some("transfer-archive") | Some("transferarchive") => cmd_transfer_archive(&args[1..]),
         Some("transfer-delta") | Some("transferdelta") => cmd_transfer_delta(&args[1..]),
         Some("verify-transfer") | Some("verifytransfer") | Some("transfer-verify") | Some("transferverify") => cmd_verify_transfer(&args[1..]),
+        Some("transfer-source") | Some("transfersource") | Some("source-keep") | Some("sourcekeep") => cmd_transfer_source(&args[1..]),
         Some("transfer-direct") | Some("transferdirect") => cmd_transfer_direct(&args[1..]),
         Some("snapshot") | Some("snapshots") => cmd_snapshot(&args[1..]),
         Some("speed") | Some("transfer-speed") => cmd_speed(&args[1..]),
@@ -106,6 +107,15 @@ Usage:
                                      copy once, then send only new or changed files with checksums
   fbx verify-transfer <project> [--from <path>] --to <path> [--json]
                                      check file count, SHA-256 checksums, git fsck and open test
+  fbx transfer-source explain <move|copy> [--json]
+                                     plain words: what happens to the source and when it can go
+  fbx transfer-source list [--json]  list kept-source records, state and delete rule
+  fbx transfer-source keep <project> [--from <path>] --to <path> [--mode move|copy] [--method M]
+                                     verify the target and record the kept source (profiles, logins and secrets excluded)
+  fbx transfer-source delete-source <id> --confirm-source-delete [--json]
+                                     delete only transferred files from the source after verify and your explicit yes
+  fbx transfer-source rollback <id> [--json]
+                                     one-click rollback: source home again, target archived (restores deleted files from target)
   fbx transfer-direct send <project> --file <path> --to <pc> [--url URL] [--token T] [--json]
   fbx transfer-direct list|stop <id>|resume <id> [--url URL] [--token T] [--json]
                                      direct PC-to-PC pull over HTTP: resumable, progress and stop
@@ -1738,6 +1748,13 @@ fn cmd_plan(args: &[String]) -> i32 {
         plan.project, plan.from_pc, plan.to_pc
     );
     println!("  mode: {} - {}", plan.mode, plan.mode_note);
+    println!("  source: {}", plan.source_kept_note);
+    if !plan.excluded_protected.is_empty() {
+        println!(
+            "  never moves (profiles, logins, secrets): {}",
+            plan.excluded_protected.join(", ")
+        );
+    }
     println!("  method: {} ({})", plan.method, plan.method_detail);
     println!(
         "  bytes: {} in {} files ({} GB)",
@@ -3014,6 +3031,242 @@ fn cmd_verify_transfer(args: &[String]) -> i32 {
         println!("  {}", report.message);
     }
     if ok { 0 } else { 1 }
+}
+
+fn transfer_source_usage() {
+    eprintln!(
+        "usage: fbx transfer-source explain <move|copy> [--json]\n\
+         \x20      fbx transfer-source list [--json]\n\
+         \x20      fbx transfer-source keep <project> [--from <path>] --to <path> [--mode move|copy] [--method M] [--from-pc PC] [--to-pc PC] [--json]\n\
+         \x20      fbx transfer-source delete-source <id> --confirm-source-delete [--json]\n\
+         \x20      fbx transfer-source rollback <id> [--json]"
+    );
+}
+
+fn cmd_transfer_source(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut confirm_delete = false;
+    let mut from: Option<String> = None;
+    let mut to: Option<String> = None;
+    let mut mode = "copy".to_string();
+    let mut method = "local-transfer".to_string();
+    let mut from_pc = String::new();
+    let mut to_pc = String::new();
+    let mut positional: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--json" => json_out = true,
+            "--confirm-source-delete" | "--yes" => confirm_delete = true,
+            "--from" | "--to" | "--mode" | "--method" | "--from-pc" | "--to-pc" => {
+                i += 1;
+                let Some(v) = args.get(i) else {
+                    eprintln!("{} needs a value", a);
+                    return 2;
+                };
+                match a {
+                    "--from" => from = Some(v.clone()),
+                    "--to" => to = Some(v.clone()),
+                    "--mode" => mode = v.clone(),
+                    "--method" => method = v.clone(),
+                    "--from-pc" => from_pc = v.clone(),
+                    "--to-pc" => to_pc = v.clone(),
+                    _ => {}
+                }
+            }
+            other if other.starts_with("--from=") => from = Some(other["--from=".len()..].to_string()),
+            other if other.starts_with("--to=") => to = Some(other["--to=".len()..].to_string()),
+            other if other.starts_with("--mode=") => mode = other["--mode=".len()..].to_string(),
+            other if other.starts_with("--method=") => method = other["--method=".len()..].to_string(),
+            other if other.starts_with("--from-pc=") => from_pc = other["--from-pc=".len()..].to_string(),
+            other if other.starts_with("--to-pc=") => to_pc = other["--to-pc=".len()..].to_string(),
+            other if other.starts_with('-') => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => positional.push(other.to_string()),
+        }
+        i += 1;
+    }
+    let Some(action) = positional.first().map(|s| s.to_ascii_lowercase()) else {
+        transfer_source_usage();
+        return 2;
+    };
+    match action.as_str() {
+        "explain" => {
+            let Some(m) = positional.get(1) else {
+                transfer_source_usage();
+                return 2;
+            };
+            let exp = transfer_source::explain_mode(m);
+            if json_out {
+                println!("{}", serde_json::json!({"ok": true, "explanation": exp}));
+            } else {
+                println!("{} - {}", exp.title, exp.plain);
+                println!("  source: {}", exp.source_effect);
+                println!("  target: {}", exp.target_effect);
+                println!("  delete rule: {}", exp.delete_rule);
+            }
+            0
+        }
+        "list" => match transfer_source::load_all() {
+            Ok(records) => {
+                if json_out {
+                    let rows: Vec<serde_json::Value> = records
+                        .iter()
+                        .map(transfer_source::record_json)
+                        .collect();
+                    println!("{}", serde_json::json!({"ok": true, "records": rows}));
+                } else if records.is_empty() {
+                    println!("no kept-source transfer records yet.");
+                } else {
+                    for rec in &records {
+                        let v = transfer_source::record_json(rec);
+                        println!(
+                            "{}  {}  {}  mode {}  source {}\n  target: {}\n  {}",
+                            rec.id,
+                            rec.project,
+                            v["source_state"].as_str().unwrap_or(""),
+                            rec.mode,
+                            rec.source_path,
+                            rec.target_path,
+                            v["state_text"].as_str().unwrap_or("")
+                        );
+                    }
+                }
+                0
+            }
+            Err(e) => {
+                eprintln!("{}", e);
+                1
+            }
+        },
+        "keep" => {
+            let Some(project) = positional.get(1) else {
+                transfer_source_usage();
+                return 2;
+            };
+            let Some(to_arg) = to.clone() else {
+                eprintln!("--to <path> is required for transfer-source keep");
+                return 2;
+            };
+            let source_path = if let Some(f) = from.clone() {
+                PathBuf::from(f)
+            } else {
+                let d = discover::run();
+                match find_project(&d.projects, project) {
+                    Ok(p) => PathBuf::from(&p.path),
+                    Err(e) => {
+                        eprintln!("{}", e);
+                        return 1;
+                    }
+                }
+            };
+            let target_path = PathBuf::from(&to_arg);
+            let report = transfer_verify::verify(
+                source_path.as_path(),
+                target_path.as_path(),
+                project,
+            );
+            if !report.ok {
+                if json_out {
+                    println!(
+                        "{}",
+                        serde_json::json!({"ok": false, "report": report})
+                    );
+                } else {
+                    eprintln!(
+                        "source not recorded: verification failed at {}: {}",
+                        report.stage, report.error
+                    );
+                }
+                return 1;
+            }
+            match transfer_source::record_verified(
+                project,
+                &from_pc,
+                &to_pc,
+                source_path.as_path(),
+                target_path.as_path(),
+                &mode,
+                &method,
+                &report,
+                store::now(),
+            ) {
+                Ok(rec) => {
+                    if json_out {
+                        println!(
+                            "{}",
+                            serde_json::json!({"ok": true, "record": transfer_source::record_json(&rec), "report": report})
+                        );
+                    } else {
+                        println!("source kept: {} ({})", rec.source_path, rec.id);
+                        println!("  {}", rec.mode_plain);
+                        println!("  note: {}", rec.kept_note);
+                        println!("  delete: {}", rec.delete_rule);
+                        println!("  never moves: profiles, logins and secrets are excluded from the transfer list");
+                    }
+                    0
+                }
+                Err(e) => {
+                    eprintln!("{}", e);
+                    1
+                }
+            }
+        }
+        "delete-source" => {
+            let Some(id) = positional.get(1) else {
+                transfer_source_usage();
+                return 2;
+            };
+            match transfer_source::delete_source_after_approval(id, confirm_delete, store::now()) {
+                Ok(rep) => {
+                    audit::log(
+                        audit::AuditKind::Delete,
+                        "local",
+                        audit::AuditResult::Ok,
+                        &format!("transfer {} source files deleted: {}", rep.id, rep.deleted_files),
+                    );
+                    if json_out {
+                        println!("{}", serde_json::json!({"ok": true, "report": rep}));
+                    } else {
+                        println!("{}", rep.message);
+                    }
+                    0
+                }
+                Err(e) => {
+                    eprintln!("{}", e);
+                    1
+                }
+            }
+        }
+        "rollback" => {
+            let Some(id) = positional.get(1) else {
+                transfer_source_usage();
+                return 2;
+            };
+            match transfer_source::rollback(id, store::now()) {
+                Ok(rep) => {
+                    if json_out {
+                        println!("{}", serde_json::json!({"ok": true, "report": rep}));
+                    } else {
+                        println!("{}", rep.message);
+                    }
+                    0
+                }
+                Err(e) => {
+                    eprintln!("{}", e);
+                    1
+                }
+            }
+        }
+        other => {
+            eprintln!("unknown transfer-source action: {}", other);
+            transfer_source_usage();
+            2
+        }
+    }
 }
 
 fn direct_transfer_usage() {

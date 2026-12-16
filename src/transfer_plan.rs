@@ -33,6 +33,20 @@ pub struct TransferPlan {
     /// `move` or `copy`.
     pub mode: String,
     pub mode_note: String,
+    /// Plain words for the mode: what happens to the source and when it can go.
+    #[serde(default)]
+    pub mode_plain: String,
+    /// Always true before the transfer: the source stays until you say so.
+    #[serde(default)]
+    pub source_kept: bool,
+    #[serde(default)]
+    pub source_kept_note: String,
+    /// Patterns that keep profiles, logins and secrets off every transfer list.
+    #[serde(default)]
+    pub protected_excludes: Vec<String>,
+    /// Protected paths found in the source folder (never transferred).
+    #[serde(default)]
+    pub excluded_protected: Vec<String>,
     /// `git-bundle+tree` or `archive-zip`.
     pub method: String,
     pub method_detail: String,
@@ -114,11 +128,8 @@ pub fn build(
         "move" => "move",
         _ => "copy",
     };
-    let mode_note = if mode_key == "move" {
-        "Move: the source stays until the target verifies, then the source becomes archived."
-    } else {
-        "Copy: the source stays as it is and the target gets a copy."
-    };
+    let explain = crate::transfer_source::explain_mode(mode_key);
+    let mode_note = explain.plain.clone();
     let source_path = source.map(|c| c.path.clone()).unwrap_or_default();
     let bytes = source.map(|c| c.bytes).unwrap_or(0);
     let files = source.map(|c| c.files).unwrap_or(0);
@@ -134,7 +145,13 @@ pub fn build(
             "zip archive of the project; caches are excluded",
         )
     };
-    let excludes: Vec<String> = files::SKIP_DIRS.iter().map(|s| s.to_string()).collect();
+    let mut excludes: Vec<String> = files::SKIP_DIRS.iter().map(|s| s.to_string()).collect();
+    let protected_excludes = crate::transfer_source::protected_excludes();
+    for extra in &protected_excludes {
+        if !excludes.iter().any(|s| s == extra) {
+            excludes.push(extra.clone());
+        }
+    }
 
     let speed = if speed_mb_s.is_finite() && speed_mb_s > 0.0 {
         speed_mb_s
@@ -273,6 +290,12 @@ pub fn build(
         source_path,
         mode: mode_key.to_string(),
         mode_note: mode_note.to_string(),
+        mode_plain: mode_note.to_string(),
+        source_kept: true,
+        source_kept_note: "The source stays until you say it can be deleted. A verified target and your explicit yes are required."
+            .to_string(),
+        protected_excludes,
+        excluded_protected: Vec::new(),
         method: method.to_string(),
         method_detail: method_detail.to_string(),
         excludes,
@@ -517,6 +540,19 @@ pub fn plan_from_discovery(
     );
     apply_speed_status(&mut plan, &speed);
     plan.warnings.extend(warnings);
+    if is_local(&source_pc, local_name, local_pc_id)
+        && !source_path.is_empty()
+        && Path::new(&source_path).is_dir()
+    {
+        if let Ok(list) = crate::transfer_source::list_transfer_files(Path::new(&source_path)) {
+            plan.excluded_protected = list
+                .excluded
+                .into_iter()
+                .filter(|e| matches!(e.reason.as_str(), "profile" | "login" | "secret" | "token"))
+                .map(|e| e.path)
+                .collect();
+        }
+    }
     let records = crate::live_copy::load_all();
     if let Some(rec) = crate::live_copy::find_record_for(
         &records,
