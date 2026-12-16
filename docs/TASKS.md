@@ -6,10 +6,10 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **75/189 tasks** (39.7%), **84 of 209.6 focused days** done.
-- Work left (required): **125.6 focused days** (753.6 hours at 6 h/day).
-- With a 25% buffer: **157 focused days**. At 5 focused days/week: **31.4 weeks**, finish about **2027-07-23**.
-- At 3 focused days/week: **52.3 weeks**, finish about **2027-12-16**.
+- Required progress: **78/189 tasks** (41.3%), **88 of 209.6 focused days** done.
+- Work left (required): **121.6 focused days** (729.6 hours at 6 h/day).
+- With a 25% buffer: **152 focused days**. At 5 focused days/week: **30.4 weeks**, finish about **2027-07-16**.
+- At 3 focused days/week: **50.7 weeks**, finish about **2027-12-05**.
 - Optional work: 10.6 days (8 open tasks), not counted above.
 
 ## How to use this board
@@ -62,9 +62,9 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | M4 | Co-driver | 0/8 | 0 | 9.5 | - | 0% | Panel says what needs you; previews; 2 clicks |
 | M5 | Where engine | 7/12 | 9.5 | 5 | - | 66% | GPU job routes to 3060 PC; missing tool shows fix; edit names home PC |
 | M6 | Phone and remote | 0/15 | 0 | 18.5 | - | 0% | Pair, start, stop, continue chat in official app; no token leaves PC |
-| M7 | Transfers and live copy | 8/17 | 13 | 10 | 2 d | 56% | Move Typex with plan, verify, rollback; remote edit on home PC |
-| M8 | Fleet and shares | 4/13 | 6.5 | 10.8 | - | 38% | Human-started task on free PC; share only with grant and written answer |
-| M9 | Freebuff upstream | 2/8 | 1.5 | 4.2 | - | 26% | Source register, upstream ask recorded, guard tests pass |
+| M7 | Transfers and live copy | 9/17 | 14 | 9 | 2 d | 61% | Move Typex with plan, verify, rollback; remote edit on home PC |
+| M8 | Fleet and shares | 5/13 | 8.5 | 8.8 | - | 49% | Human-started task on free PC; share only with grant and written answer |
+| M9 | Freebuff upstream | 3/8 | 2.5 | 3.2 | - | 44% | Source register, upstream ask recorded, guard tests pass |
 | M10 | Linux agent (optional) | 0/0 | 0 | 0 | 6.6 d | 0% | Omarchy PC joins and takes a human-started task |
 | M11 | Release | 2/9 | 2 | 5.7 | - | 26% | New person reaches 1 account; demos recorded; every FR Built or Dropped |
 | M12 | Tool Hub (Workshop mode) | 3/22 | 4 | 26.5 | 2 d | 13% | On the 3060 hub: snapshot build/test, thin CLI tool and GUI desk work; fallback works; no Freebuff accounts on hub |
@@ -80,17 +80,17 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E3 | Tiles view | 0/10 | 11.5 | 2.5 d | 0% |
 | E4 | Co-driver and needs-you | 0/8 | 9.5 | - | 0% |
 | E5 | Phone and remote | 0/15 | 18.5 | - | 0% |
-| E6 | Transfers and live copy | 8/17 | 10 | 2 d | 56% |
+| E6 | Transfers and live copy | 9/17 | 9 | 2 d | 61% |
 | E7 | Where engine | 7/12 | 5 | - | 66% |
-| E8 | Fleet and shares | 4/13 | 10.8 | - | 38% |
-| E9 | Freebuff upstream | 2/8 | 4.2 | - | 26% |
+| E8 | Fleet and shares | 5/13 | 8.8 | - | 49% |
+| E9 | Freebuff upstream | 3/8 | 3.2 | - | 44% |
 | E10 | Release and polish | 2/9 | 6 | - | 25% |
 | E11 | Linux agent | 0/0 | 0 | 4.1 d | 0% |
 | E12 | Board and docs | 2/3 | 0.2 | - | 88% |
 | E13 | Tool Hub | 3/22 | 26.5 | 2 d | 13% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (17 tasks, 9.9 required days)
+## Ready - pull next (21 tasks, 13.9 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -128,6 +128,26 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Size:** S - 0.3 focused days - **Owner:** human - **Milestone:** M2 Drive view (default) - **Epic:** E1 Ownership and registry
 - **Needs:** D2..D8, D11, D15 - **After:** none
 - **Done when:** Section 9 has no Open row except gated ones; D15 confirmed
+
+### [ ] T100 - Keep source, one-click rollback, move vs copy wording, never move secrets
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
+- **Needs:** FR-T6, FR-T8, FR-T10 - **After:** T098, T099
+- **Done when:** Source kept until user says so; profiles excluded
+
+### [ ] T103 - Live copy guard: no transfer or second writer while a session or editor holds it
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
+- **Needs:** FR-X5, FR-T13 - **After:** T094, T099
+- **Done when:** Second writer gets the holder name and the options
+
+### [ ] T105 - Archive old copy after verify; opening it warns and offers move home
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
+- **Needs:** FR-T14, FR-X7 - **After:** T094, T099
+- **Done when:** A stale copy cannot be edited by accident
+
+### [ ] T113 - Waiting list: cap per PC, one list across PCs, human starts each item
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
+- **Needs:** FR-F5 - **After:** T112
+- **Done when:** 5th task waits; nothing auto-starts
 
 ### [ ] T118 - ToS gate: ask Freebuff in writing about cross-person PC sharing; record answer
 - **Size:** S - 0.3 focused days - **Owner:** human - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
@@ -179,27 +199,11 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (3 tasks, 4 required days)
+## Doing - one per agent (0 tasks, 0 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-### [ ] T099 - Verify transfer: file count, checksums, git fsck, open test
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
-- **Needs:** FR-T5 - **After:** T098
-- **Claimed by:** local-1 since 2026-12-16
-- **Done when:** Mismatch stops and reports
-
-### [ ] T112 - Router across PCs: allowed account, tools, capacity; else waiting list or transfer offer
-- **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
-- **Needs:** FR-F4, FR-C9 - **After:** T111, T070
-- **Claimed by:** local-2 since 2026-12-16
-- **Done when:** Never suggests a blocked profile or missing tool
-
-### [ ] T123 - Supported-hook registry: documented flags, mobile app, documented state only
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream
-- **Needs:** FR-E5, FR-S13 - **After:** T121
-- **Claimed by:** local-3 since 2026-12-16
-- **Done when:** Each hook has a source and date; recheck after app update
+_No cards here._
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 
@@ -207,7 +211,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 
 _No cards here._
 
-## Backlog - waiting on other tasks (102 tasks, 111.7 required days)
+## Backlog - waiting on other tasks (98 tasks, 107.7 required days)
 
 > Becomes Ready when its After tasks are done.
 
@@ -471,11 +475,6 @@ _No cards here._
 - **Needs:** J3 - **After:** T081, T082, T083, T086
 - **Done when:** Demo recorded; no prompt or token leaves Bufferx
 
-### [ ] T100 - Keep source, one-click rollback, move vs copy wording, never move secrets
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
-- **Needs:** FR-T6, FR-T8, FR-T10 - **After:** T098, T099
-- **Done when:** Source kept until user says so; profiles excluded
-
 ### [ ] T101 - Transfer screen in panel with plan and confirm
 - **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
 - **Needs:** FR-T2, FR-T3, FR-R7 - **After:** T064, T099
@@ -486,20 +485,10 @@ _No cards here._
 - **Needs:** FR-X3, FR-X4 - **After:** T094, T086, T046, T141
 - **Done when:** Editor opens the home PC project folder
 
-### [ ] T103 - Live copy guard: no transfer or second writer while a session or editor holds it
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
-- **Needs:** FR-X5, FR-T13 - **After:** T094, T099
-- **Done when:** Second writer gets the holder name and the options
-
 ### [ ] T104 - Edit demo: edit Typex through remote editor on home PC; run build there
 - **Size:** M - 1 focused day - **Owner:** both - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
 - **Needs:** FR-X1..X5 - **After:** T102, T103
 - **Done when:** No stale copy; edits land on the home PC
-
-### [ ] T105 - Archive old copy after verify; opening it warns and offers move home
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
-- **Needs:** FR-T14, FR-X7 - **After:** T094, T099
-- **Done when:** A stale copy cannot be edited by accident
 
 ### [ ] T106 - Local edit mode: explicit checkout, clear sync-back state, guarded sync
 - **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy - **optional**
@@ -510,11 +499,6 @@ _No cards here._
 - **Size:** M - 1 focused day - **Owner:** both - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
 - **Needs:** FR-T1..T13 - **After:** T101, T103, T100
 - **Done when:** Demo passes with rollback shown
-
-### [ ] T113 - Waiting list: cap per PC, one list across PCs, human starts each item
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
-- **Needs:** FR-F5 - **After:** T112
-- **Done when:** 5th task waits; nothing auto-starts
 
 ### [ ] T114 - Task states and logs on panel and phone; one human retry button
 - **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
@@ -721,7 +705,7 @@ _No cards here._
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (75 tasks, 84 required days)
+## Done - proven (78 tasks, 88 required days)
 
 > Done when its acceptance line was true.
 
@@ -945,6 +929,12 @@ _No cards here._
 - **Claimed by:** local-1 since 2026-12-16 - done 2026-12-16
 - **Done when:** Bytes never go through the phone; stop works
 
+### [x] T099 - Verify transfer: file count, checksums, git fsck, open test
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M7 Transfers and live copy - **Epic:** E6 Transfers and live copy
+- **Needs:** FR-T5 - **After:** T098
+- **Claimed by:** local-1 since 2026-12-16 - done 2026-12-16
+- **Done when:** Mismatch stops and reports
+
 ### [x] T108 - fbx serve agent: register PC, tools, capacity, heartbeat
 - **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
 - **Needs:** FR-F1, FR-F2 - **After:** T066
@@ -969,10 +959,22 @@ _No cards here._
 - **Claimed by:** local-3 since 2026-12-16 - done 2026-12-16
 - **Done when:** Task visible before start; Where suggests PC before files; no prompt text submitted by Bufferx
 
+### [x] T112 - Router across PCs: allowed account, tools, capacity; else waiting list or transfer offer
+- **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M8 Fleet and shares - **Epic:** E8 Fleet and shares
+- **Needs:** FR-F4, FR-C9 - **After:** T111, T070
+- **Claimed by:** local-2 since 2026-12-16 - done 2026-12-16
+- **Done when:** Never suggests a blocked profile or missing tool
+
 ### [x] T121 - Source and license register: open repo, licenses, Desktop not included; monthly check
 - **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream
 - **Needs:** FR-E1 - **After:** none
 - **Done when:** Register in docs/FREEBUFF.md linked in SPEC; recheck monthly
+
+### [x] T123 - Supported-hook registry: documented flags, mobile app, documented state only
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M9 Freebuff upstream - **Epic:** E9 Freebuff upstream
+- **Needs:** FR-E5, FR-S13 - **After:** T121
+- **Claimed by:** local-3 since 2026-12-16 - done 2026-12-16
+- **Done when:** Each hook has a source and date; recheck after app update
 
 ### [x] T133 - Packaging: zip, startup shortcut, uninstall keeps projects, export audit log
 - **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M11 Release - **Epic:** E10 Release and polish

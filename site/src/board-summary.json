@@ -1,10 +1,10 @@
 {
   "updated": "2026-12-15",
-  "tasks_done": 75,
+  "tasks_done": 78,
   "tasks_total": 189,
-  "percent_tasks_done": 39.7,
-  "days_done": 84.0,
-  "days_remaining": 125.6,
+  "percent_tasks_done": 41.3,
+  "days_done": 88.0,
+  "days_remaining": 121.6,
   "milestones_done": 1,
   "milestones_total": 13,
   "milestones": [
@@ -67,26 +67,26 @@
     {
       "id": "M7",
       "name": "Transfers and live copy",
-      "tasks_done": 8,
+      "tasks_done": 9,
       "tasks": 17,
-      "days_remaining": 10.0,
-      "percent": 56.5
+      "days_remaining": 9.0,
+      "percent": 60.9
     },
     {
       "id": "M8",
       "name": "Fleet and shares",
-      "tasks_done": 4,
+      "tasks_done": 5,
       "tasks": 13,
-      "days_remaining": 10.8,
-      "percent": 37.6
+      "days_remaining": 8.8,
+      "percent": 49.1
     },
     {
       "id": "M9",
       "name": "Freebuff upstream",
-      "tasks_done": 2,
+      "tasks_done": 3,
       "tasks": 8,
-      "days_remaining": 4.2,
-      "percent": 26.3
+      "days_remaining": 3.2,
+      "percent": 43.9
     },
     {
       "id": "M11",
