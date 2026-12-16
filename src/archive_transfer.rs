@@ -137,6 +137,11 @@ pub fn default_excludes() -> Vec<String> {
             out.push(extra.to_string());
         }
     }
+    for extra in crate::transfer_source::protected_excludes() {
+        if !out.iter().any(|s| *s == extra) {
+            out.push(extra);
+        }
+    }
     out
 }
 
@@ -259,7 +264,9 @@ fn walk_source(
             continue;
         }
         if meta.is_dir() {
-            if files::is_skipped_dir(&name) {
+            if files::is_skipped_dir(&name)
+                || crate::transfer_source::excluded_reason(&rel).is_some()
+            {
                 push_excluded(scan, &rel);
             } else {
                 walk_source(root, &rel, depth + 1, scan)?;
@@ -270,7 +277,9 @@ fn walk_source(
             push_excluded(scan, &rel);
             continue;
         }
-        if protected_name(&name) {
+        if protected_name(&name)
+            || crate::transfer_source::excluded_reason(&rel).is_some()
+        {
             push_excluded(scan, &rel);
             continue;
         }

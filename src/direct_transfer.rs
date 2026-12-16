@@ -458,6 +458,7 @@ pub fn expand_home(path: &str) -> PathBuf {
 pub fn forbidden_source(path: &Path, name: &str) -> Option<String> {
     let lower = name.to_lowercase();
     if crate::jobs::is_secret_file(&lower)
+        || crate::transfer_source::excluded_reason(&lower).is_some()
         || lower == "panel_token"
         || lower.ends_with("_token")
         || lower.ends_with(".log")
@@ -469,8 +470,12 @@ pub fn forbidden_source(path: &Path, name: &str) -> Option<String> {
         return Some("secrets, logs, profiles and token files cannot be sent".into());
     }
     for comp in path.components() {
-        if comp.as_os_str().to_string_lossy().eq_ignore_ascii_case("profiles") {
-            return Some("profiles folders cannot be sent".into());
+        let name = comp.as_os_str().to_string_lossy();
+        if name.eq_ignore_ascii_case("profiles")
+            || crate::transfer_source::is_login_dir(&name)
+            || name.eq_ignore_ascii_case("secrets")
+        {
+            return Some("profiles, login and secret folders cannot be sent".into());
         }
     }
     let cfg = store::config_dir();

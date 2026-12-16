@@ -25,7 +25,9 @@ use crate::router;
 use crate::store;
 use crate::tasks;
 use crate::transfer_plan;
+use crate::transfer_source;
 use crate::transfer_speed;
+use crate::transfer_verify;
 use crate::transfers;
 use crate::where_engine;
 use serde::{Deserialize, Serialize};
@@ -1372,6 +1374,8 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         ("GET", "/api/live-copy") => handle_live_copy_get(req),
         ("POST", "/api/live-copy") => handle_live_copy_post(req),
         ("GET", "/api/transfer-plan") => handle_transfer_plan(ctx, req),
+        ("GET", "/api/transfer-source") => handle_transfer_source_get(),
+        ("POST", "/api/transfer-source") => handle_transfer_source_post(req),
         ("GET", "/api/transfer-speed") => handle_transfer_speed(),
         ("GET", "/api/policy") => handle_policy_get(req),
         ("POST", "/api/policy") => handle_policy_set(req),
@@ -1989,6 +1993,166 @@ fn handle_transfer_plan(ctx: &Ctx, req: &Request) -> Response {
     ) {
         Ok(plan) => Response::json(json!({"ok": true, "plan": plan})),
         Err(e) => Response::err(404, &e),
+    }
+}
+
+fn transfer_source_list_json() -> Result<Value, String> {
+    let records = transfer_source::load_all()?;
+    let rows: Vec<Value> = records.iter().map(transfer_source::record_json).collect();
+    Ok(json!({
+        "ok": true,
+        "records": rows,
+        "modes": [
+            transfer_source::explain_mode("move"),
+            transfer_source::explain_mode("copy")
+        ],
+        "protected_excludes": transfer_source::protected_excludes(),
+    }))
+}
+
+fn handle_transfer_source_get() -> Response {
+    match transfer_source_list_json() {
+        Ok(v) => Response::json(v),
+        Err(e) => Response::err(500, &e),
+    }
+}
+
+fn handle_transfer_source_post(req: &Request) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let action = v
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let text = |name: &str| -> String {
+        v.get(name)
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default()
+    };
+    match action.as_str() {
+        "list" => match transfer_source_list_json() {
+            Ok(out) => Response::json(out),
+            Err(e) => Response::err(500, &e),
+        },
+        "explain" => {
+            let mode = if text("mode").is_empty() {
+                "move".to_string()
+            } else {
+                text("mode")
+            };
+            Response::json(json!({
+                "ok": true,
+                "explanation": transfer_source::explain_mode(&mode),
+            }))
+        }
+        "keep" => {
+            let project = text("project");
+            let source = text("source");
+            let target = text("target");
+            if project.is_empty() || source.is_empty() || target.is_empty() {
+                return Response::err(400, "project, source and target are required");
+            }
+            let mode = if text("mode").is_empty() {
+                "copy".to_string()
+            } else {
+                text("mode")
+            };
+            let method = if text("method").is_empty() {
+                "local-transfer".to_string()
+            } else {
+                text("method")
+            };
+            let report = transfer_verify::verify(
+                std::path::Path::new(&source),
+                std::path::Path::new(&target),
+                &project,
+            );
+            let now = store::now();
+            match transfer_source::record_verified(
+                &project,
+                &text("from_pc"),
+                &text("to_pc"),
+                std::path::Path::new(&source),
+                std::path::Path::new(&target),
+                &mode,
+                &method,
+                &report,
+                now,
+            ) {
+                Ok(rec) => Response::json(json!({
+                    "ok": true,
+                    "record": transfer_source::record_json(&rec),
+                    "report": report,
+                    "message": rec.kept_note,
+                })),
+                Err(e) => {
+                    let mut resp = Response::json(json!({
+                        "ok": false,
+                        "error": e,
+                        "report": report,
+                    }));
+                    resp.status = 409;
+                    resp
+                }
+            }
+        }
+        "delete-source" => {
+            let id = text("id");
+            if id.is_empty() {
+                return Response::err(400, "id is required");
+            }
+            let confirmed = v
+                .get("confirm_source_delete")
+                .and_then(Value::as_bool)
+                .or_else(|| v.get("human_confirmed").and_then(Value::as_bool))
+                .or_else(|| v.get("confirm").and_then(Value::as_bool))
+                .unwrap_or(false);
+            let now = store::now();
+            match transfer_source::delete_source_after_approval(&id, confirmed, now) {
+                Ok(rep) => {
+                    audit::log(
+                        AuditKind::Delete,
+                        "panel",
+                        AuditResult::Ok,
+                        &format!("transfer {} source files deleted: {}", rep.id, rep.deleted_files),
+                    );
+                    Response::json(json!({"ok": true, "report": rep, "message": rep.message}))
+                }
+                Err(e) => {
+                    let status = if e.contains("not found") {
+                        404
+                    } else if e.contains("explicit yes") {
+                        400
+                    } else {
+                        409
+                    };
+                    Response::err(status, &e)
+                }
+            }
+        }
+        "rollback" => {
+            let id = text("id");
+            if id.is_empty() {
+                return Response::err(400, "id is required");
+            }
+            let now = store::now();
+            match transfer_source::rollback(&id, now) {
+                Ok(rep) => Response::json(json!({"ok": true, "report": rep, "message": rep.message})),
+                Err(e) => {
+                    let status = if e.contains("not found") { 404 } else { 409 };
+                    Response::err(status, &e)
+                }
+            }
+        }
+        _ => Response::err(
+            400,
+            "unknown action: use list, explain, keep, delete-source or rollback",
+        ),
     }
 }
 

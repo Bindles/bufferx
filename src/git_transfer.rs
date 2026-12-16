@@ -139,6 +139,11 @@ pub fn default_excludes() -> Vec<String> {
             out.push(extra.to_string());
         }
     }
+    for extra in crate::transfer_source::protected_excludes() {
+        if !out.iter().any(|s| *s == extra) {
+            out.push(extra);
+        }
+    }
     out
 }
 
@@ -154,6 +159,9 @@ fn protected_name(name: &str) -> bool {
 
 fn path_excluded(rel: &str) -> bool {
     if rel.is_empty() {
+        return true;
+    }
+    if crate::transfer_source::excluded_reason(rel).is_some() {
         return true;
     }
     let parts: Vec<&str> = rel.split('/').collect();
