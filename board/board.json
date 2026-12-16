@@ -1626,14 +1626,16 @@
       "epic": "E6",
       "ms": "M7",
       "req": "FR-T6, FR-T8, FR-T10",
-      "status": "todo",
+      "status": "doing",
       "days": 1,
       "owner": "agent",
       "deps": [
         "T098",
         "T099"
       ],
-      "done_when": "Source kept until user says so; profiles excluded"
+      "done_when": "Source kept until user says so; profiles excluded",
+      "claimed_by": "local-1",
+      "claimed_at": "2026-12-16"
     },
     {
       "id": "T101",
@@ -1673,14 +1675,16 @@
       "epic": "E6",
       "ms": "M7",
       "req": "FR-X5, FR-T13",
-      "status": "todo",
+      "status": "doing",
       "days": 1,
       "owner": "agent",
       "deps": [
         "T094",
         "T099"
       ],
-      "done_when": "Second writer gets the holder name and the options"
+      "done_when": "Second writer gets the holder name and the options",
+      "claimed_by": "local-2",
+      "claimed_at": "2026-12-16"
     },
     {
       "id": "T104",
@@ -1703,14 +1707,16 @@
       "epic": "E6",
       "ms": "M7",
       "req": "FR-T14, FR-X7",
-      "status": "todo",
+      "status": "doing",
       "days": 1,
       "owner": "agent",
       "deps": [
         "T094",
         "T099"
       ],
-      "done_when": "A stale copy cannot be edited by accident"
+      "done_when": "A stale copy cannot be edited by accident",
+      "claimed_by": "local-3",
+      "claimed_at": "2026-12-16"
     },
     {
       "id": "T106",
