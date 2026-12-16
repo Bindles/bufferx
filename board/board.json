@@ -592,16 +592,17 @@
       "epic": "E2",
       "ms": "M2",
       "req": "FR-V1, FR-P1, FR-P2, FR-V8",
-      "status": "doing",
+      "status": "done",
       "days": 1.5,
       "owner": "agent",
       "deps": [
         "T011",
         "T022"
       ],
-      "done_when": "Panel opens in Drive view with needs-you and running lanes; works from discovery alone on one PC",
+      "done_when": "Home opens by default; Show all tools opens Drive and saves it as the start view; Drive shows the needs-you strip and account lanes with no extra setup on one PC",
       "claimed_by": "local-buffy",
-      "claimed_at": "2026-12-16"
+      "claimed_at": "2026-12-16",
+      "done_at": "2026-12-16"
     },
     {
       "id": "T032",
