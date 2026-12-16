@@ -1,10 +1,10 @@
 {
   "updated": "2026-12-15",
-  "tasks_done": 72,
+  "tasks_done": 75,
   "tasks_total": 189,
-  "percent_tasks_done": 38.1,
-  "days_done": 79.0,
-  "days_remaining": 130.6,
+  "percent_tasks_done": 39.7,
+  "days_done": 84.0,
+  "days_remaining": 125.6,
   "milestones_done": 1,
   "milestones_total": 13,
   "milestones": [
@@ -67,18 +67,18 @@
     {
       "id": "M7",
       "name": "Transfers and live copy",
-      "tasks_done": 7,
+      "tasks_done": 8,
       "tasks": 17,
-      "days_remaining": 12.5,
-      "percent": 45.7
+      "days_remaining": 10.0,
+      "percent": 56.5
     },
     {
       "id": "M8",
       "name": "Fleet and shares",
-      "tasks_done": 2,
+      "tasks_done": 4,
       "tasks": 13,
-      "days_remaining": 13.3,
-      "percent": 23.1
+      "days_remaining": 10.8,
+      "percent": 37.6
     },
     {
       "id": "M9",
