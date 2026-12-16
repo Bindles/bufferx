@@ -507,6 +507,38 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   .section-head{flex-direction:column;align-items:flex-start;gap:10px}
   .section-head .hero-actions{width:100%}
 }
+/* simple home view */
+body.simple nav.tabs .tab:not([data-tab="home"]):not(#simple-toggle){display:none}
+#simple-toggle{color:#c7d2fe;background:rgba(124,108,255,.14);border:1px solid rgba(124,108,255,.3)}
+.simple-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:16px;padding:28px;border-radius:22px;border:1px solid rgba(124,108,255,.3);background:linear-gradient(120deg,rgba(124,108,255,.2),rgba(34,211,238,.08) 55%,rgba(18,24,44,.75));box-shadow:0 18px 46px rgba(0,0,0,.28)}
+.simple-hero h1{font-size:34px;letter-spacing:-.8px;line-height:1.1;margin:2px 0 8px}
+.simple-hero .hero-sub{font-size:15px;color:#c3cdea;max-width:660px;line-height:1.55}
+.simple-big-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn.big-btn{padding:13px 20px;font-size:15px;font-weight:700;border-radius:13px}
+.simple-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:16px}
+.simple-account{padding:20px;display:flex;flex-direction:column;gap:12px;border-top:3px solid var(--accent,var(--accent2))}
+.simple-acc-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.simple-acc-head h3{font-size:20px;letter-spacing:-.3px;line-height:1.2}
+.simple-acc-head .pill{margin-left:auto}
+.simple-acc-hint{font-size:14px;color:#c3cdea;line-height:1.55;min-height:44px}
+.simple-pending{font-size:12px;color:#fde68a;margin:0}
+.simple-empty,.simple-needs-card{padding:22px;margin-bottom:16px;text-align:left}
+.simple-empty h3,.simple-needs-card h3{font-size:19px;margin-bottom:8px}
+.simple-empty p{color:var(--muted);font-size:14px;line-height:1.55;margin-bottom:14px;max-width:620px}
+.simple-needs-card{border-color:rgba(251,191,36,.34);background:rgba(251,191,36,.06)}
+.simple-need{padding:9px 0;border-top:1px solid rgba(148,163,184,.12);display:flex;flex-direction:column;gap:2px}
+.simple-need:first-of-type{border-top:0;padding-top:2px}
+.simple-need b{font-size:14px}
+.simple-need span{font-size:13px;color:var(--muted);line-height:1.5}
+.simple-form{padding:20px;margin-bottom:16px}
+.simple-form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.simple-help{padding:20px}
+.simple-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:12px}
+.simple-steps > div{background:rgba(7,11,22,.38);border:1px solid rgba(148,163,184,.1);border-radius:14px;padding:16px;position:relative}
+.simple-steps b{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:rgba(124,108,255,.22);border:1px solid rgba(124,108,255,.4);color:#fff;font-size:13px;margin-bottom:8px}
+.simple-steps h4{font-size:15px;margin:0 0 6px}
+.simple-steps p{font-size:13px;color:var(--muted);line-height:1.55}
+@media(max-width:820px){.simple-hero{padding:20px}.simple-hero h1{font-size:28px}.simple-steps{grid-template-columns:1fr}.simple-form-row{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -526,7 +558,8 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
 </header>
 <div class="tabbar">
 <nav class="tabs" aria-label="Sections">
-  <button class="tab active" data-tab="drive">Drive <span class="badge" id="badge-drive">0</span></button>
+  <button class="tab active" data-tab="home">Home</button>
+  <button class="tab" data-tab="drive">Drive <span class="badge" id="badge-drive">0</span></button>
   <button class="tab" data-tab="overview">Overview</button>
   <button class="tab" data-tab="migrate">Move workflow <span class="badge" id="badge-migrate">Move</span></button>
   <button class="tab" data-tab="accounts">Accounts <span class="badge" id="badge-accounts">0</span></button>
@@ -535,11 +568,52 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   <button class="tab" data-tab="network">Network <span class="badge" id="badge-network">LAN</span></button>
   <button class="tab" data-tab="fleet">Fleet <span class="badge" id="badge-fleet">0/0</span></button>
   <button class="tab" data-tab="recap">Recap <span class="badge" id="badge-recap">Recap</span></button>
+  <button class="tab" id="simple-toggle" type="button" title="Show or hide the extra tools">Show all tools</button>
 </nav>
 </div>
 <main>
-  <!-- DRIVE (default) -->
-  <section class="panel active" id="tab-drive">
+  <!-- HOME (simple default) -->
+  <section class="panel active" id="tab-home">
+    <div class="simple-hero">
+      <div>
+        <div class="eyebrow">Simple view</div>
+        <h1>Your Freebuff accounts</h1>
+        <p class="hero-sub" id="simple-summary">Loading your accounts…</p>
+      </div>
+      <div class="simple-big-actions">
+        <button class="btn primary big-btn" data-action="start-all">Start my accounts</button>
+        <button class="btn danger big-btn" data-action="stop-all">Stop all</button>
+        <button class="btn big-btn" data-action="simple-add">＋ Add account</button>
+        <button class="btn big-btn" data-goto="network">Connect another PC</button>
+      </div>
+    </div>
+    <div id="simple-add-form" class="card simple-form hidden">
+      <div class="card-head"><h3>Add an account</h3><span class="hint">One profile for one Freebuff account.</span></div>
+      <div class="simple-form-row">
+        <label class="field">Short name<input id="simple-id" placeholder="e.g. alex, work" autocomplete="off"></label>
+        <label class="field">Show as (optional)<input id="simple-label" placeholder="e.g. Alex" autocomplete="off"></label>
+      </div>
+      <div class="simple-big-actions">
+        <button class="btn primary big-btn" data-action="simple-create">Create account</button>
+        <button class="btn ghost" data-action="simple-cancel-add">Cancel</button>
+      </div>
+      <p class="hint" style="margin-top:10px">Then press Sign in / Start. The real Freebuff window opens and you sign in there.</p>
+    </div>
+    <div id="simple-accounts" class="simple-grid"></div>
+    <div id="simple-needs"></div>
+    <div class="card simple-help">
+      <div class="card-head"><h3>How it works</h3><span class="hint">3 simple steps</span></div>
+      <div class="simple-steps">
+        <div><b>1</b><h4>Add each account once</h4><p>Press <b>Add account</b>. Use a short name. Do this on the PC where that account will run.</p></div>
+        <div><b>2</b><h4>Sign in on that PC</h4><p>Press <b>Sign in / Start</b>. A real Freebuff window opens. Type your login and prompts only in that window.</p></div>
+        <div><b>3</b><h4>Use another PC</h4><p>Press <b>Connect another PC</b>. That PC runs its own Bufferx copy and joins this panel. Its accounts then show here.</p></div>
+      </div>
+      <p class="hint">Bufferx never starts a session by itself. It never stores passwords and never sends prompts.</p>
+    </div>
+  </section>
+
+  <!-- DRIVE (advanced) -->
+  <section class="panel" id="tab-drive">
     <div id="drive-where" class="where-bar" aria-label="Where bar"></div>
     <div id="drive-needs"></div>
     <div class="drive-head">
@@ -752,7 +826,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   <div class="gate-card">
     <div class="brand"><div class="logo">B</div><div><div class="name">Bufferx</div><div class="tag">Token needed</div></div></div>
     <h2>This panel is protected</h2>
-    <p>This panel uses a shared token. Paste the token to continue. The panel link printed in the terminal includes it. In LAN mode the link is also saved in <code>%APPDATA%\fbx\panel-link.txt</code> on the panel PC.</p>
+    <p>This panel needs its private link. Double-click <b>fbx.exe</b> again to reopen it, or open the link saved in <code>%APPDATA%\fbx\panel-link.txt</code> on the panel PC. You can also paste the token from <code>panel_token</code> there.</p>
     <input id="token-input" type="password" placeholder="Shared token" autocomplete="off">
     <button class="btn primary" id="token-save">Open panel</button>
     <p class="hint" id="token-err"></p>
@@ -787,8 +861,11 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   let token = new URLSearchParams(location.search).get('token') || sessionStorage.getItem('fbx_token') || '';
   if (token) sessionStorage.setItem('fbx_token', token);
   let state = null;
-  let activeTab = (location.hash || '#drive').slice(1);
-  if (!['drive', 'overview', 'migrate', 'accounts', 'work', 'files', 'network', 'fleet', 'recap'].includes(activeTab)) activeTab = 'drive';
+  let simpleMode = true;
+  try { if (localStorage.getItem('fbx_simple_mode') === '0') simpleMode = false; } catch (e) {}
+  let activeTab = (location.hash || (simpleMode ? '#home' : '#drive')).slice(1);
+  if (!['home', 'drive', 'overview', 'migrate', 'accounts', 'work', 'files', 'network', 'fleet', 'recap'].includes(activeTab)) activeTab = simpleMode ? 'home' : 'drive';
+  if (activeTab !== 'home') simpleMode = false;
   let driveSelId = '';
   let driveDetailsId = '';
   let drivePcFilter = 'all';
@@ -884,7 +961,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
       if (token) {
         token = '';
         sessionStorage.removeItem('fbx_token');
-        $('token-err').textContent = 'That token was rejected. Paste the current token from the terminal.';
+        $('token-err').textContent = 'That token was rejected. Double-click fbx.exe again, or open the link in panel-link.txt.';
       }
       showGate();
       throw new Error('Token needed');
@@ -1071,6 +1148,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     $('badge-work').textContent = s.queue.queued + s.queue.running;
     $('badge-files').textContent = compact(s.filemap.total_files);
     $('badge-fleet').textContent = s.online_pcs + '/' + s.pcs.length;
+    renderSimple(s);
     renderDrive(s);
     renderOverview(s);
     renderAccounts(s);
@@ -1393,6 +1471,76 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     return p.running
       ? '<span class="pill ok"><span class="dot on"></span>Running</span>'
       : '<span class="pill"><span class="dot"></span>Stopped</span>';
+  }
+  function applySimpleMode() {
+    document.body.classList.toggle('simple', simpleMode);
+    const b = $('simple-toggle');
+    if (b) b.textContent = simpleMode ? 'Show all tools' : 'Simple view';
+  }
+  function setSimpleMode(on, goHome) {
+    simpleMode = !!on;
+    try { localStorage.setItem('fbx_simple_mode', simpleMode ? '1' : '0'); } catch (e) {}
+    applySimpleMode();
+    if (goHome) switchTab('home');
+  }
+  function renderSimple(s) {
+    const summary = $('simple-summary');
+    if (!summary) return;
+    const all = allProfiles(s);
+    const running = all.filter(isLiveProfile);
+    const otherPcs = (s.pcs || []).filter(function (pc) { return !pc.local; });
+    const online = otherPcs.filter(function (pc) { return pc.online; }).length;
+    summary.textContent = all.length
+      ? (running.length ? running.length + ' of ' + all.length + ' account' + (all.length === 1 ? '' : 's') + ' running now.' : 'Nothing is running right now.') + (otherPcs.length ? ' ' + online + ' of ' + otherPcs.length + ' other PC' + (otherPcs.length === 1 ? '' : 's') + ' online.' : ' Only this PC is connected so far.')
+      : 'No accounts yet. Press Add account to create your first one.';
+    const needsRoot = $('simple-needs');
+    const att = s.attention || [];
+    if (needsRoot) {
+      needsRoot.innerHTML = att.length
+        ? '<div class="card simple-needs-card"><h3>Needs you</h3>' + att.slice(0, 4).map(function (a) {
+          return '<div class="simple-need"><b>' + esc(a.title || '') + '</b><span>' + esc(a.detail || '') + '</span></div>';
+        }).join('') + '<div style="margin-top:10px"><button class="btn" data-goto="drive">Open Drive for details</button></div></div>'
+        : '';
+    }
+    const root = $('simple-accounts');
+    if (!root) return;
+    if (!all.length) {
+      root.innerHTML = '<div class="card simple-empty"><h3>Start here</h3><p>You have no accounts in Bufferx yet. Press <b>Add account</b> above. Then press <b>Sign in / Start</b> and sign in in the real Freebuff window.</p><button class="btn primary big-btn" data-action="simple-add">＋ Add your first account</button></div>';
+      return;
+    }
+    root.innerHTML = all.map(function (p) {
+      const offline = !!p.remote && p.online === false;
+      const pcName = p.remote ? (p.pc_name || p.pc) : 'This PC';
+      const col = colorFor(p);
+      const init = (p.label || p.id).trim().slice(0, 2).toUpperCase() || '?';
+      const dpc = p.remote ? ' data-pc="' + esc(p.pc) + '"' : '';
+      const pill = offline
+        ? '<span class="pill"><span class="dot"></span>PC offline</span>'
+        : p.running
+          ? '<span class="pill ok"><span class="dot on"></span>Running</span>'
+          : '<span class="pill"><span class="dot"></span>' + (p.signed_in ? 'Stopped' : 'Needs sign in') + '</span>';
+      const hint = offline
+        ? 'Start Bufferx on ' + pcName + ' first, then try again.'
+        : p.running
+          ? 'Freebuff is open on ' + pcName + '. Press Open window to bring it back.'
+          : p.signed_in
+            ? 'Ready to start on ' + pcName + '.'
+            : 'Press Sign in / Start. The real Freebuff window opens on ' + pcName + '. Sign in there once.';
+      const primary = offline
+        ? '<button class="btn big-btn" disabled title="Start Bufferx on that PC first">PC offline</button>'
+        : p.running
+          ? '<button class="btn primary big-btn" data-action="focus" data-id="' + esc(p.id) + '"' + dpc + '>Open window</button>'
+          : '<button class="btn primary big-btn" data-action="start" data-id="' + esc(p.id) + '"' + dpc + '>' + (p.signed_in ? 'Start' : 'Sign in / Start') + '</button>';
+      const stop = (!offline && p.running)
+        ? '<button class="btn danger big-btn" data-action="stop" data-id="' + esc(p.id) + '"' + dpc + '>Stop</button>'
+        : '';
+      const pending = p.pending_action ? '<p class="simple-pending">Working on it…</p>' : '';
+      return '<article class="card simple-account" style="--accent:' + col + '">' +
+        '<div class="simple-acc-head"><div class="avatar" style="background:linear-gradient(135deg,' + col + ',rgba(34,211,238,.85))">' + esc(init) + '</div>' +
+        '<div style="min-width:0"><h3>' + esc(p.label || p.id) + '</h3><div class="muted small">' + esc(pcName) + (p.person ? ' · ' + esc(p.person) : '') + '</div></div>' + pill + '</div>' +
+        '<p class="simple-acc-hint">' + esc(hint) + '</p>' + pending +
+        '<div class="simple-big-actions">' + primary + stop + '</div></article>';
+    }).join('');
   }
   function renderDrive(s) {
     const lanes = $('drive-lanes');
@@ -2656,6 +2804,21 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
     if (data && data.orig === undefined && btn && btn.tagName === 'BUTTON') btn.dataset.orig = btn.textContent.trim();
     switch (action) {
       case 'refresh': await refresh(true); break;
+      case 'simple-add': {
+        const w = $('simple-add-form');
+        if (w) { w.classList.toggle('hidden'); if (!w.classList.contains('hidden')) $('simple-id').focus(); }
+        break;
+      }
+      case 'simple-cancel-add': if ($('simple-add-form')) $('simple-add-form').classList.add('hidden'); break;
+      case 'simple-create': await runBtn(btn, 'Creating…', async function () {
+        const id = ($('simple-id').value || '').trim().toLowerCase();
+        if (!id) throw new Error('Type a short name first, like alex or work.');
+        const r = await api('/api/profile/add', { id: id, label: ($('simple-label').value || '').trim() });
+        toast(r.message || 'Account added', 'ok');
+        $('simple-id').value = ''; $('simple-label').value = '';
+        $('simple-add-form').classList.add('hidden');
+        await refresh();
+      }); break;
       case 'drive-add': {
         switchTab('accounts');
         const w = $('add-form-wrap');
@@ -3007,7 +3170,8 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   }
 
   function switchTab(name) {
-    if (!['drive', 'overview', 'migrate', 'accounts', 'work', 'files', 'network', 'fleet', 'recap'].includes(name)) return;
+    if (!['home', 'drive', 'overview', 'migrate', 'accounts', 'work', 'files', 'network', 'fleet', 'recap'].includes(name)) return;
+    if (simpleMode && name !== 'home') setSimpleMode(false, false);
     activeTab = name;
     try { history.replaceState(null, '', '#' + name); } catch (e) {}
     document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === name); });
@@ -3032,6 +3196,11 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   document.addEventListener('click', function (e) {
     const lane = e.target.closest('[data-drive-id]');
     if (lane && !e.target.closest('button')) { openDriveDetails(lane.dataset.driveId); return; }
+    if (e.target.closest('#simple-toggle')) {
+      if (simpleMode) setSimpleMode(false, false);
+      else setSimpleMode(true, true);
+      return;
+    }
     const tab = e.target.closest('[data-tab]');
     if (tab) { switchTab(tab.dataset.tab); return; }
     const go = e.target.closest('[data-goto]');
@@ -3126,14 +3295,14 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   });
   $('token-save').addEventListener('click', async function () {
     const v = $('token-input').value.trim();
-    if (!v) { $('token-err').textContent = 'Enter the shared token shown in the terminal.'; return; }
+    if (!v) { $('token-err').textContent = 'Paste the token from panel_token, or double-click fbx.exe again.'; return; }
     $('token-err').textContent = 'Checking…';
     try {
       const res = await fetch('/api/state', { headers: { 'X-FBX-Token': v } });
       if (!res.ok) {
         $('token-err').textContent = res.status === 401
-          ? 'That token did not work. Copy it from the line that starts “Bufferx panel”.'
-          : 'The panel answered ' + res.status + '. Check the terminal.';
+          ? 'That token did not work. Double-click fbx.exe again, or copy the link from panel-link.txt.'
+          : 'The panel answered ' + res.status + '. Try again.';
         return;
       }
       token = v;
@@ -3145,6 +3314,7 @@ button.drive-need:hover{border-color:rgba(251,191,36,.5);background:rgba(251,191
   });
 
   // ---------------- boot ----------------
+  applySimpleMode();
   document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === activeTab); });
   document.querySelectorAll('.panel').forEach(function (p) { p.classList.toggle('active', p.id === 'tab-' + activeTab); });
   refresh();

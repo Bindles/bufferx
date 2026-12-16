@@ -2,6 +2,8 @@
 
 For another person, or for you on a new PC. Goal: two people, each with one Freebuff account, running on one PC. One free account per person; see [SPEC 5.1](SPEC.md).
 Plan for 20 minutes the first time. No admin rights are needed for Freebuff itself.
+**Fastest way, no terminal:** open the Bufferx folder and double-click `Start Bufferx.cmd` (or `fbx.exe` in an unzipped Bufferx folder). Your browser opens the simple **Home** screen. Press **Add account**, then **Sign in / Start**, and sign in in the real Freebuff window.
+
 On Linux (Omarchy), use [LINUX.md](LINUX.md).
 
 ## Checklist
@@ -55,6 +57,7 @@ Optional: add `<folder>\target\release` to your PATH. Then you can type `fbx` in
 This guide uses the long path so it works without a PATH change.
 
 **5. Add and start an account**
+You can do this in the panel: double-click `Start Bufferx.cmd` (or `fbx.exe` in an unzipped Bufferx folder), press **Add account**, then **Sign in / Start**. The terminal way is:
 ```
 .\target\release\fbx.exe add work --label "work email"
 .\target\release\fbx.exe start work

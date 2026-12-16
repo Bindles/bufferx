@@ -14,7 +14,8 @@ fn main() {
 
 fn run(args: &[String]) -> i32 {
     match args.first().map(|s| s.as_str()) {
-        None | Some("help") | Some("-h") | Some("--help") => {
+        None => easy_panel(),
+        Some("help") | Some("-h") | Some("--help") => {
             usage();
             0
         }
@@ -79,6 +80,12 @@ fn run(args: &[String]) -> i32 {
 fn usage() {
     println!(
         "fbx - run several isolated Freebuff instances from one machine
+
+Easy start:
+  Double-click fbx.exe (or Start Bufferx.cmd). With no command, fbx starts
+  the panel on your home network, opens the simple Home screen in your browser,
+  and reuses the saved login link when the panel is already running.
+  fbx help                           show this full command list
 
 Usage:
   fbx add <name> [--label \"text\"]   create a profile (one account)
@@ -200,9 +207,10 @@ Usage:
   fbx task cancel <id> [--json]      mark a task cancelled
   fbx waiting [--json]               one waiting list across PCs: cap per PC, ready or waiting tasks
   fbx probe [--json]                 run a real probe on this PC: tool versions, login state, GPU
-  fbx panel [--port 8787] [--lan] [--bind 127.0.0.1 --token T] [--tags rust,node]
+  fbx panel [--port 8787] [--lan] [--bind 127.0.0.1 --token T] [--tags rust,node] [--open]
                                      start the rich web panel + coordinator (local worker)
                                      --lan binds 0.0.0.0 and reuses/creates a saved token
+                                     --open opens the panel link in your browser when ready
   fbx serve [coordinator] [panel options]
                                      same as fbx panel: one binary runs agent or coordinator
   fbx serve agent [--coord http://PC:8787] [--id NAME] [--name NAME]
@@ -6465,10 +6473,12 @@ fn cmd_serve(args: &[String]) -> i32 {
 fn cmd_panel(args: &[String]) -> i32 {
     let mut opts = server::ServeOptions::default();
     let mut lan = false;
+    let mut open = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--lan" => lan = true,
+            "--open" => open = true,
             "--port" | "-p" => {
                 i += 1;
                 match args.get(i).and_then(|v| v.parse::<u16>().ok()) {
@@ -6518,6 +6528,27 @@ fn cmd_panel(args: &[String]) -> i32 {
             }
         }
     }
+    if open {
+        let host = if opts.bind == "0.0.0.0" || opts.bind == "::" || opts.bind == "localhost" {
+            "127.0.0.1".to_string()
+        } else {
+            opts.bind.clone()
+        };
+        let port = opts.port;
+        let token = opts.token.clone();
+        std::thread::spawn(move || {
+            for _ in 0..100 {
+                if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                    let url = panel_browser_url(&host, port, &token);
+                    if open_in_browser(&url).is_err() {
+                        println!("Open this link in your browser: {}", url);
+                    }
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(120));
+            }
+        });
+    }
     match server::serve(opts) {
         Ok(()) => 0,
         Err(e) => {
@@ -6525,6 +6556,104 @@ fn cmd_panel(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+const EASY_PANEL_PORT: u16 = 8788;
+
+/// No-command start: open the panel in LAN mode and show it in the browser.
+/// Double-clicking fbx.exe lands here, so no terminal command is needed.
+fn easy_panel() -> i32 {
+    let port = EASY_PANEL_PORT;
+    if panel_is_running(port) {
+        let token = saved_panel_token();
+        let url = panel_browser_url("127.0.0.1", port, &token);
+        println!("Bufferx is already running on this PC.");
+        println!("Opening the panel in your browser: {}", url);
+        if open_in_browser(&url).is_err() {
+            println!("Open this link in your browser: {}", url);
+        }
+        return 0;
+    }
+    println!("Starting Bufferx... Your browser will open by itself.");
+    let args = vec![
+        "--lan".to_string(),
+        "--port".to_string(),
+        port.to_string(),
+        "--open".to_string(),
+    ];
+    cmd_panel(&args)
+}
+
+fn panel_browser_url(host: &str, port: u16, token: &str) -> String {
+    let base = format!("http://{}:{}/", host, port);
+    if token.trim().is_empty() {
+        base
+    } else {
+        format!("{}?token={}", base, url_encode_token(token.trim()))
+    }
+}
+
+fn url_encode_token(value: &str) -> String {
+    let mut out = String::new();
+    for b in value.as_bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+            out.push(*b as char);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
+}
+
+fn panel_is_running(port: u16) -> bool {
+    use std::io::{Read, Write};
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let Ok(mut stream) = std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(350)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(700)));
+    let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(350)));
+    if stream
+        .write_all(b"GET /hello HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        .is_err()
+    {
+        return false;
+    }
+    let mut body = String::new();
+    let _ = stream.read_to_string(&mut body);
+    body.to_ascii_lowercase().contains("bufferx")
+}
+
+fn open_in_browser(url: &str) -> Result<(), String> {
+    if std::env::var_os("FBX_NO_OPEN").is_some() {
+        return Err("browser opening is off (FBX_NO_OPEN)".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        return std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        return std::process::Command::new("open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        return std::process::Command::new("xdg-open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+    }
+    #[allow(unreachable_code)]
+    Err("no browser opener on this system".to_string())
 }
 
 fn cmd_net(args: &[String]) -> i32 {
@@ -7312,6 +7441,15 @@ mod tests {
 
     fn args(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn easy_start_link_encodes_the_token() {
+        assert_eq!(panel_browser_url("127.0.0.1", 8788, ""), "http://127.0.0.1:8788/");
+        assert_eq!(
+            panel_browser_url("127.0.0.1", 8788, "abc 123+/="),
+            "http://127.0.0.1:8788/?token=abc%20123%2B%2F%3D"
+        );
     }
 
     #[test]
