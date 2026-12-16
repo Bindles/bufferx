@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 3/22 | 26.5 | 2 d | 13% |
 | E14 | Command center | 24/29 | 3.5 | - | 85% |
 
-## Ready - pull next (17 tasks, 9.9 required days)
+## Ready - pull next (16 tasks, 8.9 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -169,21 +169,20 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K13 - **After:** T166, T169
 - **Done when:** Long run passes with stable memory and no stuck jobs
 
-### [ ] T176 - Responsive panel for phone and narrow windows; keyboard focus and grayscale check
-- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M13 Command center - **Epic:** E14 Command center
-- **Needs:** FR-K14 - **After:** T165
-- **Done when:** One column on a 6 inch screen; every action reachable without a mouse
-
 ### [ ] T178 - Panel action click-test: start, stop, restart, open folder and the real sign-in window
 - **Size:** S - 0.5 focused days - **Owner:** both - **Milestone:** M13 Command center - **Epic:** E14 Command center
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (0 tasks, 0 required days)
+## Doing - one per agent (1 tasks, 1 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-_No cards here._
+### [ ] T176 - Responsive panel for phone and narrow windows; keyboard focus and grayscale check
+- **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M13 Command center - **Epic:** E14 Command center
+- **Needs:** FR-K14 - **After:** T165
+- **Claimed by:** local-buffy since 2026-12-16
+- **Done when:** One column on a 6 inch screen; every action reachable without a mouse
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 
