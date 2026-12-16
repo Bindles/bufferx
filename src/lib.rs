@@ -7,6 +7,7 @@ pub mod audit;
 pub mod clipboard;
 pub mod copy_guard;
 pub mod copies;
+pub mod copy_archive;
 pub mod delta_transfer;
 pub mod direct_transfer;
 pub mod discover;

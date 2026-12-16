@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, archive_transfer, audit, copy_guard, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hooks, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, router, server, store, tasks, tools, transfer_plan, transfer_source, transfer_speed, transfer_verify, where_engine};
+use fbx::{agent, archive_transfer, audit, copy_archive, copy_guard, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hooks, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, router, server, store, tasks, tools, transfer_plan, transfer_source, transfer_speed, transfer_verify, where_engine};
 use std::path::PathBuf;
 use std::process::exit;
 use std::time::Instant;
@@ -106,8 +106,9 @@ Usage:
                                      dry run or apply a zip/7z archive with excludes and checksums
   fbx transfer-delta <project> [--from <path>] --to <path> [--apply] [--json]
                                      copy once, then send only new or changed files with checksums
-  fbx verify-transfer <project> [--from <path>] --to <path> [--json]
-                                     check file count, SHA-256 checksums, git fsck and open test
+  fbx verify-transfer <project> [--from <path>] --to <path> [--from-pc PC] [--to-pc PC] [--no-archive] [--json]
+                                     check file count, SHA-256 checksums, git fsck and open test;
+                                     after a pass, make the verified copy home and archive the old copy
   fbx transfer-source explain <move|copy> [--json]
                                      plain words: what happens to the source and when it can go
   fbx transfer-source list [--json]  list kept-source records, state and delete rule
@@ -154,6 +155,10 @@ Usage:
                                      record the last synced time
   fbx copy-guard <project> [open|write|transfer] [--pc PC] [--path PATH] [--holder NAME] [--json]
                                      check live copy lock, offline home PC and read-only options
+  fbx live-copy <project> open [PC] [PATH] [--read-only] [--holder NAME] [--json]
+                                     open a copy: archived copies warn and offer read-only or move home here
+  fbx live-copy <project> move-home <PC> <PATH> [--json]
+                                     make an archived copy home; the old home copy becomes archived
   fbx policy <project> [--json]      show one project's policy (name, id or path)
   fbx policy <project> exclusive [account]
                                      lock the project to one account (default: its locked account)
@@ -1995,11 +2000,13 @@ fn cmd_live_copy(args: &[String]) -> i32 {
     let mut ttl_opt: Option<u64> = None;
     let mut at_opt: Option<u64> = None;
     let mut holder_opt: Option<String> = None;
+    let mut read_only = false;
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
         match a {
             "--json" => json_out = true,
+            "--read-only" => read_only = true,
             "--path" | "--pc" | "--kind" | "--ttl" | "--at" | "--holder" => {
                 i += 1;
                 let Some(v) = args.get(i) else {
@@ -2129,12 +2136,54 @@ fn cmd_live_copy(args: &[String]) -> i32 {
         return 0;
     }
 
+    if action == "open" {
+        let Some(rec) = existing.as_ref() else {
+            eprintln!(
+                "no live copy record for {}; create one with `fbx live-copy {} home <PC> --path <folder>`",
+                key, key
+            );
+            return 1;
+        };
+        let pc = pos
+            .get(2)
+            .cloned()
+            .or_else(|| pc_opt.clone())
+            .unwrap_or_else(|| rec.home_pc.clone());
+        let path = pos
+            .get(3)
+            .cloned()
+            .or_else(|| path_opt.clone())
+            .unwrap_or_else(|| rec.home_path.clone());
+        let actor = holder_opt.clone().unwrap_or_default();
+        let decision = copy_archive::open_copy(rec, &pc, &path, &actor, read_only, now);
+        if json_out {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "ok": decision.allowed,
+                    "open": decision,
+                    "record": live_copy::record_json(rec, now),
+                }))
+                .unwrap_or_else(|_| "{}".to_string())
+            );
+        } else {
+            if !decision.warning.is_empty() {
+                eprintln!("warning: {}", decision.warning);
+            }
+            println!("{}", decision.message);
+            if !decision.options.is_empty() {
+                println!("options: {}", decision.options.join(", "));
+            }
+        }
+        return if decision.allowed { 0 } else { 1 };
+    }
+
     if !matches!(
         action.as_str(),
-        "home" | "add-copy" | "lock" | "release" | "writable" | "synced"
+        "home" | "add-copy" | "lock" | "release" | "writable" | "synced" | "move-home"
     ) {
         eprintln!(
-            "unknown live-copy action: {} (use show, home, add-copy, lock, release, writable or synced)",
+            "unknown live-copy action: {} (use show, open, home, move-home, add-copy, lock, release, writable or synced)",
             action
         );
         return 2;
@@ -2235,6 +2284,26 @@ fn cmd_live_copy(args: &[String]) -> i32 {
             "home copy of {} set to {} ({})",
             rec.project, rec.home_pc, rec.home_path
         ))),
+        "move-home" => {
+            let pc = pos
+                .get(2)
+                .cloned()
+                .or_else(|| pc_opt.clone())
+                .unwrap_or_else(|| rec.home_pc.clone());
+            let path = pos
+                .get(3)
+                .cloned()
+                .or_else(|| path_opt.clone())
+                .unwrap_or_else(|| {
+                    rec.copies
+                        .iter()
+                        .find(|c| live_same_pc(&c.pc, &pc) && c.role == "archived")
+                        .map(|c| c.path.clone())
+                        .unwrap_or_else(|| rec.home_path.clone())
+                });
+            copy_archive::move_home_here_at(&dir, &mut rec, &pc, &path, now)
+                .map(|out| Some(out.message))
+        }
         "add-copy" => {
             let Some(pc) = pos.get(2).cloned().or_else(|| pc_opt.clone()) else {
                 eprintln!("usage: fbx live-copy <project> add-copy <PC> <PATH>");
@@ -3077,20 +3146,109 @@ fn cmd_transfer_delta(args: &[String]) -> i32 {
 }
 
 fn verify_transfer_usage() {
-    eprintln!("usage: fbx verify-transfer <project> [--from <path>] --to <path> [--json]");
+    eprintln!("usage: fbx verify-transfer <project> [--from <path>] --to <path> [--from-pc PC] [--to-pc PC] [--no-archive] [--json]");
+}
+
+fn main_norm_path(s: &str) -> String {
+    let replaced = s.replace('\\', "/");
+    let trimmed = replaced.trim_end_matches('/');
+    let plain = trimmed.strip_prefix("//?/").unwrap_or(trimmed);
+    plain.trim_end_matches('/').to_ascii_lowercase()
+}
+
+fn main_same_path(a: &str, b: &str) -> bool {
+    let na = main_norm_path(a);
+    let nb = main_norm_path(b);
+    !na.is_empty() && na == nb
+}
+
+fn live_pc_for_path(rec: &live_copy::LiveCopyRecord, path: &str, fallback: &str) -> String {
+    if main_same_path(&rec.home_path, path) && !rec.home_pc.trim().is_empty() {
+        return rec.home_pc.clone();
+    }
+    if let Some(c) = rec
+        .copies
+        .iter()
+        .find(|c| main_same_path(&c.path, path) && !c.pc.trim().is_empty())
+    {
+        return c.pc.clone();
+    }
+    fallback.to_string()
+}
+
+fn archive_verified_copy(
+    project_key: &str,
+    report: &transfer_verify::VerifyReport,
+    from_pc_opt: Option<&str>,
+    to_pc_opt: Option<&str>,
+) -> Result<copy_archive::ArchiveOutcome, String> {
+    let dir = live_copy::records_dir();
+    let now = store::now();
+    let records = live_copy::load_all_at(&dir);
+    let existing = live_copy::find_record_for(&records, project_key, project_key, &report.source)
+        .or_else(|| live_copy::find_record_for(&records, project_key, project_key, &report.target))
+        .cloned();
+    let local_pc = files::local_pc_id();
+    let (pid, pname, project_home_pc, local_name) = match live_project_info(project_key) {
+        Ok((id, name, _path, home_pc, local)) => (id, name, home_pc, local),
+        Err(_) => (
+            String::new(),
+            project_key.to_string(),
+            local_pc.clone(),
+            local_pc.clone(),
+        ),
+    };
+    let mut rec = match existing {
+        Some(r) => r,
+        None => {
+            let from_pc = from_pc_opt
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| {
+                    if project_home_pc.trim().is_empty() {
+                        local_name.clone()
+                    } else {
+                        project_home_pc.clone()
+                    }
+                });
+            live_copy::create_or_load_at(&dir, &pid, &pname, &from_pc, &report.source, now)?
+        }
+    };
+    let old_pc = from_pc_opt
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| live_pc_for_path(&rec, &report.source, &local_name));
+    let new_pc = to_pc_opt
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| live_pc_for_path(&rec, &report.target, &local_name));
+    copy_archive::archive_old_after_verify_at(
+        &dir,
+        &mut rec,
+        report,
+        &old_pc,
+        &report.source,
+        &new_pc,
+        &report.target,
+        now,
+    )
 }
 
 fn cmd_verify_transfer(args: &[String]) -> i32 {
     let mut json_out = false;
     let mut from: Option<String> = None;
     let mut to: Option<String> = None;
+    let mut from_pc: Option<String> = None;
+    let mut to_pc: Option<String> = None;
+    let mut no_archive = false;
     let mut key: Option<String> = None;
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
         match a {
             "--json" => json_out = true,
-            "--from" | "--to" => {
+            "--no-archive" => no_archive = true,
+            "--from" | "--to" | "--from-pc" | "--to-pc" => {
                 i += 1;
                 if i >= args.len() {
                     verify_transfer_usage();
@@ -3098,7 +3256,9 @@ fn cmd_verify_transfer(args: &[String]) -> i32 {
                 }
                 match a {
                     "--from" => from = Some(args[i].clone()),
-                    _ => to = Some(args[i].clone()),
+                    "--to" => to = Some(args[i].clone()),
+                    "--from-pc" => from_pc = Some(args[i].clone()),
+                    _ => to_pc = Some(args[i].clone()),
                 }
             }
             other if other.starts_with("--from=") => {
@@ -3106,6 +3266,12 @@ fn cmd_verify_transfer(args: &[String]) -> i32 {
             }
             other if other.starts_with("--to=") => {
                 to = Some(other["--to=".len()..].to_string())
+            }
+            other if other.starts_with("--from-pc=") => {
+                from_pc = Some(other["--from-pc=".len()..].to_string())
+            }
+            other if other.starts_with("--to-pc=") => {
+                to_pc = Some(other["--to-pc=".len()..].to_string())
             }
             other if other.starts_with('-') => {
                 eprintln!("unexpected argument: {}", other);
@@ -3150,8 +3316,23 @@ fn cmd_verify_transfer(args: &[String]) -> i32 {
         &project,
     );
     let ok = report.ok;
+    let archive = if ok && !no_archive {
+        Some(archive_verified_copy(
+            &project,
+            &report,
+            from_pc.as_deref(),
+            to_pc.as_deref(),
+        ))
+    } else {
+        None
+    };
     if json_out {
-        let out = serde_json::json!({"ok": ok, "report": report});
+        let archive_json = match &archive {
+            Some(Ok(out)) => serde_json::json!({"ok": true, "outcome": out, "message": out.message}),
+            Some(Err(e)) => serde_json::json!({"ok": false, "error": e}),
+            None => serde_json::Value::Null,
+        };
+        let out = serde_json::json!({"ok": ok, "report": report, "archive": archive_json});
         match serde_json::to_string_pretty(&out) {
             Ok(s) => println!("{}", s),
             Err(e) => {
@@ -3212,6 +3393,12 @@ fn cmd_verify_transfer(args: &[String]) -> i32 {
             println!("  error: {}", report.error);
         }
         println!("  {}", report.message);
+        if let Some(a) = &archive {
+            match a {
+                Ok(out) => println!("  archive: {}", out.message),
+                Err(e) => println!("  archive warning: {}", e),
+            }
+        }
     }
     if ok { 0 } else { 1 }
 }

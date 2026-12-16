@@ -97,9 +97,10 @@ pub struct LiveCopyRecord {
 }
 
 fn norm(s: &str) -> String {
-    s.replace('\\', "/")
-        .trim_end_matches('/')
-        .to_ascii_lowercase()
+    let replaced = s.replace('\\', "/");
+    let trimmed = replaced.trim_end_matches('/');
+    let plain = trimmed.strip_prefix("//?/").unwrap_or(trimmed);
+    plain.trim_end_matches('/').to_ascii_lowercase()
 }
 
 pub fn same_pc(a: &str, b: &str) -> bool {

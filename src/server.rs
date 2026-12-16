@@ -1814,6 +1814,7 @@ fn live_copy_error_status(err: &str) -> u16 {
     } else if err.contains("locked by")
         || err.contains("Only the home copy is writable")
         || err.contains("Cannot move the live copy")
+        || err.contains("Cannot move home here")
     {
         409
     } else {
@@ -1833,7 +1834,7 @@ fn handle_live_copy_post(req: &Request, ctx: &Ctx) -> Response {
         .trim()
         .to_ascii_lowercase();
     if action.is_empty() {
-        return Response::err(400, "action is required: create, home, add-copy, lock, release, synced or writable");
+        return Response::err(400, "action is required: create, open, home, move-home, add-copy, lock, release, synced or writable");
     }
     let key = v.get("project").and_then(Value::as_str).unwrap_or("").trim();
     if key.is_empty() {
@@ -1875,8 +1876,42 @@ fn handle_live_copy_post(req: &Request, ctx: &Ctx) -> Response {
             .filter(|s| !s.is_empty())
     };
 
+    if action == "open" {
+        let pc = text_field("pc").unwrap_or_else(|| rec.home_pc.clone());
+        let path = text_field("path").unwrap_or_else(|| rec.home_path.clone());
+        let actor = text_field("holder").unwrap_or_default();
+        let read_only = v.get("read_only").and_then(Value::as_bool).unwrap_or(false);
+        let decision = crate::copy_archive::open_copy(&rec, &pc, &path, &actor, read_only, now);
+        let allowed = decision.allowed;
+        let read_only_out = decision.read_only;
+        let message = decision.message.clone();
+        let mut resp = Response::json(json!({
+            "ok": allowed,
+            "action": action,
+            "allowed": allowed,
+            "read_only": read_only_out,
+            "open": decision,
+            "message": message,
+            "now": now,
+            "record": crate::live_copy::record_json(&rec, now),
+        }));
+        if !allowed {
+            resp.status = 409;
+        }
+        return resp;
+    }
+
     let message = match action.as_str() {
         "create" => format!("live copy record ready for {}", rec.project),
+        "move-home" | "move_home" | "move-home-here" => {
+            let (Some(pc), Some(path)) = (text_field("pc"), text_field("path")) else {
+                return Response::err(400, "pc and path are required to move home here");
+            };
+            match crate::copy_archive::move_home_here_at(&dir, &mut rec, &pc, &path, now) {
+                Ok(out) => out.message,
+                Err(e) => return Response::err(live_copy_error_status(&e), &e),
+            }
+        }
         "home" => {
             let pc = text_field("pc").unwrap_or_else(|| rec.home_pc.clone());
             let path = text_field("path").or_else(|| {
@@ -1986,7 +2021,7 @@ fn handle_live_copy_post(req: &Request, ctx: &Ctx) -> Response {
         _ => {
             return Response::err(
                 400,
-                "unknown action: use create, home, add-copy, lock, release, synced or writable",
+                "unknown action: use create, open, home, move-home, add-copy, lock, release, synced or writable",
             )
         }
     };
