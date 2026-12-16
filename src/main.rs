@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, archive_transfer, audit, copies, delta_transfer, discover, files, git_transfer, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
+use fbx::{agent, archive_transfer, audit, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, server, store, tools, transfer_plan, transfer_speed, where_engine};
 use std::path::PathBuf;
 use std::process::exit;
 use std::time::Instant;
@@ -36,6 +36,7 @@ fn run(args: &[String]) -> i32 {
         Some("transfer-git") | Some("transfergit") => cmd_transfer_git(&args[1..]),
         Some("transfer-archive") | Some("transferarchive") => cmd_transfer_archive(&args[1..]),
         Some("transfer-delta") | Some("transferdelta") => cmd_transfer_delta(&args[1..]),
+        Some("transfer-direct") | Some("transferdirect") => cmd_transfer_direct(&args[1..]),
         Some("snapshot") | Some("snapshots") => cmd_snapshot(&args[1..]),
         Some("speed") | Some("transfer-speed") => cmd_speed(&args[1..]),
         Some("live-copy") | Some("copy-record") => cmd_live_copy(&args[1..]),
@@ -99,6 +100,9 @@ Usage:
                                      dry run or apply a zip/7z archive with excludes and checksums
   fbx transfer-delta <project> [--from <path>] --to <path> [--apply] [--json]
                                      copy once, then send only new or changed files with checksums
+  fbx transfer-direct send <project> --file <path> --to <pc> [--url URL] [--token T] [--json]
+  fbx transfer-direct list|stop <id>|resume <id> [--url URL] [--token T] [--json]
+                                     direct PC-to-PC pull over HTTP: resumable, progress and stop
   fbx snapshot pack <project> [--hub DIR] [--id ID] [--json]
                                      pack a hub workspace snapshot (git bundle + tree, or deterministic tar)
   fbx snapshot verify <id> [--hub DIR] [--json]
@@ -2849,6 +2853,198 @@ fn cmd_transfer_delta(args: &[String]) -> i32 {
         );
     }
     if ready { 0 } else { 1 }
+}
+
+fn direct_transfer_usage() {
+    eprintln!(
+        "usage: fbx transfer-direct send <project> --file <path> --to <pc> [--url URL] [--token T] [--json]\n\
+         \x20      fbx transfer-direct list [--url URL] [--token T] [--json]\n\
+         \x20      fbx transfer-direct stop <id> [--url URL] [--token T] [--json]\n\
+         \x20      fbx transfer-direct resume <id> [--url URL] [--token T] [--json]"
+    );
+}
+
+fn cmd_transfer_direct(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut url = std::env::var("FBX_URL").unwrap_or_else(|_| "http://127.0.0.1:8787".into());
+    let mut token = std::env::var("FBX_TOKEN").unwrap_or_default();
+    let mut file = String::new();
+    let mut to = String::new();
+    let mut positional: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--json" => json_out = true,
+            "--url" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => url = v.clone(),
+                    None => {
+                        eprintln!("--url needs a URL");
+                        return 2;
+                    }
+                }
+            }
+            "--token" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => token = v.clone(),
+                    None => {
+                        eprintln!("--token needs a value");
+                        return 2;
+                    }
+                }
+            }
+            "--file" | "-f" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => file = v.clone(),
+                    None => {
+                        eprintln!("--file needs a path");
+                        return 2;
+                    }
+                }
+            }
+            "--to" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => to = v.clone(),
+                    None => {
+                        eprintln!("--to needs a PC id");
+                        return 2;
+                    }
+                }
+            }
+            other if other.starts_with("--url=") => url = other["--url=".len()..].to_string(),
+            other if other.starts_with("--token=") => token = other["--token=".len()..].to_string(),
+            other if other.starts_with("--file=") => file = other["--file=".len()..].to_string(),
+            other if other.starts_with("--to=") => to = other["--to=".len()..].to_string(),
+            other if other.starts_with('-') => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => positional.push(other.to_string()),
+        }
+        i += 1;
+    }
+    if token.trim().is_empty() {
+        token = saved_panel_token();
+    }
+    let tok = if token.trim().is_empty() { None } else { Some(token.trim()) };
+    let base = url.trim_end_matches('/');
+    let Some(action) = positional.first().map(String::as_str) else {
+        direct_transfer_usage();
+        return 2;
+    };
+    let print_reply = |status: u16, v: &serde_json::Value, ok_text: &str| -> i32 {
+        if json_out {
+            print_json_value(v.clone())
+        } else if status == 200 {
+            let msg = v.get("message").and_then(|x| x.as_str()).unwrap_or(ok_text);
+            println!("{}", msg);
+            0
+        } else {
+            let err = v
+                .get("error")
+                .and_then(|x| x.as_str())
+                .unwrap_or("request refused");
+            eprintln!("refused ({}): {}", status, err);
+            1
+        }
+    };
+    match action {
+        "send" => {
+            let project = positional.get(1).cloned().unwrap_or_default();
+            if project.trim().is_empty() || file.trim().is_empty() || to.trim().is_empty() {
+                direct_transfer_usage();
+                return 2;
+            }
+            let body = serde_json::json!({
+                "project": project.trim(),
+                "path": file.trim(),
+                "to": to.trim()
+            });
+            match server::http_post(&format!("{}/api/direct/send", base), &body, tok) {
+                Ok((status, v)) => print_reply(status, &v, "Direct transfer queued."),
+                Err(e) => {
+                    eprintln!("cannot queue direct transfer: {}", e);
+                    1
+                }
+            }
+        }
+        "list" => match server::http_get(&format!("{}/api/direct/list", base), tok) {
+            Ok((200, v)) => {
+                if json_out {
+                    return print_json_value(v);
+                }
+                let items = v.get("items").and_then(|x| x.as_array()).cloned().unwrap_or_default();
+                println!("Bufferx direct transfers: {}", items.len());
+                for it in &items {
+                    let s = |k: &str| it.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+                    let n = |k: &str| it.get(k).and_then(|x| x.as_u64()).unwrap_or(0);
+                    let extra = if !s("saved_path").is_empty() {
+                        format!("  saved: {}", s("saved_path"))
+                    } else if !s("error").is_empty() {
+                        format!("  error: {}", s("error"))
+                    } else {
+                        String::new()
+                    };
+                    println!(
+                        "{}  {:<8} {:>3}% ({}/{})  {} -> {}  [{}] {}{}",
+                        s("id"),
+                        s("status"),
+                        n("percent"),
+                        direct_transfer::human_bytes(n("offset")),
+                        direct_transfer::human_bytes(n("bytes")),
+                        s("from"),
+                        s("to"),
+                        s("project"),
+                        s("name"),
+                        extra
+                    );
+                }
+                0
+            }
+            Ok((status, v)) => print_reply(status, &v, ""),
+            Err(e) => {
+                eprintln!("cannot list direct transfers: {}", e);
+                1
+            }
+        },
+        "stop" | "resume" => {
+            let Some(id) = positional.get(1).cloned() else {
+                direct_transfer_usage();
+                return 2;
+            };
+            let body = serde_json::json!({"id": id.trim()});
+            let path = if action == "stop" {
+                "/api/direct/stop"
+            } else {
+                "/api/direct/resume"
+            };
+            match server::http_post(&format!("{}{}", base, path), &body, tok) {
+                Ok((status, v)) => print_reply(
+                    status,
+                    &v,
+                    if action == "stop" {
+                        "Direct transfer stopping."
+                    } else {
+                        "Direct transfer queued again."
+                    },
+                ),
+                Err(e) => {
+                    eprintln!("cannot {} direct transfer: {}", action, e);
+                    1
+                }
+            }
+        }
+        other => {
+            eprintln!("unknown transfer-direct action: {}", other);
+            direct_transfer_usage();
+            2
+        }
+    }
 }
 
 fn snapshot_usage() {
