@@ -73,11 +73,11 @@ pub struct ArchiveTransferReport {
     pub finished_at: u64,
 }
 
-struct SourceScan {
-    files: Vec<ArchiveFile>,
-    excluded_skipped: Vec<String>,
-    excluded_count: usize,
-    warnings: Vec<String>,
+pub(crate) struct SourceScan {
+    pub(crate) files: Vec<ArchiveFile>,
+    pub(crate) excluded_skipped: Vec<String>,
+    pub(crate) excluded_count: usize,
+    pub(crate) warnings: Vec<String>,
 }
 
 struct TempWork {
@@ -150,7 +150,7 @@ fn protected_name(name: &str) -> bool {
         )
 }
 
-fn safe_rel(rel: &str) -> Option<PathBuf> {
+pub(crate) fn safe_rel(rel: &str) -> Option<PathBuf> {
     if rel.is_empty() || rel.starts_with('/') || rel.contains('\\') || rel.contains(':') {
         return None;
     }
@@ -164,7 +164,7 @@ fn safe_rel(rel: &str) -> Option<PathBuf> {
     Some(out)
 }
 
-fn norm_cmp(p: &Path) -> String {
+pub(crate) fn norm_cmp(p: &Path) -> String {
     let s = p
         .to_string_lossy()
         .replace('\\', "/")
@@ -177,7 +177,7 @@ fn norm_cmp(p: &Path) -> String {
     }
 }
 
-fn canonical_or_absolute(p: &Path) -> PathBuf {
+pub(crate) fn canonical_or_absolute(p: &Path) -> PathBuf {
     if let Ok(c) = fs::canonicalize(p) {
         return c;
     }
@@ -285,7 +285,7 @@ fn walk_source(
     Ok(())
 }
 
-fn scan_source(src: &Path) -> Result<SourceScan, String> {
+pub(crate) fn scan_source(src: &Path) -> Result<SourceScan, String> {
     let mut scan = SourceScan {
         files: Vec::new(),
         excluded_skipped: Vec::new(),
