@@ -153,7 +153,7 @@ When all required steps are done, the progress list is green and the tab shows *
 - **Join link does not open on the other PC.**
   Check that the panel runs with `--lan` and that Windows Firewall allows inbound TCP 8788 from `LocalSubnet`.
   Check that both PCs are on the same Wi-Fi.
-  See [SETUP.md](SETUP.md) section 7.
+  See [SETUP.md](SETUP.md#when-the-join-link-does-not-open).
 - **Profile runs out of memory or the copy cap is reached.**
   Stop one profile, or raise the cap with `FBX_MAX`.
   Four copies is the default cap.

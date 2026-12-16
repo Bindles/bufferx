@@ -132,18 +132,48 @@ Open the printed link (`http://127.0.0.1:8787/?token=...`; every panel mode need
 
 **Move an existing Freebuff workflow:** open the **Move workflow** tab in the panel. It shows the accounts and projects found on this PC, lets you create a profile for each account, and tracks sign-in and project file scan. When it shows **Ready to retire the old workflow**, use Accounts, Work, Files and Network for daily work. Full guide: [MOVE-WORKFLOW.md](MOVE-WORKFLOW.md). In the terminal, `fbx migrate` prints the same checklist.
 
-**Pair another PC (easiest):** open the panel link on this PC, go to **Network**, and use the **Pair a PC** card. Open the join link on the other PC and run `Join-Bufferx.cmd` (Windows) or paste the PowerShell/Linux one-liner; the join page also offers `fbx.exe` and the static Linux binary. The other PC appears as a Bufferx PC with a green online dot and clipboard ready. Keep the agent window open. On Windows, allow inbound TCP on the panel port for `LocalSubnet` only, for example:
+**Pair another PC (easiest):** open the panel link on this PC, go to **Network**, and use the **Pair a PC** card. Open the join link on the other PC and run `Join-Bufferx.cmd` (Windows) or paste the PowerShell/Linux one-liner; the join page also offers `fbx.exe` and the static Linux binary. The other PC appears as a Bufferx PC with a green online dot and clipboard ready. Keep the agent window open. See [section 8](#8-second-pc-checklist) for the firewall rule, the second-PC checklist and connection checks.
 
-```powershell
-New-NetFirewallRule -DisplayName "Bufferx panel 8788" -Direction Inbound -Protocol TCP -LocalPort 8788 -RemoteAddress LocalSubnet -Action Allow
-```
-
-If the join card says **LAN is off**, the panel is loopback-only: stop it and restart with `fbx panel --lan --port <port>`. Manual agent start still works: `.\target\release\fbx.exe agent --coord http://<main-pc-ip>:8788 --token "<secret>" --tags rust,node`.
+If the join card says **LAN is off**, the panel is loopback-only: stop it and restart with `fbx panel --lan --port <port>` or `Start Bufferx.cmd`. Manual agent start still works: `.\target\release\fbx.exe agent --coord http://<main-pc-ip>:8788 --token "<secret>" --tags rust,node`.
 
 Map files on this PC with `fbx files scan` (or `fbx files scan <folder>`). The panel's Files tab searches every mapped PC. Jobs are shell/tool commands, not Freebuff prompts; a human queues each one. The local worker and each agent run one job at a time. Send-files jobs return only changed/new files; Apply writes them, Discard deletes the result.
 
-Open the **Network** tab to see this PC, the router, other computers and phones on the same IPv4 subnet. Press **Scan network** to wake ARP and find phones (about 1 s); press **Ping** on a device for latency, TTL and hostname when available. The same view is in the terminal: `fbx net --scan` or `fbx net --ping 10.0.0.1`. Vendor and device type are best-effort guesses from the MAC prefix; many phones use a private (random) MAC and show as “Private address”, and unknown devices may also be phones. Use the **Pair a PC** card to bring another PC online first, then copy text on the panel PC and press **Send clipboard** on that online Bufferx PC; the PC card shows delivered or failed. If another PC cannot open the join link, check Windows Firewall (allow inbound TCP on the panel port for `LocalSubnet` only) and that both PCs are on the same Wi-Fi. Phones can be seen and pinged, not sent clipboard. Clipboard text and tokens cross the home LAN over plain HTTP, not HTTPS; use it only on your home network. On Linux, clipboard needs `wl-clipboard` (Wayland) or `xclip`/`xsel` (X11).
+Open the **Network** tab to see this PC, the router, other computers and phones on the same IPv4 subnet. Press **Scan network** to wake ARP and find phones (about 1 s); press **Ping** on a device for latency, TTL and hostname when available. The same view is in the terminal: `fbx net --scan` or `fbx net --ping 10.0.0.1`. Vendor and device type are best-effort guesses from the MAC prefix; many phones use a private (random) MAC and show as “Private address”, and unknown devices may also be phones. Use the **Pair a PC** card to bring another PC online first, then copy text on the panel PC and press **Send clipboard** on that online Bufferx PC; the PC card shows delivered or failed. If another PC cannot open the join link, follow the checks in [section 8](#when-the-join-link-does-not-open). Phones can be seen and pinged, not sent clipboard. Clipboard text and tokens cross the home LAN over plain HTTP, not HTTPS; use it only on your home network. On Linux, clipboard needs `wl-clipboard` (Wayland) or `xclip`/`xsel` (X11).
 
 Config on Windows: `%APPDATA%\fbx\coordinator.json`, `filemap.json`, `filemaps\<pc>.json`, `metrics.jsonl`, `job_results\<jobId>\snapshot.json`, `panel_token`, `panel-link.txt`, `join-link.txt` (short link, rewritten every 10 minutes), `join-long-link.txt`. Keep the token and links private. The real two-PC LAN test is still open (T174), and the real second-PC network/clipboard test is T182.
 
 **After the 3060 hub runs Omarchy (communication link):** start the host panel on the LAN: `fbx panel --lan --port 8788` (the token stays private). On the hub, open the **Pair a PC** link from the host's Network tab in the browser and run the **Omarchy hub** setup line inside the desktop terminal: `curl -fsSL 'http://10.0.0.168:8788/join/hub-install.sh?token=<panel-token>' | sh`. It installs `~/.local/bin/fbx` and a systemd user service with `--tags hub`, Wayland env and no sudo. The join page also offers a static Linux `fbx` download and a plain `curl` one-liner. The hub then appears in **Network** and **Fleet** with live CPU, RAM, disk, uptime and tool tags; it can receive clipboard text and human-confirmed jobs. For hub→host clipboard, use Deskflow or SSH. Full plan: [HUB-TOOLS.md](HUB-TOOLS.md); the handoff file has the pre-install relay steps because Freebuff agents cannot message each other directly.
+
+## 8. Second-PC checklist
+
+Use this on the home network only. Do not copy profiles or logins between PCs. Each person signs in on their own PC.
+
+1. On the panel PC, double-click `Start Bufferx.cmd` (or run `fbx panel --lan --port 8788`). Keep it open. The panel must be in LAN mode, not loopback-only.
+2. Open the panel link on the panel PC, then go to **Network** and open **Pair a PC**.
+3. On the second PC, connect to the same home Wi-Fi or LAN. Open the **short join link** (or type the 8-digit code) from the panel PC. The short link lasts 10 minutes.
+4. On the second PC, run the join step:
+   - Windows: download and open `Join-Bufferx.cmd`.
+   - Omarchy/Linux: run the Linux one-line command, or the **Omarchy hub** setup line for the 3060 hub.
+   Keep the agent window or service open.
+5. On Windows, allow inbound TCP on the panel port for `LocalSubnet` only on the panel PC (run in PowerShell as Administrator):
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "Bufferx panel 8788" -Direction Inbound -Protocol TCP -LocalPort 8788 -RemoteAddress LocalSubnet -Action Allow
+   ```
+
+   Use the real panel port if you changed it.
+6. Check **Network** or **Fleet**. The second PC should show a green online dot. Then try **Send clipboard** to that PC.
+
+### When the join link does not open
+
+Check these in order:
+
+1. **LAN mode is on.** If the **Pair a PC** card says **LAN is off**, close the panel and start it again with `Start Bufferx.cmd` or `fbx panel --lan --port 8788`.
+2. **The link is right and fresh.** Copy the link again from **Network → Pair a PC**. It must start with the panel PC's LAN address, like `http://10.0.0.168:8788/...`, not `127.0.0.1` or `localhost`. If the short link is older than 10 minutes, copy a new one or use the long link under details.
+3. **Same network.** Both PCs must use the same home Wi-Fi or LAN. Guest Wi-Fi, VPNs and phone hotspots often block PC-to-PC connections. Router client isolation must be off.
+4. **Firewall.** On the Windows panel PC, allow inbound TCP on the panel port for `LocalSubnet` only (command in step 5 above). Check that another firewall or security app does not block the port. From the second PC, open `http://<panel-pc-ip>:8788/hello` in a browser. It should return a short reply that includes `"app":"bufferx"`. A timeout usually points to the firewall, the wrong IP or Wi-Fi isolation.
+5. **Panel works locally.** Open the panel link on the panel PC. If it opens there but not on the second PC, the problem is the network or firewall, not the panel.
+6. **Agent starts and stays open.** On the second PC, check that `Join-Bufferx.cmd` (Windows) or `fbx agent` (Linux) is still running and shows no token error. On Omarchy, run the agent in the desktop terminal, not over SSH, so clipboard works. Install `wl-clipboard` for Wayland clipboard send.
+7. **Still stuck?** Copy the full error from the second PC and the panel PC's LAN address (`ipconfig` on Windows). Check `panel-link.txt` and `join-link.txt` in `%APPDATA%\fbx` on the panel PC. Keep these links private.
+
+Home LAN only. Clipboard text and tokens cross the network over plain HTTP, not HTTPS. Do not forward the panel port on your router.
