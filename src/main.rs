@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, archive_transfer, audit, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, server, store, tasks, tools, transfer_plan, transfer_speed, transfer_verify, where_engine};
+use fbx::{agent, archive_transfer, audit, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, router, server, store, tasks, tools, transfer_plan, transfer_speed, transfer_verify, where_engine};
 use std::path::PathBuf;
 use std::process::exit;
 use std::time::Instant;
@@ -45,6 +45,7 @@ fn run(args: &[String]) -> i32 {
         Some("tools") => cmd_tools(&args[1..]),
         Some("needs") => cmd_needs(&args[1..]),
         Some("where") => cmd_where(&args[1..]),
+        Some("route") => cmd_route(&args[1..]),
         Some("task") | Some("tasks") => cmd_task(&args[1..]),
         Some("probe") => cmd_probe(&args[1..]),
         Some("panel") => cmd_panel(&args[1..]),
@@ -158,6 +159,8 @@ Usage:
   fbx needs <project> action <action> notes <text> | clear
   fbx where <project> [--action <action>] [--json]
                                      suggest the best PC for a project and action, with reasons
+  fbx route <project|task-id> [--account ACCOUNT] [--action <action>] [--json]
+                                     route a task to a PC with allowed account, tools and free copy slot
   fbx task create <project> --account <account> [--action start|edit|build|test|run|render]
                            [--note TEXT] [--json]
                                      create a visible task; Where suggests a PC before any files move
@@ -3855,6 +3858,189 @@ fn show_needs(p: &discover::ProjectInfo, json_out: bool) -> i32 {
     0
 }
 
+fn print_route(route: &router::RouteDecision, project_name: &str) {
+    println!(
+        "Route for {} (action {}, account {}): {}",
+        project_name,
+        route.action,
+        if route.account.is_empty() {
+            "any allowed"
+        } else {
+            route.account.as_str()
+        },
+        match route.outcome.as_str() {
+            "suggested" => "suggested",
+            "transfer" => "suggested with transfer offer",
+            "waiting" => "waiting list",
+            _ => "no PC matches",
+        }
+    );
+    if let Some(pc) = &route.pc_name {
+        println!("  PC: {}", pc);
+        for r in &route.reasons {
+            println!("  reason: {}", r);
+        }
+        if let Some(offer) = &route.transfer_offer {
+            println!("  transfer: {}", offer.reason);
+            println!("  command: {}", offer.command);
+        }
+    }
+    if let Some(w) = &route.waiting {
+        println!("  waiting: {}", w.reason);
+        for f in &w.full_pcs {
+            println!("  full: {} {}/{} copies in use", f.name, f.used, f.max);
+        }
+        for a in &w.next_actions {
+            println!("  next: {}", a);
+        }
+    }
+    if !route.missing.is_empty() {
+        println!("  missing: {}", join_or_dash(&route.missing));
+    }
+    if let Some(nm) = &route.no_match {
+        for a in &nm.next_actions {
+            println!("  next: {}", a);
+        }
+    }
+    for c in &route.candidates {
+        if c.ok {
+            println!(
+                "  {}: score {} ({})",
+                c.name,
+                c.score,
+                c.reasons.join("; ")
+            );
+        } else {
+            println!("  {}: missing {}", c.name, c.missing.join(", "));
+        }
+    }
+    println!("  Bufferx only suggests. A human starts every task; no prompt text is sent.");
+}
+
+fn cmd_route(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut account_arg: Option<String> = None;
+    let mut action_arg: Option<String> = None;
+    let mut positional: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--json" => json_out = true,
+            "--account" | "-a" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => account_arg = Some(v.clone()),
+                    None => {
+                        eprintln!("usage: fbx route <project|task-id> [--account ACCOUNT] [--action <action>] [--json]");
+                        return 2;
+                    }
+                }
+            }
+            "--action" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => action_arg = Some(v.clone()),
+                    None => {
+                        eprintln!("usage: fbx route <project|task-id> [--account ACCOUNT] [--action <action>] [--json]");
+                        return 2;
+                    }
+                }
+            }
+            other if other.starts_with("--account=") => {
+                account_arg = Some(other["--account=".len()..].to_string());
+            }
+            other if other.starts_with("--action=") => {
+                action_arg = Some(other["--action=".len()..].to_string());
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => positional.push(other.to_string()),
+        }
+        i += 1;
+    }
+    if positional.is_empty() {
+        eprintln!("usage: fbx route <project|task-id> [--account ACCOUNT] [--action start|edit|build|test|run|render] [--json]");
+        return 2;
+    }
+    let d = discover::run();
+    for w in &d.warnings {
+        eprintln!("warning: {}", w);
+    }
+    let st = jobs::load_state(&d.pc.name);
+    let tstore = tasks::load_store();
+    let key = positional[0].clone();
+    let (project, account, action, exclude) = if let Some(t) = tasks::find_task(&tstore, &key) {
+        let pkey = if t.project_path.trim().is_empty() {
+            t.project.clone()
+        } else {
+            t.project_path.clone()
+        };
+        let p = match tasks::resolve_project(&d, &pkey) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("{}", e);
+                return 1;
+            }
+        };
+        (
+            p,
+            account_arg.unwrap_or_else(|| t.account.clone()),
+            action_arg.unwrap_or_else(|| {
+                if t.action.trim().is_empty() {
+                    "start".to_string()
+                } else {
+                    t.action.clone()
+                }
+            }),
+            Some(t.id.clone()),
+        )
+    } else {
+        let p = match tasks::resolve_project(&d, &key) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("{}", e);
+                return 1;
+            }
+        };
+        (
+            p,
+            account_arg.unwrap_or_default(),
+            action_arg.unwrap_or_else(|| "start".to_string()),
+            None,
+        )
+    };
+    let action = match router::check_action(&action) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 2;
+        }
+    };
+    let route = router::route_project(
+        &d,
+        Some(&st),
+        &tstore.tasks,
+        &project,
+        &account,
+        &action,
+        exclude.as_deref(),
+    );
+    if json_out {
+        match serde_json::to_string_pretty(&serde_json::json!({"ok": true, "route": route})) {
+            Ok(s) => println!("{}", s),
+            Err(e) => {
+                eprintln!("cannot format route: {}", e);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    print_route(&route, &project.name);
+    0
+}
+
 fn cmd_where(args: &[String]) -> i32 {
     let mut json_out = false;
     let mut action = "start".to_string();
@@ -4116,17 +4302,23 @@ fn cmd_task_create(args: &[String]) -> i32 {
     };
     let st = jobs::load_state(&d.pc.name);
     let now = store::now();
-    let mut cands = where_engine::candidates(&d, Some(&st), now);
-    where_engine::apply_project(&mut cands, &p);
-    let decision = where_engine::suggest(&p, &action, &cands);
+    let mut tstore = tasks::load_store();
+    let route = router::route_project(
+        &d,
+        Some(&st),
+        &tstore.tasks,
+        &p,
+        &account,
+        &action,
+        None,
+    );
     let input = tasks::CreateInput {
         project: project.clone(),
         account,
         action,
         note,
     };
-    let mut tstore = tasks::load_store();
-    let task = match tasks::add_task(&mut tstore, &input, &p, &decision, now) {
+    let task = match tasks::add_routed_task(&mut tstore, &input, &p, &route, now) {
         Ok(t) => t,
         Err(e) => {
             eprintln!("{}", e);
@@ -4140,7 +4332,7 @@ fn cmd_task_create(args: &[String]) -> i32 {
     if json_out {
         println!(
             "{}",
-            serde_json::json!({"ok": true, "task": task, "where": decision})
+            serde_json::json!({"ok": true, "task": task, "where": route.to_decision(), "route": route})
         );
         return 0;
     }
@@ -4280,16 +4472,68 @@ fn cmd_task_start(args: &[String]) -> i32 {
     let st = jobs::load_state(&d.pc.name);
     let now = store::now();
     let cands = where_engine::candidates(&d, Some(&st), now);
+    let mut tstore = tasks::load_store();
+    let existing = match tasks::find_task(&tstore, &id) {
+        Some(t) => t.clone(),
+        None => {
+            eprintln!("no such task: {}", id);
+            return 1;
+        }
+    };
+    let route_opt = router::route_task(&d, Some(&st), &tstore.tasks, &existing).ok();
     let chosen = match &pc_arg {
         Some(key) => match tasks::match_pc(&cands, key) {
-            Some(v) => Some(v),
+            Some(v) => {
+                if let Some(rt) = &route_opt {
+                    match rt.candidates.iter().find(|c| c.pc.eq_ignore_ascii_case(&v.0)) {
+                        Some(r) if r.ok => {}
+                        Some(r) => {
+                            eprintln!(
+                                "PC {} cannot run task {}: {}",
+                                key,
+                                existing.id,
+                                r.missing.join(", ")
+                            );
+                            return 1;
+                        }
+                        None => {
+                            eprintln!("PC {} is not a candidate for task {}", key, existing.id);
+                            return 1;
+                        }
+                    }
+                }
+                Some(v)
+            }
             None => {
                 let known: Vec<String> = cands.iter().map(|c| c.pc.clone()).collect();
                 eprintln!("unknown PC: {} (known PCs: {})", key, known.join(", "));
                 return 1;
             }
         },
-        None => None,
+        None => match &route_opt {
+            Some(rt) => match &rt.choice {
+                Some(pc) => Some((
+                    pc.clone(),
+                    rt.pc_name
+                        .clone()
+                        .filter(|n| !n.trim().is_empty())
+                        .unwrap_or_else(|| pc.clone()),
+                )),
+                None => {
+                    if let Some(w) = &rt.waiting {
+                        eprintln!("task {} waits: {}", existing.id, w.reason);
+                    } else {
+                        eprintln!(
+                            "no PC can run task {}: {}",
+                            existing.id,
+                            rt.missing.join(", ")
+                        );
+                    }
+                    return 1;
+                }
+            },
+            None => None,
+        },
     };
     let job = job_arg.map(|j| j.trim().to_string()).filter(|j| !j.is_empty());
     if let Some(j) = &job {
@@ -4301,7 +4545,6 @@ fn cmd_task_start(args: &[String]) -> i32 {
     let log_link = job
         .as_ref()
         .map(|j| format!("panel Work tab · job {}", j.to_ascii_uppercase()));
-    let mut tstore = tasks::load_store();
     let task = match tasks::start_task(&mut tstore, &id, confirm, chosen, job, log_link, now) {
         Ok(t) => t,
         Err(e) => {

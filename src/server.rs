@@ -21,6 +21,7 @@ use crate::pc_registry;
 use crate::pcstats;
 use crate::proc;
 use crate::recap;
+use crate::router;
 use crate::store;
 use crate::tasks;
 use crate::transfer_plan;
@@ -1362,6 +1363,7 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         ("POST", "/api/agent/pair") => handle_agent_pair(req, ctx),
         ("POST", "/api/agent/register") => handle_agent_register(req, ctx),
         ("GET", "/api/where") => handle_where(ctx),
+        ("GET", "/api/route") => handle_route(ctx, req),
         ("GET", "/api/tasks") => handle_task_list(),
         ("POST", "/api/tasks") => handle_task_create(req, ctx),
         ("POST", "/api/tasks/start") => handle_task_start(req, ctx),
@@ -2034,6 +2036,40 @@ fn handle_where(ctx: &Ctx) -> Response {
     }))
 }
 
+fn handle_route(ctx: &Ctx, req: &Request) -> Response {
+    let task_key = query_param(&req.query, "task").unwrap_or_default();
+    let project_key = query_param(&req.query, "project").unwrap_or_default();
+    if task_key.trim().is_empty() && project_key.trim().is_empty() {
+        return Response::err(400, "task or project is required");
+    }
+    let d = discover::run();
+    let tstore = tasks::load_store();
+    let guard = ctx.state.lock().ok();
+    let st_ref = guard.as_ref().map(|g| &**g);
+    let route = if !task_key.trim().is_empty() {
+        match tasks::find_task(&tstore, &task_key) {
+            Some(t) => match router::route_task(&d, st_ref, &tstore.tasks, t) {
+                Ok(r) => r,
+                Err(e) => return Response::err(400, &e),
+            },
+            None => return Response::err(404, &format!("no such task: {}", task_key)),
+        }
+    } else {
+        let p = match tasks::resolve_project(&d, &project_key) {
+            Ok(p) => p,
+            Err(e) => return Response::err(400, &e),
+        };
+        let account = query_param(&req.query, "account").unwrap_or_default();
+        let action = query_param(&req.query, "action").unwrap_or_else(|| "start".to_string());
+        let action = match router::check_action(&action) {
+            Ok(a) => a,
+            Err(e) => return Response::err(400, &e),
+        };
+        router::route_project(&d, st_ref, &tstore.tasks, &p, &account, &action, None)
+    };
+    Response::json(json!({"ok": true, "route": route}))
+}
+
 fn handle_task_list() -> Response {
     let list = tasks::load_all();
     Response::json(json!({"ok": true, "count": list.len(), "tasks": list}))
@@ -2072,15 +2108,14 @@ fn handle_task_create(req: &Request, ctx: &Ctx) -> Response {
         Ok(p) => p,
         Err(e) => return Response::err(400, &e),
     };
-    let decision = {
+    let mut tstore = tasks::load_store();
+    let route = {
         let guard = ctx.state.lock().ok();
         let st_ref = guard.as_ref().map(|g| &**g);
-        let mut cands = where_engine::candidates(&d, st_ref, now);
-        where_engine::apply_project(&mut cands, &p);
-        where_engine::suggest(&p, &input.action, &cands)
+        router::route_project(&d, st_ref, &tstore.tasks, &p, &input.account, &input.action, None)
     };
-    let mut tstore = tasks::load_store();
-    let task = match tasks::add_task(&mut tstore, &input, &p, &decision, now) {
+    let decision = route.to_decision();
+    let task = match tasks::add_routed_task(&mut tstore, &input, &p, &route, now) {
         Ok(t) => t,
         Err(e) => return Response::err(400, &e),
     };
@@ -2091,7 +2126,8 @@ fn handle_task_create(req: &Request, ctx: &Ctx) -> Response {
         "ok": true,
         "message": format!("{} created", task.id),
         "task": task,
-        "where": decision
+        "where": decision,
+        "route": route
     }))
 }
 
@@ -2129,9 +2165,39 @@ fn handle_task_start(req: &Request, ctx: &Ctx) -> Response {
     let guard = ctx.state.lock().ok();
     let st_ref = guard.as_ref().map(|g| &**g);
     let cands = where_engine::candidates(&d, st_ref, now);
+    let mut tstore = tasks::load_store();
+    let existing = match tasks::find_task(&tstore, &id) {
+        Some(t) => t.clone(),
+        None => return Response::err(404, &format!("no such task: {}", id)),
+    };
+    let route_opt = router::route_task(&d, st_ref, &tstore.tasks, &existing).ok();
     let chosen = match &pc_key {
         Some(key) => match tasks::match_pc(&cands, key) {
-            Some(v) => Some(v),
+            Some(v) => {
+                if let Some(rt) = &route_opt {
+                    match rt.candidates.iter().find(|c| c.pc.eq_ignore_ascii_case(&v.0)) {
+                        Some(r) if r.ok => {}
+                        Some(r) => {
+                            return Response::err(
+                                400,
+                                &format!(
+                                    "PC {} cannot run task {}: {}",
+                                    key,
+                                    existing.id,
+                                    r.missing.join(", ")
+                                ),
+                            );
+                        }
+                        None => {
+                            return Response::err(
+                                400,
+                                &format!("PC {} is not a candidate for task {}", key, existing.id),
+                            );
+                        }
+                    }
+                }
+                Some(v)
+            }
             None => {
                 let known: Vec<String> = cands.iter().map(|c| c.pc.clone()).collect();
                 return Response::err(
@@ -2140,7 +2206,27 @@ fn handle_task_start(req: &Request, ctx: &Ctx) -> Response {
                 );
             }
         },
-        None => None,
+        None => match &route_opt {
+            Some(rt) => match &rt.choice {
+                Some(pc) => Some((
+                    pc.clone(),
+                    rt.pc_name
+                        .clone()
+                        .filter(|n| !n.trim().is_empty())
+                        .unwrap_or_else(|| pc.clone()),
+                )),
+                None => {
+                    if let Some(w) = &rt.waiting {
+                        return Response::err(409, &format!("task {} waits: {}", existing.id, w.reason));
+                    }
+                    return Response::err(
+                        400,
+                        &format!("no PC can run task {}: {}", existing.id, rt.missing.join(", ")),
+                    );
+                }
+            },
+            None => None,
+        },
     };
     if let Some(j) = &job {
         let ok = st_ref.map(|st| tasks::job_exists(st, j)).unwrap_or(false);
@@ -2152,7 +2238,6 @@ fn handle_task_start(req: &Request, ctx: &Ctx) -> Response {
     let log_link = job
         .as_ref()
         .map(|j| format!("panel Work tab · job {}", j.to_ascii_uppercase()));
-    let mut tstore = tasks::load_store();
     let task = match tasks::start_task(&mut tstore, &id, true, chosen, job, log_link, now) {
         Ok(t) => t,
         Err(e) => return Response::err(400, &e),
