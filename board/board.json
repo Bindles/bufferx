@@ -592,14 +592,16 @@
       "epic": "E2",
       "ms": "M2",
       "req": "FR-V1, FR-P1, FR-P2, FR-V8",
-      "status": "todo",
+      "status": "doing",
       "days": 1.5,
       "owner": "agent",
       "deps": [
         "T011",
         "T022"
       ],
-      "done_when": "Panel opens in Drive view with needs-you and running lanes; works from discovery alone on one PC"
+      "done_when": "Panel opens in Drive view with needs-you and running lanes; works from discovery alone on one PC",
+      "claimed_by": "local-buffy",
+      "claimed_at": "2026-12-16"
     },
     {
       "id": "T032",

@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 3/22 | 26.5 | 2 d | 13% |
 | E14 | Command center | 25/29 | 2.5 | - | 90% |
 
-## Ready - pull next (16 tasks, 8.9 required days)
+## Ready - pull next (15 tasks, 7.4 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -113,11 +113,6 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Size:** S - 0.5 focused days - **Owner:** both - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
 - **Needs:** FR-A6 - **After:** T008
 - **Done when:** Every account id has a label and a person
-
-### [ ] T031 - Drive view shell and default view toggle
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
-- **Needs:** FR-V1, FR-P1, FR-P2, FR-V8 - **After:** T011, T022
-- **Done when:** Panel opens in Drive view with needs-you and running lanes; works from discovery alone on one PC
 
 ### [ ] T045 - 3060 PC: back up projects and files before the wipe (handled by the hub-side agent; do not wipe from the Bufferx agent on LEGIONPC)
 - **Size:** M - 1.5 focused days - **Owner:** human - **Milestone:** M12 Tool Hub (Workshop mode) - **Epic:** E13 Tool Hub
@@ -174,11 +169,15 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (0 tasks, 0 required days)
+## Doing - one per agent (1 tasks, 1.5 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-_No cards here._
+### [ ] T031 - Drive view shell and default view toggle
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Drive view (default) - **Epic:** E2 Drive view
+- **Needs:** FR-V1, FR-P1, FR-P2, FR-V8 - **After:** T011, T022
+- **Claimed by:** local-buffy since 2026-12-16
+- **Done when:** Panel opens in Drive view with needs-you and running lanes; works from discovery alone on one PC
 
 ## Blocked - waiting on a person or answer (0 tasks, 0 required days)
 
