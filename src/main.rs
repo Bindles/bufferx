@@ -1,6 +1,6 @@
 //! fbx: run several isolated Freebuff instances from one machine.
 
-use fbx::{agent, archive_transfer, audit, copy_archive, copy_guard, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hooks, hub_snapshot, jobs, launch, limits, live_copy, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, router, server, store, tasks, tools, transfer_plan, transfer_source, transfer_speed, transfer_verify, where_engine};
+use fbx::{agent, archive_transfer, audit, copy_archive, copy_guard, copies, delta_transfer, direct_transfer, discover, files, git_transfer, hooks, hub_snapshot, jobs, launch, limits, live_copy, local_edit, lock, metrics, migrate, needs, network, packaging, policy, probe, proc, recap, router, server, store, tasks, tools, transfer_plan, transfer_source, transfer_speed, transfer_verify, where_engine};
 use std::path::PathBuf;
 use std::process::exit;
 use std::time::Instant;
@@ -43,6 +43,7 @@ fn run(args: &[String]) -> i32 {
         Some("speed") | Some("transfer-speed") => cmd_speed(&args[1..]),
         Some("live-copy") | Some("copy-record") => cmd_live_copy(&args[1..]),
         Some("copy-guard") | Some("guard") => cmd_copy_guard(&args[1..]),
+        Some("local-edit") | Some("localedit") | Some("local_edit") => cmd_local_edit(&args[1..]),
         Some("policy") => cmd_policy(&args[1..]),
         Some("tools") => cmd_tools(&args[1..]),
         Some("hooks") | Some("hook") => cmd_hooks(&args[1..]),
@@ -155,6 +156,9 @@ Usage:
                                      record the last synced time
   fbx copy-guard <project> [open|write|transfer] [--pc PC] [--path PATH] [--holder NAME] [--json]
                                      check live copy lock, offline home PC and read-only options
+  fbx local-edit <project> [status|checkout|sync|cancel|run-check] [--holder NAME]
+                     [--checkout-pc PC] [--checkout-path PATH] [--ttl SECS] [--json]
+                                     local edit checkout, visible sync-back state and guarded sync
   fbx live-copy <project> open [PC] [PATH] [--read-only] [--holder NAME] [--json]
                                      open a copy: archived copies warn and offer read-only or move home here
   fbx live-copy <project> move-home <PC> <PATH> [--json]
@@ -2583,6 +2587,319 @@ fn cmd_copy_guard(args: &[String]) -> i32 {
             eprintln!("{}", copy_guard_error_text(&g));
         }
         1
+    }
+}
+
+fn cmd_local_edit(args: &[String]) -> i32 {
+    let mut json_out = false;
+    let mut holder_opt: Option<String> = None;
+    let mut checkout_pc_opt: Option<String> = None;
+    let mut checkout_path_opt: Option<String> = None;
+    let mut ttl_opt: u64 = 0;
+    let mut at_opt: Option<u64> = None;
+    let mut pos: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--json" => json_out = true,
+            "--holder" | "--checkout-pc" | "--checkout-path" | "--ttl" | "--at" => {
+                i += 1;
+                let Some(v) = args.get(i) else {
+                    eprintln!("{} needs a value", a);
+                    return 2;
+                };
+                match a {
+                    "--holder" => holder_opt = Some(v.clone()),
+                    "--checkout-pc" => checkout_pc_opt = Some(v.clone()),
+                    "--checkout-path" => checkout_path_opt = Some(v.clone()),
+                    "--ttl" => match v.parse::<u64>() {
+                        Ok(n) => ttl_opt = n,
+                        Err(_) => {
+                            eprintln!("--ttl needs a number of seconds");
+                            return 2;
+                        }
+                    },
+                    "--at" => match v.parse::<u64>() {
+                        Ok(n) => at_opt = Some(n),
+                        Err(_) => {
+                            eprintln!("--at needs a unix time in seconds");
+                            return 2;
+                        }
+                    },
+                    _ => {}
+                }
+            }
+            other if other.starts_with("--holder=") => {
+                holder_opt = Some(other["--holder=".len()..].to_string())
+            }
+            other if other.starts_with("--checkout-pc=") => {
+                checkout_pc_opt = Some(other["--checkout-pc=".len()..].to_string())
+            }
+            other if other.starts_with("--checkout-path=") => {
+                checkout_path_opt = Some(other["--checkout-path=".len()..].to_string())
+            }
+            other if other.starts_with("--ttl=") => match other["--ttl=".len()..].parse::<u64>() {
+                Ok(n) => ttl_opt = n,
+                Err(_) => {
+                    eprintln!("--ttl needs a number of seconds");
+                    return 2;
+                }
+            },
+            other if other.starts_with("--at=") => match other["--at=".len()..].parse::<u64>() {
+                Ok(n) => at_opt = Some(n),
+                Err(_) => {
+                    eprintln!("--at needs a unix time in seconds");
+                    return 2;
+                }
+            },
+            other if other.starts_with('-') => {
+                eprintln!("unexpected argument: {}", other);
+                return 2;
+            }
+            other => pos.push(other.to_string()),
+        }
+        i += 1;
+    }
+    let usage = "usage: fbx local-edit <project> [status|checkout|sync|cancel|run-check] --holder NAME [--checkout-pc PC] [--checkout-path PATH] [--ttl SECS] [--json]";
+    let Some(project) = pos.first() else {
+        eprintln!("{}", usage);
+        return 2;
+    };
+    let action = pos
+        .get(1)
+        .map(|s| s.trim().to_ascii_lowercase())
+        .unwrap_or_else(|| "status".to_string());
+    if !matches!(
+        action.as_str(),
+        "status" | "show" | "checkout" | "sync" | "cancel" | "run-check" | "runcheck"
+    ) {
+        eprintln!("unknown local-edit action: {} (use status, checkout, sync, cancel or run-check)", action);
+        return 2;
+    }
+    let now = at_opt.unwrap_or_else(store::now);
+    let d = discover::run();
+    let p = match find_project(&d.projects, project) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{}", e);
+            return 1;
+        }
+    };
+    let local_id = files::local_pc_id();
+    let local_name = if !d.pc.name.trim().is_empty() {
+        d.pc.name.clone()
+    } else {
+        local_id.clone()
+    };
+    let pid = p.id.clone().unwrap_or_default();
+    let edit_dir = local_edit::edits_dir();
+    let live_dir = live_copy::records_dir();
+    let records = live_copy::load_all();
+    let mut live_record = match live_copy::find_record_for(&records, &pid, &p.name, &p.path) {
+        Some(r) => r.clone(),
+        None => {
+            let home_pc = if p.home_pc.trim().is_empty() {
+                local_name.clone()
+            } else {
+                p.home_pc.clone()
+            };
+            live_copy::new_record(&pid, &p.name, &home_pc, &p.path, now)
+        }
+    };
+    let fail = |json_out: bool, action: &str, msg: &str, code: i32| -> i32 {
+        if json_out {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "ok": false,
+                    "action": action,
+                    "error": msg,
+                }))
+                .unwrap_or_else(|_| "{}".to_string())
+            );
+        } else {
+            eprintln!("{}", msg);
+        }
+        code
+    };
+
+    if action == "status" || action == "show" {
+        match local_edit::load_at(&edit_dir, &pid, &p.name) {
+            Ok(Some(rec)) => {
+                let j = local_edit::record_json(&rec);
+                if json_out {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&serde_json::json!({
+                            "ok": true,
+                            "action": "status",
+                            "run_allowed": j["run_allowed"],
+                            "record": j,
+                        }))
+                        .unwrap_or_else(|_| "{}".to_string())
+                    );
+                } else {
+                    println!("{}: {} ({})", rec.project, rec.state, rec.sync_label);
+                    println!("  holder: {} on {} ({})", rec.holder, rec.checkout_pc, rec.checkout_path);
+                    println!("  home: {} ({})", rec.home_pc, rec.home_path);
+                    println!("  sync back before run: {}", if rec.sync_required { "yes" } else { "no" });
+                    if let Some(m) = j["message"].as_str() {
+                        println!("  {}", m);
+                    }
+                }
+                0
+            }
+            Ok(None) => {
+                if json_out {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&serde_json::json!({
+                            "ok": true,
+                            "action": "status",
+                            "run_allowed": true,
+                            "record": serde_json::Value::Null,
+                            "message": format!("No local edit checkout for {}; run is allowed.", p.name),
+                        }))
+                        .unwrap_or_else(|_| "{}".to_string())
+                    );
+                } else {
+                    println!("no local edit checkout for {}; run is allowed", p.name);
+                }
+                0
+            }
+            Err(e) => fail(json_out, "status", &e, 1),
+        }
+    } else if action == "run-check" || action == "runcheck" {
+        match local_edit::check_run_at(&edit_dir, &pid, &p.name) {
+            Ok(()) => {
+                if json_out {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&serde_json::json!({
+                            "ok": true,
+                            "action": "run-check",
+                            "run_allowed": true,
+                            "message": format!("Run allowed for {}: no pending local edit sync.", p.name),
+                        }))
+                        .unwrap_or_else(|_| "{}".to_string())
+                    );
+                } else {
+                    println!("run allowed for {}: no pending local edit sync", p.name);
+                }
+                0
+            }
+            Err(e) => fail(json_out, "run-check", &e, 1),
+        }
+    } else if action == "checkout" {
+        let holder = holder_opt.clone().unwrap_or_default();
+        let checkout_pc = checkout_pc_opt.clone().unwrap_or_default();
+        let checkout_path = checkout_path_opt.clone().unwrap_or_default();
+        if holder.trim().is_empty()
+            || checkout_pc.trim().is_empty()
+            || checkout_path.trim().is_empty()
+        {
+            eprintln!("{}", usage);
+            return 2;
+        }
+        let state = jobs::load_state(&local_name);
+        let home_online = copy_guard::pc_is_online(
+            &live_record.home_pc,
+            &state,
+            &local_name,
+            &local_id,
+            now,
+        );
+        match local_edit::checkout_at(
+            &edit_dir,
+            &live_dir,
+            &mut live_record,
+            &holder,
+            &checkout_pc,
+            &checkout_path,
+            now,
+            ttl_opt,
+            home_online,
+        ) {
+            Ok(rec) => {
+                let j = local_edit::record_json(&rec);
+                if json_out {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&serde_json::json!({
+                            "ok": true,
+                            "action": "checkout",
+                            "run_allowed": false,
+                            "record": j,
+                        }))
+                        .unwrap_or_else(|_| "{}".to_string())
+                    );
+                } else {
+                    println!("checked out {} for {} on {} ({})", rec.project, rec.holder, rec.checkout_pc, rec.checkout_path);
+                    println!("  sync back before run: yes (home copy on {} is locked by {})", rec.home_pc, rec.holder);
+                    if let Some(m) = j["message"].as_str() {
+                        println!("  {}", m);
+                    }
+                }
+                0
+            }
+            Err(e) => fail(json_out, "checkout", &e, 1),
+        }
+    } else if action == "sync" {
+        let holder = holder_opt.clone().unwrap_or_default();
+        if holder.trim().is_empty() {
+            eprintln!("{}", usage);
+            return 2;
+        }
+        match local_edit::sync_at(&edit_dir, &live_dir, &mut live_record, &holder, now) {
+            Ok(out) => {
+                if json_out {
+                    let record_json = local_edit::record_json(&out.record);
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&serde_json::json!({
+                            "ok": true,
+                            "action": "sync",
+                            "run_allowed": true,
+                            "outcome": out,
+                            "record": record_json,
+                        }))
+                        .unwrap_or_else(|_| "{}".to_string())
+                    );
+                } else {
+                    println!("{}", out.message);
+                }
+                0
+            }
+            Err(e) => fail(json_out, "sync", &e, 1),
+        }
+    } else {
+        let holder = holder_opt.clone().unwrap_or_default();
+        if holder.trim().is_empty() {
+            eprintln!("{}", usage);
+            return 2;
+        }
+        match local_edit::cancel_at(&edit_dir, &live_dir, &mut live_record, &holder, now) {
+            Ok(rec) => {
+                let j = local_edit::record_json(&rec);
+                if json_out {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&serde_json::json!({
+                            "ok": true,
+                            "action": "cancel",
+                            "run_allowed": true,
+                            "record": j,
+                        }))
+                        .unwrap_or_else(|_| "{}".to_string())
+                    );
+                } else {
+                    println!("checkout cancelled for {}; home copy unchanged and run is allowed", rec.project);
+                }
+                0
+            }
+            Err(e) => fail(json_out, "cancel", &e, 1),
+        }
     }
 }
 
