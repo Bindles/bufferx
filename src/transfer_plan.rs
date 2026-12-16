@@ -81,6 +81,12 @@ pub struct TransferPlan {
     pub cost_line: String,
     pub warnings: Vec<String>,
     pub blockers: Vec<String>,
+    /// Holder that blocks this transfer by a live copy lock, when any.
+    #[serde(default)]
+    pub locked_by: Option<String>,
+    /// Clear options when a lock or offline home PC blocks the transfer.
+    #[serde(default)]
+    pub guard_options: Vec<String>,
     pub confirm_required: bool,
     pub ready: bool,
     pub generated_at: u64,
@@ -322,6 +328,8 @@ pub fn build(
         cost_line,
         warnings,
         blockers,
+        locked_by: None,
+        guard_options: Vec::new(),
         confirm_required,
         ready,
         generated_at: now,
@@ -553,22 +561,30 @@ pub fn plan_from_discovery(
                 .collect();
         }
     }
+    let now = store::now();
     let records = crate::live_copy::load_all();
-    if let Some(rec) = crate::live_copy::find_record_for(
+    let rec = crate::live_copy::find_record_for(
         &records,
         project.id.as_deref().unwrap_or(""),
         &project.name,
         &project.path,
-    ) {
-        if let Some(w) = crate::live_copy::active_writer(rec, store::now()) {
-            plan.blockers.push(format!(
-                "Live copy of {} is locked by {} ({}); wait for release or expiry before a transfer starts.",
-                rec.project,
-                w.holder,
-                if w.kind.is_empty() { "writer" } else { w.kind.as_str() }
-            ));
-            plan.ready = false;
-        }
+    );
+    let home_online = match rec {
+        Some(r) => crate::copy_guard::pc_is_online(
+            &r.home_pc,
+            state,
+            local_name,
+            local_pc_id,
+            now,
+        ),
+        None => true,
+    };
+    let guard = crate::copy_guard::check_transfer(rec, "plan", now, home_online);
+    if !guard.allowed {
+        plan.blockers.push(guard.message.clone());
+        plan.locked_by = guard.holder.clone();
+        plan.guard_options = guard.options.clone();
+        plan.ready = false;
     }
     Ok(plan)
 }
