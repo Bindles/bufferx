@@ -1374,6 +1374,8 @@ fn dispatch(ctx: &Ctx, req: &Request) -> Response {
         ("GET", "/api/live-copy") => handle_live_copy_get(req),
         ("POST", "/api/live-copy") => handle_live_copy_post(req, ctx),
         ("GET", "/api/copy-guard") => handle_copy_guard(ctx, req),
+        ("GET", "/api/local-edit") => handle_local_edit_get(req),
+        ("POST", "/api/local-edit") => handle_local_edit_post(req, ctx),
         ("GET", "/api/transfer-plan") => handle_transfer_plan(ctx, req),
         ("GET", "/api/transfer-source") => handle_transfer_source_get(),
         ("POST", "/api/transfer-source") => handle_transfer_source_post(req),
@@ -2180,6 +2182,229 @@ fn handle_copy_guard(ctx: &Ctx, req: &Request) -> Response {
         other => Response::err(
             400,
             &format!("unknown guard action: {} (use open, write or transfer)", other),
+        ),
+    }
+}
+
+fn local_edit_error_status(err: &str) -> u16 {
+    if err.contains("not found") || err.contains("project not found") {
+        404
+    } else if err.contains("already checked out")
+        || err.contains("locked by")
+        || err.contains("offline")
+        || err.contains("differs from the home copy")
+        || err.contains("held by")
+        || err.contains("no longer active")
+        || err.contains("changed since checkout")
+        || err.contains("Home copy changed")
+        || err.contains("Sync back before run")
+    {
+        409
+    } else {
+        400
+    }
+}
+
+fn handle_local_edit_get(req: &Request) -> Response {
+    let key = query_param(&req.query, "project").unwrap_or_default();
+    let key = key.trim();
+    if key.is_empty() {
+        return Response::err(400, "project is required");
+    }
+    let d = discover::run();
+    let p = match find_policy_project(&d.projects, key) {
+        Ok(p) => p,
+        Err(e) => return Response::err(404, &e),
+    };
+    let pid = p.id.clone().unwrap_or_default();
+    let edit_dir = crate::local_edit::edits_dir();
+    match crate::local_edit::load_at(&edit_dir, &pid, &p.name) {
+        Ok(Some(rec)) => {
+            let j = crate::local_edit::record_json(&rec);
+            let run_allowed = j["run_allowed"].clone();
+            Response::json(json!({
+                "ok": true,
+                "run_allowed": run_allowed,
+                "record": j,
+            }))
+        }
+        Ok(None) => Response::json(json!({
+            "ok": true,
+            "run_allowed": true,
+            "record": Value::Null,
+            "message": format!("No local edit checkout for {}; run is allowed.", p.name),
+        })),
+        Err(e) => Response::err(500, &e),
+    }
+}
+
+fn handle_local_edit_post(req: &Request, ctx: &Ctx) -> Response {
+    let v = match json_body(&req.body) {
+        Ok(v) => v,
+        Err(e) => return Response::err(400, &e),
+    };
+    let action = v
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    if action.is_empty() {
+        return Response::err(
+            400,
+            "action is required: status, checkout, sync, cancel or run-check",
+        );
+    }
+    let key = v.get("project").and_then(Value::as_str).unwrap_or("").trim();
+    if key.is_empty() {
+        return Response::err(400, "project is required");
+    }
+    let d = discover::run();
+    let p = match find_policy_project(&d.projects, key) {
+        Ok(p) => p,
+        Err(e) => return Response::err(404, &e),
+    };
+    let text = |name: &str| -> String {
+        v.get(name)
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default()
+    };
+    let now = store::now();
+    let edit_dir = crate::local_edit::edits_dir();
+    let live_dir = crate::live_copy::records_dir();
+    let pid = p.id.clone().unwrap_or_default();
+    let local_id = files::local_pc_id();
+    let local_name = if !ctx.local_name.trim().is_empty() {
+        ctx.local_name.clone()
+    } else if !d.pc.name.trim().is_empty() {
+        d.pc.name.clone()
+    } else {
+        local_id.clone()
+    };
+    let records = crate::live_copy::load_all_at(&live_dir);
+    let mut live_record = match crate::live_copy::find_record_for(&records, &pid, &p.name, &p.path) {
+        Some(r) => r.clone(),
+        None => {
+            let home_pc = if p.home_pc.trim().is_empty() {
+                local_name.clone()
+            } else {
+                p.home_pc.clone()
+            };
+            crate::live_copy::new_record(&pid, &p.name, &home_pc, &p.path, now)
+        }
+    };
+
+    match action.as_str() {
+        "status" | "show" => match crate::local_edit::load_at(&edit_dir, &pid, &p.name) {
+            Ok(Some(rec)) => {
+                let j = crate::local_edit::record_json(&rec);
+                let run_allowed = j["run_allowed"].clone();
+                Response::json(json!({
+                    "ok": true,
+                    "action": "status",
+                    "run_allowed": run_allowed,
+                    "record": j,
+                }))
+            }
+            Ok(None) => Response::json(json!({
+                "ok": true,
+                "action": "status",
+                "run_allowed": true,
+                "record": Value::Null,
+                "message": format!("No local edit checkout for {}; run is allowed.", p.name),
+            })),
+            Err(e) => Response::err(500, &e),
+        },
+        "checkout" => {
+            let holder = text("holder");
+            let checkout_pc = text("checkout_pc");
+            let checkout_path = text("checkout_path");
+            if holder.is_empty() || checkout_pc.is_empty() || checkout_path.is_empty() {
+                return Response::err(400, "holder, checkout_pc and checkout_path are required");
+            }
+            let ttl = v.get("ttl").and_then(Value::as_u64).unwrap_or(0);
+            let home_online = match ctx.state.lock() {
+                Ok(st) => crate::copy_guard::pc_is_online(
+                    &live_record.home_pc,
+                    &st,
+                    &local_name,
+                    &local_id,
+                    now,
+                ),
+                Err(_) => {
+                    crate::live_copy::same_pc(&live_record.home_pc, &local_name)
+                        || crate::live_copy::same_pc(&live_record.home_pc, &local_id)
+                }
+            };
+            match crate::local_edit::checkout_at(
+                &edit_dir,
+                &live_dir,
+                &mut live_record,
+                &holder,
+                &checkout_pc,
+                &checkout_path,
+                now,
+                ttl,
+                home_online,
+            ) {
+                Ok(rec) => {
+                    let j = crate::local_edit::record_json(&rec);
+                    Response::json(json!({
+                        "ok": true,
+                        "action": "checkout",
+                        "run_allowed": false,
+                        "record": j,
+                    }))
+                }
+                Err(e) => Response::err(local_edit_error_status(&e), &e),
+            }
+        }
+        "sync" => {
+            let holder = text("holder");
+            if holder.is_empty() {
+                return Response::err(400, "holder is required");
+            }
+            match crate::local_edit::sync_at(&edit_dir, &live_dir, &mut live_record, &holder, now) {
+                Ok(out) => {
+                    let record_json = crate::local_edit::record_json(&out.record);
+                    Response::json(json!({
+                        "ok": true,
+                        "action": "sync",
+                        "run_allowed": true,
+                        "outcome": out,
+                        "record": record_json,
+                    }))
+                }
+                Err(e) => Response::err(local_edit_error_status(&e), &e),
+            }
+        }
+        "cancel" => {
+            let holder = text("holder");
+            if holder.is_empty() {
+                return Response::err(400, "holder is required");
+            }
+            match crate::local_edit::cancel_at(&edit_dir, &live_dir, &mut live_record, &holder, now) {
+                Ok(rec) => Response::json(json!({
+                    "ok": true,
+                    "action": "cancel",
+                    "run_allowed": true,
+                    "record": crate::local_edit::record_json(&rec),
+                })),
+                Err(e) => Response::err(local_edit_error_status(&e), &e),
+            }
+        }
+        "run-check" | "runcheck" => match crate::local_edit::check_run_at(&edit_dir, &pid, &p.name) {
+            Ok(()) => Response::json(json!({
+                "ok": true,
+                "action": "run-check",
+                "run_allowed": true,
+            })),
+            Err(e) => Response::err(409, &e),
+        },
+        other => Response::err(
+            400,
+            &format!("unknown local edit action: {} (use status, checkout, sync, cancel or run-check)", other),
         ),
     }
 }
