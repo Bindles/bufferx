@@ -64,6 +64,24 @@ The open repository README states that Freebuff's iOS and Android apps let you "
 - "Continue in Freebuff": links to the official app.
 - Fallback: RDP or VNC to the real PC window over the private network (human drives; Bufferx sends no input).
 
+## Supported-hook registry (Dec 16, 2026; T123)
+
+`src/hooks.rs` (`fbx hooks`) lists only the Freebuff integration points Bufferx uses. Each entry has a source, a basis and a checked date:
+
+| Hook | Kind | What Bufferx does | Source | Basis | Checked |
+|---|---|---|---|---|---|
+| `flag.user-data-dir` | flag | Starts the official app with one data folder per profile (`--user-data-dir=<profile>/userdata`) | docs/FREEBUFF.md, src/launch.rs | tested-local | 2026-12-16 |
+| `env.desktop-state-path` | env | Keeps each profile state prefix separate (`FREEBUFF_DESKTOP_STATE_PATH=<profile>/state`) | docs/FREEBUFF.md, src/launch.rs | tested-local | 2026-12-16 |
+| `env.temp-isolation` | env | Gives each copy its own TEMP, TMP and TMPDIR (`<profile>/tmp`) | docs/FREEBUFF.md, src/launch.rs | tested-local | 2026-12-16 |
+| `state.main-state-file` | state | Reads the main app state file to clear only accountId/apiHost for allowed projects, with a backup (`~/.config/freebuff-desktop/state.json`) | src/lock.rs, docs/HANDOFF.md | tested-local | 2026-12-16 |
+| `state.profile-state-prefix` | state | Reads profile project locks and policy (`<profile>/state`, app writes state.json and backups) | src/store.rs, src/lock.rs | tested-local | 2026-12-16 |
+| `mobile.ios` | mobile_app | Links to the official iOS app to follow or continue chats; Bufferx never automates it | https://github.com/CodebuffAI/freebuff README (mobile apps) | documented-official | 2026-12-16 |
+| `mobile.android` | mobile_app | Links to the official Android app to follow or continue chats; Bufferx never automates it | https://github.com/CodebuffAI/freebuff README (mobile apps) | documented-official | 2026-12-16 |
+
+The Desktop app source is closed, so the five flag, env and state entries are marked `tested-local`, not official published hooks. The two mobile apps are named in the open repository README recorded above. No undocumented automation is listed.
+
+`fbx hooks --check` records the app signature (path, size and modified time) plus optional `FREEBUFF_VERSION` in `<config_dir>/hooks.json` (override `FBX_HOOKS_FILE`); when the app changes it marks every hook for recheck and exits 1 until a human rechecks and runs `fbx hooks --confirm`. `fbx hooks --disable <id> --reason TEXT` turns off only that hook's feature, and `--enable <id>` turns it back on.
+
 ## Open repo survey (Dec 15, 2026; T142)
 
 Cloned `https://github.com/CodebuffAI/freebuff` at commit `b81bf46ac5bc4644f453b008d22497674b381a10` to a temp folder on LEGIONPC. `CONTRIBUTING.md` says this is a public mirror of a private source tree: accepted PRs are ported into the private repo and exported back, so a PR is not merged in place. Accepted public paths: `cli/`, `sdk/`, `common/`, `agents/`, `packages/agent-runtime/`, `packages/code-map/`, `packages/llm-providers/`, `freebuff/` (excluding the private web app), `scripts/tmux/` and public docs. Do not add backend, database, billing, deployment or secret-management code.
