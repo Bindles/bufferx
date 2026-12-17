@@ -7,7 +7,7 @@
 //
 // Usage:
 //   bun tools/soak.js                         # full T175 target: 8 h, 100 jobs, 4 profiles
-//   bun tools/soak.js --seconds 45 --jobs 100 # short run with the full job count
+//   bun tools/soak.js --seconds 45 --jobs 100 # short run with bursts and failure probes
 //   bun tools/soak.js --hours 8 --jobs 100 --profiles 4 --json
 //
 // The full 8 h run is the T175 proof. A shorter run only checks the harness
@@ -23,13 +23,17 @@ const USAGE = `T175 safe soak harness
 
 Usage: bun tools/soak.js [options]
 
-Defaults match T175: 8 hours, 100 jobs, 4 profiles.
+Defaults match T175: 8 hours, 100 echo jobs in 10-job bursts, 4 profiles,
+plus 2 cancel probes and 1 timeout probe.
 
 Options:
   --hours N                run for N hours (default 8)
   --minutes N              run for N minutes (overrides default hours)
   --seconds N              run for N seconds (overrides minutes/hours)
   --jobs N                 number of echo jobs (default 100)
+  --burst-size N           echo jobs submitted together per burst (default 10)
+  --cancel-jobs N          queued probe jobs to cancel (default 2)
+  --timeout-jobs N         probe jobs that must time out after 5 s (default 1)
   --profiles N             number of dummy profiles (default 4)
   --max-state-ms N         state refresh limit per sample (default 100)
   --max-mem-growth-mb N    allowed panel working-set growth (default 32)
@@ -41,13 +45,17 @@ Options:
   --help                   show this help
 
 Safety: the panel gets its own temp APPDATA/config, FBX_PROFILES and loopback
-port. It creates dummy unsigned profiles and runs only "echo soak-N-ok" jobs.
-It does not open Freebuff, sign in, read real profiles, or print the token.`;
+port. It creates dummy unsigned profiles and runs only harmless echo jobs,
+queued cancel probes and short sleep timeout probes. It does not open Freebuff,
+sign in, read real profiles, or print the token.`;
 
 function parseArgs(argv) {
   const opts = {
     newDurationMs: null,
     jobs: 100,
+    burstSize: 10,
+    cancelJobs: 2,
+    timeoutJobs: 1,
     profiles: 4,
     maxStateMs: 100,
     maxMemGrowthMb: 32,
@@ -78,6 +86,9 @@ function parseArgs(argv) {
     else if (a === "--minutes") opts.newDurationMs = num(need(i++, a), a, 0.01, 2880) * 60 * 1000;
     else if (a === "--seconds") opts.newDurationMs = num(need(i++, a), a, 0.5, 172800) * 1000;
     else if (a === "--jobs") opts.jobs = Math.round(num(need(i++, a), a, 1, 100000));
+    else if (a === "--burst-size") opts.burstSize = Math.round(num(need(i++, a), a, 1, 1000));
+    else if (a === "--cancel-jobs") opts.cancelJobs = Math.round(num(need(i++, a), a, 0, 1000));
+    else if (a === "--timeout-jobs") opts.timeoutJobs = Math.round(num(need(i++, a), a, 0, 100));
     else if (a === "--profiles") opts.profiles = Math.round(num(need(i++, a), a, 1, 8));
     else if (a === "--max-state-ms") opts.maxStateMs = num(need(i++, a), a, 1, 60000);
     else if (a === "--max-mem-growth-mb") opts.maxMemGrowthMb = num(need(i++, a), a, 0, 100000);
@@ -106,8 +117,15 @@ if (opts.help) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 const round = (n, d = 2) => (typeof n === "number" && Number.isFinite(n) ? Number(n.toFixed(d)) : null);
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const PROBE_TIMEOUT_SECS = 5;
 const fullT175Target =
   opts.durationMs === 8 * 3600 * 1000 && opts.jobs === 100 && opts.profiles === 4;
+
+function sleepCommand(seconds) {
+  return process.platform === "win32"
+    ? `ping -n ${seconds + 1} 127.0.0.1 >nul`
+    : `sleep ${seconds}`;
+}
 
 function isInside(parent, child) {
   const rel = relative(resolve(parent), resolve(child));
@@ -301,7 +319,7 @@ try {
     console.log("soak_test: T175 safe harness");
     console.log(`soak: isolated temp data: ${workDir}`);
     console.log(
-      `soak: ${opts.profiles} dummy profiles, ${opts.jobs} echo jobs over ${round(opts.durationMs / 1000, 1)} s`
+      `soak: ${opts.profiles} dummy profiles, ${opts.jobs} echo jobs in ${opts.burstSize}-job bursts over ${round(opts.durationMs / 1000, 1)} s, ${opts.cancelJobs} cancel probes, ${opts.timeoutJobs} timeout probes`
     );
     console.log("soak: no sign-in, no Freebuff start, loopback panel only");
   }
@@ -357,6 +375,7 @@ try {
   }
 
   const stateLatencies = [];
+  let maxQueueDepth = 0;
   async function getState(record) {
     const t0 = performance.now();
     const res = await fetch(base + "/api/state", {
@@ -374,6 +393,8 @@ try {
     if (!res.ok || data.ok !== true) {
       throw new Error(`GET /api/state failed (${res.status}): ${data.error || "request failed"}`);
     }
+    const queuedNow = Number(data.queue && data.queue.queued);
+    if (Number.isFinite(queuedNow) && queuedNow > maxQueueDepth) maxQueueDepth = queuedNow;
     if (record) stateLatencies.push(ms);
     return { ms, data };
   }
@@ -466,76 +487,237 @@ try {
   }
 
   let submitted = 0;
+  let echoSubmitted = 0;
+  let cancelSubmitted = 0;
+  let timeoutSubmitted = 0;
   let done = 0;
+  let canceled = 0;
+  let timedOut = 0;
   let failed = 0;
   let badOutput = 0;
   let stuck = 0;
   let retries = 0;
+  let cancelPreconditionOk = 0;
+  let cancelRequestsOk = 0;
+  let cancelVerified = 0;
   const failures = [];
-  const progressEvery = Math.max(1, Math.floor(opts.jobs / 10));
+  const totalJobs = opts.jobs + opts.cancelJobs + opts.timeoutJobs;
 
-  for (let i = 1; i <= opts.jobs; i++) {
-    const due = soakStart + ((i - 1) * opts.durationMs) / opts.jobs;
-    await idleUntil(due);
-    const marker = `soak-${i}-ok`;
-    let queued;
+  async function submitJob(kind, spec, extra = {}) {
     try {
-      queued = await apiJson("POST", "/api/jobs", {
-        title: `soak ${i}/${opts.jobs}`,
-        command: `echo ${marker}`,
-        target: "auto",
-        timeout_secs: 15,
-        confirm_human: true,
-      });
+      const queued = await apiJson("POST", "/api/jobs", spec);
+      submitted++;
+      if (kind === "echo") echoSubmitted++;
+      else if (kind === "cancel") cancelSubmitted++;
+      else if (kind === "timeout") timeoutSubmitted++;
+      return { ok: true, id: queued.id, kind, ...extra };
     } catch (e) {
       failed++;
-      failures.push({ job: i, error: e.message });
-      break;
+      failures.push({ job: spec.title, kind, error: e.message });
+      return { ok: false, kind, error: e.message };
     }
-    submitted++;
-    const jobId = queued.id;
-    let job = null;
-    let terminal = false;
-    const deadline = Date.now() + 30000;
+  }
+
+  const terminalStatuses = new Set(["done", "failed", "canceled"]);
+  async function waitForJobs(active, waitMs) {
+    const deadline = Date.now() + waitMs;
+    let snapshot = new Map();
     while (Date.now() < deadline) {
       const { data } = await getState(true);
-      job = (data.jobs || []).find((j) => j.id === jobId);
-      if (job && ["done", "failed", "canceled"].includes(job.status)) {
-        terminal = true;
-        break;
+      snapshot = new Map((data.jobs || []).map((j) => [j.id, j]));
+      if (
+        active.every((item) => {
+          const job = snapshot.get(item.id);
+          return job && terminalStatuses.has(job.status);
+        })
+      ) {
+        return snapshot;
       }
       await sleep(40);
     }
-    if (!terminal) {
-      stuck++;
-      failures.push({ job: jobId, error: "job did not finish in 30 s", last_status: job ? job.status : "missing" });
-      break;
+    return snapshot;
+  }
+
+  const burstCount = Math.ceil(opts.jobs / opts.burstSize);
+  const timeoutCommandLine = sleepCommand(PROBE_TIMEOUT_SECS + 1);
+
+  for (let b = 0; b < burstCount; b++) {
+    const due = soakStart + (b * opts.durationMs) / burstCount;
+    await idleUntil(due);
+    const active = [];
+
+    // Timeout probes run first in the first burst. They also keep the worker
+    // busy while the first burst and its cancel probes queue up.
+    if (b === 0 && opts.timeoutJobs > 0) {
+      const timeoutSpecs = Array.from({ length: opts.timeoutJobs }, (_, k) => ({
+        title: `soak timeout ${k + 1}/${opts.timeoutJobs}`,
+        command: timeoutCommandLine,
+        target: "auto",
+        timeout_secs: PROBE_TIMEOUT_SECS,
+        confirm_human: true,
+      }));
+      const results = await Promise.all(
+        timeoutSpecs.map((spec) => submitJob("timeout", spec, { timeout_secs: PROBE_TIMEOUT_SECS }))
+      );
+      for (const r of results) if (r.ok) active.push(r);
     }
-    if (job.attempts !== 1) retries++;
-    if (job.status === "done" && job.exit_code === 0) {
-      done++;
-      if (String(job.output || "").trim() !== marker) {
-        badOutput++;
-        failures.push({ job: jobId, error: "unexpected output", output: String(job.output || "").slice(0, 80) });
-      }
-    } else {
-      failed++;
-      failures.push({
-        job: jobId,
-        status: job.status,
-        exit_code: job.exit_code,
-        error: job.error || "job failed",
+
+    const first = b * opts.burstSize + 1;
+    const last = Math.min(opts.jobs, (b + 1) * opts.burstSize);
+    const echoSpecs = [];
+    for (let i = first; i <= last; i++) {
+      const marker = `soak-${i}-ok`;
+      echoSpecs.push({
+        index: i,
+        marker,
+        spec: {
+          title: `soak ${i}/${opts.jobs}`,
+          command: `echo ${marker}`,
+          target: "auto",
+          timeout_secs: 15,
+          confirm_human: true,
+        },
       });
     }
-    await maybeSampleResources();
-    if (!opts.json && (i === 1 || i === opts.jobs || i % progressEvery === 0)) {
-      console.log(`soak: progress ${i}/${opts.jobs} submitted, ${done} done, ${failed} failed, ${stuck} stuck`);
+    const echoResults = await Promise.all(
+      echoSpecs.map((e) => submitJob("echo", e.spec, { index: e.index, marker: e.marker }))
+    );
+    for (const r of echoResults) if (r.ok) active.push(r);
+
+    // Cancel probes stay queued behind a hold tag until the cancel path removes them.
+    if (b === 0 && opts.cancelJobs > 0) {
+      const cancelSpecs = Array.from({ length: opts.cancelJobs }, (_, k) => ({
+        title: `soak cancel ${k + 1}/${opts.cancelJobs}`,
+        command: `echo soak-cancel-${k + 1}-must-not-run`,
+        target: "auto",
+        require: ["soak-cancel-hold"],
+        timeout_secs: 15,
+        confirm_human: true,
+      }));
+      const results = await Promise.all(
+        cancelSpecs.map((spec, k) => submitJob("cancel", spec, { index: k + 1 }))
+      );
+      const cancelActive = results.filter((r) => r.ok);
+      if (cancelActive.length) {
+        const pre = (await getState(true)).data;
+        for (const item of cancelActive) {
+          const job = (pre.jobs || []).find((j) => j.id === item.id);
+          if (job && job.status === "queued" && job.attempts === 0) {
+            cancelPreconditionOk++;
+          } else {
+            failures.push({
+              job: item.id,
+              kind: "cancel",
+              error: "cancel probe was not queued",
+              last_status: job ? job.status : "missing",
+            });
+          }
+        }
+        const cancelRequested = [];
+        for (const item of cancelActive) {
+          try {
+            await apiJson("POST", "/api/jobs/cancel", { id: item.id });
+            cancelRequestsOk++;
+            cancelRequested.push(item);
+          } catch (e) {
+            failed++;
+            failures.push({ job: item.id, kind: "cancel", error: e.message });
+          }
+        }
+        if (cancelRequested.length) {
+          const post = (await getState(true)).data;
+          for (const item of cancelRequested) {
+            const job = (post.jobs || []).find((j) => j.id === item.id);
+            if (job && job.status === "canceled" && job.attempts === 0 && job.ended) {
+              cancelVerified++;
+              canceled++;
+            } else {
+              failed++;
+              failures.push({
+                job: item.id,
+                kind: "cancel",
+                error: "cancel probe did not reach canceled state",
+                last_status: job ? job.status : "missing",
+                attempts: job ? job.attempts : null,
+              });
+            }
+          }
+        }
+      }
     }
+
+    if (active.length) {
+      const waitMs =
+        30000 +
+        active.length * 1000 +
+        (b === 0 ? opts.timeoutJobs * (PROBE_TIMEOUT_SECS + 7) * 1000 : 0);
+      const snapshot = await waitForJobs(active, waitMs);
+      for (const item of active) {
+        const job = snapshot.get(item.id);
+        if (!job || !terminalStatuses.has(job.status)) {
+          stuck++;
+          failures.push({
+            job: item.id,
+            kind: item.kind,
+            error: "job did not finish in time",
+            last_status: job ? job.status : "missing",
+          });
+          continue;
+        }
+        if (item.kind === "echo") {
+          if (job.attempts !== 1) retries++;
+          if (job.status === "done" && job.exit_code === 0) {
+            done++;
+            if (String(job.output || "").trim() !== item.marker) {
+              badOutput++;
+              failures.push({
+                job: item.id,
+                kind: "echo",
+                error: "unexpected output",
+                output: String(job.output || "").slice(0, 80),
+              });
+            }
+          } else {
+            failed++;
+            failures.push({
+              job: item.id,
+              kind: "echo",
+              status: job.status,
+              exit_code: job.exit_code,
+              error: job.error || "job failed",
+            });
+          }
+        } else if (item.kind === "timeout") {
+          if (job.attempts !== 1) retries++;
+          const err = String(job.error || "");
+          if (job.status === "failed" && err.includes(`timed out after ${PROBE_TIMEOUT_SECS}s`)) {
+            timedOut++;
+          } else {
+            failed++;
+            failures.push({
+              job: item.id,
+              kind: "timeout",
+              status: job.status,
+              exit_code: job.exit_code,
+              error: err || "timeout probe did not time out",
+            });
+          }
+        }
+      }
+    }
+
+    await maybeSampleResources();
+    if (!opts.json) {
+      console.log(
+        `soak: burst ${b + 1}/${burstCount}: echo ${done}/${opts.jobs} done, cancel ${canceled}/${opts.cancelJobs}, timeout ${timedOut}/${opts.timeoutJobs}, ${failed} unexpected failed, ${stuck} stuck, max queue ${maxQueueDepth}`
+      );
+    }
+    if (stuck > 0) break;
   }
 
   // Keep the soak open until the target duration has elapsed.
   const soakEnd = soakStart + opts.durationMs;
-  if (submitted > 0) await idleUntil(soakEnd);
+  if (submitted > 0 && stuck === 0) await idleUntil(soakEnd);
 
   let finalState = null;
   for (let i = 0; i < 5; i++) {
@@ -566,6 +748,18 @@ try {
     }
   } catch {}
 
+  let auditJobCancel = 0;
+  try {
+    const text = await readFile(auditFile, "utf8");
+    for (const line of text.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      try {
+        const ev = JSON.parse(line);
+        if (ev.kind === "job_cancel" && ev.result === "ok") auditJobCancel++;
+      } catch {}
+    }
+  } catch {}
+
   const localPc = (finalState.pcs || []).find((p) => p.local || p.id === finalState.meta.local_pc_id);
   const liveJobs = (finalState.jobs || []).filter((j) => j.status === "queued" || j.status === "running");
   const finalQueue = finalState.queue || {};
@@ -577,6 +771,7 @@ try {
     memoryBaseline !== null && memoryMaxMb !== null ? round(memoryMaxMb - memoryBaseline) : null;
   const diskGrowthBytes = diskEnd.bytes - diskStart.bytes;
   const durationActualS = round((Date.now() - soakStart) / 1000, 1);
+  const queueLoadTarget = Math.min(Math.max(1, opts.burstSize - 1), Math.max(1, opts.jobs + opts.cancelJobs));
 
   const checks = {
     token_gate: tokenGateOk,
@@ -584,14 +779,33 @@ try {
     profiles_created: profilesOk,
     no_signed_in_accounts: signedInZero,
     profiles_stopped: notRunning,
-    all_jobs_submitted: submitted === opts.jobs && metricsSubmitted === opts.jobs,
-    all_jobs_done: done === opts.jobs && failed === 0 && badOutput === 0 && metricsDone === opts.jobs,
+    all_jobs_submitted:
+      submitted === totalJobs &&
+      echoSubmitted === opts.jobs &&
+      cancelSubmitted === opts.cancelJobs &&
+      timeoutSubmitted === opts.timeoutJobs &&
+      metricsSubmitted === totalJobs,
+    all_echo_jobs_done:
+      done === opts.jobs && failed === 0 && badOutput === 0 && metricsDone === opts.jobs,
+    cancel_path_ok:
+      canceled === opts.cancelJobs &&
+      cancelPreconditionOk === opts.cancelJobs &&
+      cancelRequestsOk === opts.cancelJobs &&
+      cancelVerified === opts.cancelJobs &&
+      auditJobCancel === opts.cancelJobs,
+    timeout_path_ok: timedOut === opts.timeoutJobs && metricsFailed === opts.timeoutJobs,
+    queue_load_observed: maxQueueDepth >= queueLoadTarget,
     no_stuck_jobs: stuck === 0 && liveJobs.length === 0 && finalQueue.queued === 0 && finalQueue.running === 0,
     no_job_retries: retries === 0,
     job_counters_match: Boolean(
-      localPc && localPc.jobs_done === opts.jobs &&
-        finalState.insights && finalState.insights.jobs_done === opts.jobs &&
-        metricsFailed === 0
+      localPc &&
+        localPc.jobs_done === opts.jobs &&
+        localPc.jobs_failed === opts.timeoutJobs &&
+        finalState.insights &&
+        finalState.insights.jobs_done === opts.jobs &&
+        finalState.insights.jobs_failed === opts.timeoutJobs &&
+        metricsDone === opts.jobs &&
+        metricsFailed === opts.timeoutJobs
     ),
     state_refresh_under_limit: stateStats.count > 0 && stateStats.max < opts.maxStateMs,
     memory_stable: memoryGrowthMb !== null && memoryGrowthMb <= opts.maxMemGrowthMb,
@@ -610,12 +824,19 @@ try {
     signed_in_accounts: initial.signed_in_count,
     profiles: opts.profiles,
     jobs_target: opts.jobs,
+    cancel_jobs_target: opts.cancelJobs,
+    timeout_jobs_target: opts.timeoutJobs,
+    burst_size: opts.burstSize,
     jobs_submitted: submitted,
     jobs_done: done,
+    jobs_canceled: canceled,
+    jobs_timed_out: timedOut,
     jobs_failed: failed,
     jobs_bad_output: badOutput,
     jobs_stuck: stuck,
     jobs_retried: retries,
+    max_queue_depth: maxQueueDepth,
+    queue_load_target: queueLoadTarget,
     duration_target_s: round(opts.durationMs / 1000, 1),
     duration_actual_s: durationActualS,
     duration_target_met: durationTargetMet,
@@ -643,7 +864,9 @@ try {
     queue_end: { queued: finalQueue.queued ?? null, running: finalQueue.running ?? null },
     local_jobs_done: localPc ? localPc.jobs_done : null,
     metrics_job_done_events: metricsDone,
+    metrics_job_failed_events: metricsFailed,
     metrics_job_submitted_events: metricsSubmitted,
+    audit_job_cancel_events: auditJobCancel,
     failures: failures.slice(0, 20),
     checks,
     partial_run: !durationTargetMet || !fullT175Target,
@@ -656,7 +879,12 @@ try {
     console.log(
       `soak: profiles ${opts.profiles} (${initial.signed_in_count} signed in, ${notRunning ? 0 : "some"} running)`
     );
-    console.log(`soak: jobs ${done}/${opts.jobs} done, ${failed} failed, ${stuck} stuck, ${retries} retried`);
+    console.log(
+      `soak: echo jobs ${done}/${opts.jobs} done, cancel ${canceled}/${opts.cancelJobs}, timeout ${timedOut}/${opts.timeoutJobs}; ${failed} unexpected failed, ${stuck} stuck, ${retries} retried`
+    );
+    console.log(
+      `soak: bursts ${burstCount} x ${opts.burstSize}, max queue depth ${maxQueueDepth} (need >= ${queueLoadTarget})`
+    );
     console.log(
       `soak: state refresh ms count=${stateStats.count} p50=${stateStats.p50} p95=${stateStats.p95} max=${stateStats.max}`
     );
