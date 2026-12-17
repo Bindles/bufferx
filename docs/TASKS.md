@@ -6,10 +6,10 @@
 
 **Next up:** T014 - Panel click-test on the real window: start, stop, restart, open folder, log grows, unlock on start (0.5 focused days). Pick a Ready card and claim it. WIP limit: 1 Doing card per agent.
 
-- Required progress: **84/189 tasks** (44.4%), **94.5 of 209.6 focused days** done.
-- Work left (required): **115.1 focused days** (690.6 hours at 6 h/day).
-- With a 25% buffer: **143.9 focused days**. At 5 focused days/week: **28.8 weeks**, finish about **2027-07-04**.
-- At 3 focused days/week: **48 weeks**, finish about **2027-11-16**.
+- Required progress: **85/189 tasks** (45.0%), **96 of 209.6 focused days** done.
+- Work left (required): **113.6 focused days** (681.6 hours at 6 h/day).
+- With a 25% buffer: **142 focused days**. At 5 focused days/week: **28.4 weeks**, finish about **2027-07-02**.
+- At 3 focused days/week: **47.3 weeks**, finish about **2027-11-11**.
 - Optional work: 8.6 days (7 open tasks), not counted above.
 
 ## How to use this board
@@ -57,7 +57,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 |---|---|---|---|---|---|---|---|
 | M0 | Core, CLI, docs, board | 14/14 | 15.5 | 0 | - | 100% | CLI, discovery, spec, board and site exist |
 | M1 | Ownership and registry | 11/16 | 11.5 | 3.6 | - | 76% | Locked project refuses wrong profile; allow-list works |
-| M2 | Home and Drive view | 1/16 | 1.5 | 15.3 | - | 9% | Open Home with no terminal; Drive shows 2 to 4 accounts; 4 lanes fit |
+| M2 | Home and Drive view | 2/16 | 3 | 13.8 | - | 18% | Open Home with no terminal; Drive shows 2 to 4 accounts; 4 lanes fit |
 | M3 | Tiles view (opt-in) | 0/10 | 0 | 11.5 | - | 0% | 4 real windows tile, take input, switch tabs; Drive restores |
 | M4 | Co-driver | 0/8 | 0 | 9.5 | - | 0% | Panel says what needs you; previews; 2 clicks |
 | M5 | Where engine | 7/12 | 9.5 | 5 | - | 66% | GPU job routes to 3060 PC; missing tool shows fix; edit names home PC |
@@ -76,7 +76,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 |---|---|---|---|---|---|
 | E0 | Core and CLI | 11/12 | 0.1 | - | 99% |
 | E1 | Ownership and registry | 11/16 | 3.8 | - | 75% |
-| E2 | Drive view | 2/15 | 14.5 | - | 19% |
+| E2 | Drive view | 3/15 | 13 | - | 28% |
 | E3 | Tiles view | 0/10 | 11.5 | 2.5 d | 0% |
 | E4 | Co-driver and needs-you | 0/8 | 9.5 | - | 0% |
 | E5 | Phone and remote | 0/15 | 18.5 | - | 0% |
@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 3/22 | 26.5 | 2 d | 13% |
 | E14 | Command center | 25/29 | 2.5 | - | 90% |
 
-## Ready - pull next (19 tasks, 12.9 required days)
+## Ready - pull next (21 tasks, 14.9 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -124,10 +124,20 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-V7, FR-P5 - **After:** T031
 - **Done when:** Data matches fbx ls; closed by default
 
+### [ ] T037 - Keyboard drive: 1-4 lanes, Enter, Esc, Ctrl+1/2, Ctrl+K base
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Home and Drive view - **Epic:** E2 Drive view
+- **Needs:** FR-V4, FR-P8, FR-V11 - **After:** T032
+- **Done when:** Drive 4 accounts with keyboard only; one key cycles lanes and focuses real windows
+
 ### [ ] T039 - Drive view empty, onboarding and error states
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M2 Home and Drive view - **Epic:** E2 Drive view
 - **Needs:** FR-V10, FR-P12 - **After:** T031
 - **Done when:** Every empty state offers Add account, Discover or Open folder
+
+### [ ] T040 - Status by text plus colour; contrast and focus check
+- **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M2 Home and Drive view - **Epic:** E2 Drive view
+- **Needs:** FR-P9, FR-V4 - **After:** T032
+- **Done when:** Grayscale screenshot stays readable
 
 ### [ ] T045 - 3060 PC: back up projects and files before the wipe (handled by the hub-side agent; do not wipe from the Bufferx agent on LEGIONPC)
 - **Size:** M - 1.5 focused days - **Owner:** human - **Milestone:** M12 Tool Hub (Workshop mode) - **Epic:** E13 Tool Hub
@@ -189,15 +199,11 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (1 tasks, 1.5 required days)
+## Doing - one per agent (0 tasks, 0 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-### [ ] T032 - Account lanes: 2 to 4 fit at 1040x720; 5th shows a counter
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Home and Drive view - **Epic:** E2 Drive view
-- **Needs:** FR-V2, FR-V9 - **After:** T031
-- **Claimed by:** local-buffy since 2026-12-17
-- **Done when:** 4 lanes fit without scrolling; 5th shows N more
+_No cards here._
 
 ## Blocked - waiting on a person or answer (1 tasks, 1 required days)
 
@@ -210,7 +216,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Blocked:** Needs an uninterrupted 8-hour run with 4 real signed-in running Freebuff profiles and the user present; safe unsigned harness tools/soak.js is ready and the 100-job short run passed; draft PR: https://github.com/Bindles/bufferx/pull/45
 - **Done when:** Long run passes with stable memory and no stuck jobs
 
-## Backlog - waiting on other tasks (91 tasks, 99.7 required days)
+## Backlog - waiting on other tasks (89 tasks, 97.7 required days)
 
 > Becomes Ready when its After tasks are done.
 
@@ -234,20 +240,10 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-V3, FR-P7 - **After:** T027, T022
 - **Done when:** Strip appears only when needed; one click focuses lane
 
-### [ ] T037 - Keyboard drive: 1-4 lanes, Enter, Esc, Ctrl+1/2, Ctrl+K base
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Home and Drive view - **Epic:** E2 Drive view
-- **Needs:** FR-V4, FR-P8, FR-V11 - **After:** T032
-- **Done when:** Drive 4 accounts with keyboard only; one key cycles lanes and focuses real windows
-
 ### [ ] T038 - Batch Start all and Stop all with confirm, cap check, per-account result
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M2 Home and Drive view - **Epic:** E2 Drive view
 - **Needs:** FR-V5, FR-A4, FR-P3 - **After:** T033
 - **Done when:** 4 accounts start in one action; one failure does not hide the rest
-
-### [ ] T040 - Status by text plus colour; contrast and focus check
-- **Size:** S - 0.5 focused days - **Owner:** agent - **Milestone:** M2 Home and Drive view - **Epic:** E2 Drive view
-- **Needs:** FR-P9, FR-V4 - **After:** T032
-- **Done when:** Grayscale screenshot stays readable
 
 ### [ ] T041 - Panel smoothness: background refresh, no blocking I/O, 4 sessions
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M2 Home and Drive view - **Epic:** E2 Drive view
@@ -669,7 +665,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K15,FR-K16 - **After:** T174, T181, T183
 - **Done when:** Hub appears as a Bufferx PC with its LAN IP; both PCs' network info is correct; clipboard text from the panel PC lands on the hub
 
-## Done - proven (85 tasks, 94.5 required days)
+## Done - proven (86 tasks, 96 required days)
 
 > Done when its acceptance line was true.
 
@@ -808,6 +804,12 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-V1, FR-P1, FR-P2, FR-V8 - **After:** T011, T022
 - **Claimed by:** local-buffy since 2026-12-16 - done 2026-12-16
 - **Done when:** Home opens by default; Show all tools opens Drive and saves it as the start view; Drive shows the needs-you strip and account lanes with no extra setup on one PC
+
+### [x] T032 - Account lanes: 2 to 4 fit at 1040x720; 5th shows a counter
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Home and Drive view - **Epic:** E2 Drive view
+- **Needs:** FR-V2, FR-V9 - **After:** T031
+- **Claimed by:** local-buffy since 2026-12-17 - done 2026-12-17
+- **Done when:** 4 lanes fit without scrolling; 5th shows N more
 
 ### [x] T065 - Tool scan: rust, node, python, git, docker, editors, GPU/CUDA, OS, RAM, disk
 - **Size:** L - 2 focused days - **Owner:** agent - **Milestone:** M5 Where engine - **Epic:** E7 Where engine

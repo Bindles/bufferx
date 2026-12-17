@@ -610,7 +610,7 @@
       "epic": "E2",
       "ms": "M2",
       "req": "FR-V2, FR-V9",
-      "status": "doing",
+      "status": "done",
       "days": 1.5,
       "owner": "agent",
       "deps": [
@@ -618,7 +618,8 @@
       ],
       "done_when": "4 lanes fit without scrolling; 5th shows N more",
       "claimed_by": "local-buffy",
-      "claimed_at": "2026-12-17"
+      "claimed_at": "2026-12-17",
+      "done_at": "2026-12-17"
     },
     {
       "id": "T033",
