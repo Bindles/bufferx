@@ -1,10 +1,10 @@
 {
   "updated": "2026-12-16",
-  "tasks_done": 84,
+  "tasks_done": 85,
   "tasks_total": 189,
-  "percent_tasks_done": 44.4,
-  "days_done": 94.5,
-  "days_remaining": 115.1,
+  "percent_tasks_done": 45.0,
+  "days_done": 96.0,
+  "days_remaining": 113.6,
   "milestones_done": 1,
   "milestones_total": 13,
   "milestones": [
@@ -27,10 +27,10 @@
     {
       "id": "M2",
       "name": "Home and Drive view",
-      "tasks_done": 1,
+      "tasks_done": 2,
       "tasks": 16,
-      "days_remaining": 15.3,
-      "percent": 8.9
+      "days_remaining": 13.8,
+      "percent": 17.9
     },
     {
       "id": "M3",

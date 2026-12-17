@@ -578,6 +578,49 @@ body.simple nav.tabs .tab:not([data-tab="home"]):not(#simple-toggle){display:non
   .recap-time{min-width:0}
   .net-kpi .net-val{font-size:19px}
 }
+/* T032: 4 account lanes and the N more row fit at 1040x720 */
+@media (min-width:901px) and (max-height:760px){
+  header.top{padding-top:10px;padding-bottom:8px}
+  .logo{width:34px;height:34px;border-radius:11px;font-size:17px}
+  .brand .name{font-size:16px}
+  .brand .tag{font-size:10px}
+  nav.tabs{margin-bottom:10px}
+  main{padding-bottom:14px}
+  .drive-head{align-items:center;margin-bottom:8px}
+  .drive-head>div:first-child{min-width:0;flex:1}
+  .drive-head .eyebrow{margin-bottom:2px}
+  .drive-head h2{font-size:20px}
+  .drive-head .sub{font-size:11.5px;margin-top:2px;max-width:430px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .drive-head .hero-actions{flex:none;gap:6px}
+  .drive-head .hero-actions .btn,.drive-head .hero-actions select{padding:6px 10px;font-size:12px}
+  .drive-head #drive-pc{min-width:120px!important;width:auto}
+  .where-bar{padding:6px 10px;gap:6px 8px;margin-bottom:8px;border-radius:10px;font-size:11px}
+  .where-bar label{font-size:10px}
+  .where-bar select{padding:3px 24px 3px 7px;font-size:11px;max-width:150px;background-position:calc(100% - 13px) 52%,calc(100% - 8px) 52%}
+  .where-bar .btn.small{padding:4px 8px;font-size:11px}
+  .where-needs{font-size:11px;gap:4px}
+  .where-needs .chip{font-size:10px;padding:2px 6px}
+  .drive-needs{padding:5px 10px;gap:8px;margin-bottom:8px;border-radius:11px}
+  .drive-needs-title{font-size:10.5px;padding-top:5px}
+  .drive-need{padding:4px 8px;flex-basis:200px;max-width:200px}
+  .drive-need b{font-size:11px}
+  .drive-need span{font-size:10.5px;-webkit-line-clamp:1}
+  .drive-lanes{gap:10px;margin-bottom:8px}
+  .drive-lane{padding:11px;gap:6px;border-radius:15px}
+  .drive-key{width:19px;height:19px;font-size:10.5px;border-radius:6px}
+  .drive-lane-id{gap:8px}
+  .drive-lane-id .avatar{width:32px;height:32px;border-radius:10px;font-size:12px}
+  .drive-lane-id h3{font-size:14px}
+  .drive-lane-state{font-size:11px}
+  .drive-lane-line{min-height:30px;padding:5px 7px;font-size:10.5px}
+  .drive-lane-meta{gap:4px}
+  .drive-lane-meta .chip{font-size:10px;padding:2px 6px}
+  .drive-lane-actions{padding-top:0;gap:4px}
+  .drive-lane-actions .btn{padding:5px 8px;font-size:11px}
+  .drive-more{padding:7px 10px;margin-bottom:8px;border-radius:11px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+  .drive-more b{font-size:10.5px}
+  .drive-more .btn{flex:none}
+}
 </style>
 </head>
 <body>
@@ -3404,7 +3447,7 @@ body.simple nav.tabs .tab:not([data-tab="home"]):not(#simple-toggle){display:non
   if (activeTab === 'recap') loadRecap(true);
   setInterval(function () {
     if (!document.hidden && $('token-gate').classList.contains('hidden')) refresh();
-  }, 3500);
+  }, 800);
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden && $('token-gate').classList.contains('hidden')) refresh();
   });
