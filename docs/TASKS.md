@@ -90,7 +90,7 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 | E13 | Tool Hub | 3/22 | 26.5 | 2 d | 13% |
 | E14 | Command center | 25/29 | 2.5 | - | 90% |
 
-## Ready - pull next (20 tasks, 14.4 required days)
+## Ready - pull next (19 tasks, 12.9 required days)
 
 > Dependencies are done. Claim a card with fbx-board --claim. One Doing card per agent.
 
@@ -113,11 +113,6 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Size:** S - 0.5 focused days - **Owner:** both - **Milestone:** M1 Ownership and registry - **Epic:** E1 Ownership and registry
 - **Needs:** FR-A6 - **After:** T008
 - **Done when:** Every account id has a label and a person
-
-### [ ] T032 - Account lanes: 2 to 4 fit at 1040x720; 5th shows a counter
-- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Home and Drive view - **Epic:** E2 Drive view
-- **Needs:** FR-V2, FR-V9 - **After:** T031
-- **Done when:** 4 lanes fit without scrolling; 5th shows N more
 
 ### [ ] T033 - Lane main action: Start, Stop or Open real window; state gating
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M2 Home and Drive view - **Epic:** E2 Drive view
@@ -194,11 +189,15 @@ Read [AGENTS.md](../AGENTS.md) and [BOARD.md](BOARD.md) for the full multi-agent
 - **Needs:** FR-K2 - **After:** T164
 - **Done when:** Every action clicked once with the expected result; no password field
 
-## Doing - one per agent (0 tasks, 0 required days)
+## Doing - one per agent (1 tasks, 1.5 required days)
 
 > Claimed cards in progress. Each agent has at most one Doing card.
 
-_No cards here._
+### [ ] T032 - Account lanes: 2 to 4 fit at 1040x720; 5th shows a counter
+- **Size:** M - 1.5 focused days - **Owner:** agent - **Milestone:** M2 Home and Drive view - **Epic:** E2 Drive view
+- **Needs:** FR-V2, FR-V9 - **After:** T031
+- **Claimed by:** local-buffy since 2026-12-17
+- **Done when:** 4 lanes fit without scrolling; 5th shows N more
 
 ## Blocked - waiting on a person or answer (1 tasks, 1 required days)
 
