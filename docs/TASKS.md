@@ -208,7 +208,7 @@ _No cards here._
 - **Size:** M - 1 focused day - **Owner:** agent - **Milestone:** M13 Command center - **Epic:** E14 Command center
 - **Needs:** FR-K13 - **After:** T166, T169
 - **Claimed by:** local-buffy since 2026-12-16
-- **Blocked:** Needs an uninterrupted 8-hour run with 4 real signed-in running Freebuff profiles and the user present; safe unsigned harness tools/soak.js is ready and the 100-job short run passed
+- **Blocked:** Needs an uninterrupted 8-hour run with 4 real signed-in running Freebuff profiles and the user present; safe unsigned harness tools/soak.js is ready and the 100-job short run passed; draft PR: https://github.com/Bindles/bufferx/pull/45
 - **Done when:** Long run passes with stable memory and no stuck jobs
 
 ## Backlog - waiting on other tasks (91 tasks, 99.7 required days)
