@@ -1,6 +1,6 @@
 # Handoff: continue this project with little work
 
-Recorded Dec 14, 2026; updated Dec 16, 2026. Read this together with [SETUP.md](SETUP.md), [SPEC.md](SPEC.md) and [TASKS.md](TASKS.md) (generated board).
+Recorded Dec 14, 2026; updated Dec 17, 2026. Read this together with [SETUP.md](SETUP.md), [SPEC.md](SPEC.md) and [TASKS.md](TASKS.md) (generated board). For merging Bufferx into another project, read [MERGE-HANDOFF.md](MERGE-HANDOFF.md).
 
 ## In one minute
 
@@ -55,7 +55,7 @@ Recorded Dec 14, 2026; updated Dec 16, 2026. Read this together with [SETUP.md](
 | `src/proc/unix.rs` | Linux calls: `/proc` for alive, memory, children; signals for stop |
 | `src/lock.rs` | Clears the "folder belongs to a different account" lock in Freebuff state files |
 | `docs/TOOLHUB.md` | Tool Hub contracts: fields, wire shapes and file owners for hub registry, capsule manifest, hub job, snapshot, wrapper, quota/lease, audit, Where, auth, port forward and desk |
-| `docs/` | SETUP, SPEC, TASKS (generated), board.html (generated), BOARD, FREEBUFF, NEW-USER, HANDOFF, SPEED, LINUX, RECAP, HUB-TOOLS, TOOLHUB, HUB-OMARCHY-HANDOFF |
+| `docs/` | SETUP, SPEC, TASKS (generated), board.html (generated), BOARD, FREEBUFF, NEW-USER, HANDOFF, MERGE-HANDOFF, SPEED, LINUX, RECAP, HUB-TOOLS, TOOLHUB, HUB-OMARCHY-HANDOFF |
 
 ## What was verified (numbers from the runs)
 

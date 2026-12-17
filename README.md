@@ -33,6 +33,7 @@ The panel starts with the simple **Home** screen. The full panel has two views:
 | [docs/HUB-TOOLS.md](docs/HUB-TOOLS.md) | Omarchy hub: one-line agent service, tool install stages, test jobs and what is still planned |
 | [docs/TOOLHUB.md](docs/TOOLHUB.md) | Tool Hub contracts: every field and file owner for capsules, hub jobs, snapshots, wrapper, quota, audit, Where, auth, port forward and desk |
 | [docs/HANDOFF.md](docs/HANDOFF.md) | What works now, facts not to learn twice, and how to continue |
+| [docs/MERGE-HANDOFF.md](docs/MERGE-HANDOFF.md) | Merge handoff: what moves, contracts, collision list, merge checklist and open questions for another project |
 | [docs/SPEED.md](docs/SPEED.md) | Speed experiment: numbers, what changed, what is left |
 | [docs/LINUX.md](docs/LINUX.md) | Build and run fbx on Linux (Omarchy) |
 | [docs/HUB-OMARCHY-HANDOFF.md](docs/HUB-OMARCHY-HANDOFF.md) | Handoff for the 3060 hub PC: wipe Windows + Dell recovery, Omarchy-only install, Wi-Fi/NVIDIA checks, Deskflow input, energy plan, agent communication |
