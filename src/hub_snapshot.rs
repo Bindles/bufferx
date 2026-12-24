@@ -1837,7 +1837,7 @@ mod tests {
 
         // Path map: hub path maps back to the local home path.
         let local_root = files::clean_path(&canonical_or_absolute(&src));
-        let hub_file = files::clean_path(&ws.join("src").join("main.txt"));
+        let hub_file = files::clean_path(&canonical_or_absolute(&ws.join("src").join("main.txt")));
         let mapped = map_hub_to_local(&hub, &manifest.id, &hub_file).unwrap();
         assert_eq!(
             norm_parts(Path::new(&mapped)),

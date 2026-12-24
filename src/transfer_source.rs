@@ -1310,7 +1310,7 @@ mod tests {
             "p1",
             "demo",
             "laptop",
-            &crate::files::clean_path(&dst),
+            &crate::files::clean_path(&archive_transfer::canonical_or_absolute(&dst)),
             400,
         )
         .unwrap();
@@ -1318,7 +1318,7 @@ mod tests {
             &lc_dir,
             &mut lr,
             "homepc",
-            &crate::files::clean_path(&src),
+            &crate::files::clean_path(&archive_transfer::canonical_or_absolute(&src)),
             401,
         )
         .unwrap();
@@ -1336,7 +1336,10 @@ mod tests {
         let after = live_copy::load_all_at(&lc_dir);
         assert_eq!(after.len(), 1);
         assert_eq!(after[0].home_pc, "homepc");
-        assert_eq!(after[0].home_path, crate::files::clean_path(&src));
+        assert_eq!(
+            after[0].home_path,
+            crate::files::clean_path(&archive_transfer::canonical_or_absolute(&src))
+        );
         assert_eq!(
             after[0].copies.iter().find(|c| c.pc == "laptop").unwrap().role,
             "archived"
