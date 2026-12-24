@@ -1336,7 +1336,10 @@ mod tests {
         let after = live_copy::load_all_at(&lc_dir);
         assert_eq!(after.len(), 1);
         assert_eq!(after[0].home_pc, "homepc");
-        assert_eq!(after[0].home_path, crate::files::clean_path(&src));
+        assert_eq!(
+            after[0].home_path,
+            crate::files::clean_path(&archive_transfer::canonical_or_absolute(&src))
+        );
         assert_eq!(
             after[0].copies.iter().find(|c| c.pc == "laptop").unwrap().role,
             "archived"
