@@ -1310,7 +1310,7 @@ mod tests {
             "p1",
             "demo",
             "laptop",
-            &crate::files::clean_path(&dst),
+            &crate::files::clean_path(&archive_transfer::canonical_or_absolute(&dst)),
             400,
         )
         .unwrap();
@@ -1318,7 +1318,7 @@ mod tests {
             &lc_dir,
             &mut lr,
             "homepc",
-            &crate::files::clean_path(&src),
+            &crate::files::clean_path(&archive_transfer::canonical_or_absolute(&src)),
             401,
         )
         .unwrap();
